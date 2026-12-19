@@ -1,14 +1,12 @@
 ## Wii Tube
-A fork of WiiMC featuring a dark `www.youtube.com/tv`-inspired Leanback interface (dark matte stage, red active accents, left navigation rail, and custom Wii Tube branding).
+YouTube TV-inspired dark media player for Nintendo Wii (`www.youtube.com/tv` Leanback UI, direct HTTPS YouTube InnerTube playback with no computer proxy, and custom Wii Tube branding).
 
 - **GitHub:** https://github.com/aidaninvents/WiiTube
-- **Upstream:** https://github.com/dborth/wiimc (Under GPL License)
-- **Status:** Rebrand + YouTube TV UI theme complete; proxy-free HTTPS video backend planned next.
+- **License:** GPL
 
 ---
 
-## WiiMC (Upstream History)
-http://www.wiimc.org (Under GPL License)
+## Release History (Upstream)
 
 ### Update History
 

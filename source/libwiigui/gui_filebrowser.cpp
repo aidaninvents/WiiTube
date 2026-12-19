@@ -40,6 +40,18 @@ GuiFileBrowser::GuiFileBrowser(int w, int s)
 	iconDVD = new GuiImageData(icon_dvd_png);
 	iconSMB = new GuiImageData(icon_smb_png);
 	iconFTP = new GuiImageData(icon_ftp_png);
+	iconHome = new GuiImageData(icon_home_png);
+	iconHomeDark = new GuiImageData(icon_home_dark_png);
+	iconTrending = new GuiImageData(icon_trending_png);
+	iconTrendingDark = new GuiImageData(icon_trending_dark_png);
+	iconMusic = new GuiImageData(icon_music_png);
+	iconMusicDark = new GuiImageData(icon_music_dark_png);
+	iconGaming = new GuiImageData(icon_gaming_png);
+	iconGamingDark = new GuiImageData(icon_gaming_dark_png);
+	iconTech = new GuiImageData(icon_tech_png);
+	iconTechDark = new GuiImageData(icon_tech_dark_png);
+	iconPlayDark = new GuiImageData(icon_play_dark_png);
+	iconFolderDark = new GuiImageData(icon_folder_dark_png);
 
 	scrollbarTop = new GuiImageData(scrollbar_top_png);
 	scrollbarMid = new GuiImageData(scrollbar_mid_png);
@@ -150,6 +162,18 @@ GuiFileBrowser::~GuiFileBrowser()
 	delete iconDVD;
 	delete iconSMB;
 	delete iconFTP;
+	delete iconHome;
+	delete iconHomeDark;
+	delete iconTrending;
+	delete iconTrendingDark;
+	delete iconMusic;
+	delete iconMusicDark;
+	delete iconGaming;
+	delete iconGamingDark;
+	delete iconTech;
+	delete iconTechDark;
+	delete iconPlayDark;
+	delete iconFolderDark;
 	delete scrollbarTop;
 	delete scrollbarMid;
 	delete scrollbarBottom;
@@ -224,7 +248,7 @@ void GuiFileBrowser::MakeEntry(int i)
 
 	fileListBgOver[i] = new GuiImage(bgBrowseEntryOver);
 	fileListBgOver[i]->SetTile((width+15)/16);
-	fileListBgOver[i]->SetPosition(-45, -2);
+	fileListBgOver[i]->SetPosition(-45, 0);
 
 	fileListIcon[i] = new GuiImage;
 	fileListIcon[i]->SetPosition(0, -2);
@@ -570,9 +594,46 @@ void GuiFileBrowser::Update(GuiTrigger * t)
 		}
 
 		if(selectedItem == i)
+		{
 			fileListText[i]->SetScroll(SCROLL_HORIZONTAL);
+			fileListText[i]->SetColor((GXColor){15, 15, 15, 0xff});
+		}
 		else
+		{
 			fileListText[i]->SetScroll(SCROLL_NONE);
+			fileListText[i]->SetColor((GXColor){241, 241, 241, 0xff});
+		}
+
+		if(entry)
+		{
+			bool sel = (selectedItem == i);
+			switch(entry->icon)
+			{
+				case ICON_HOME:
+					fileListIcon[i]->SetImage(sel ? iconHomeDark : iconHome);
+					break;
+				case ICON_TRENDING:
+					fileListIcon[i]->SetImage(sel ? iconTrendingDark : iconTrending);
+					break;
+				case ICON_MUSIC:
+					fileListIcon[i]->SetImage(sel ? iconMusicDark : iconMusic);
+					break;
+				case ICON_GAMING:
+					fileListIcon[i]->SetImage(sel ? iconGamingDark : iconGaming);
+					break;
+				case ICON_TECH:
+					fileListIcon[i]->SetImage(sel ? iconTechDark : iconTech);
+					break;
+				case ICON_PLAY:
+					fileListIcon[i]->SetImage(sel ? iconPlayDark : iconPlay);
+					break;
+				case ICON_FOLDER:
+					fileListIcon[i]->SetImage(sel ? iconFolderDark : iconFolder);
+					break;
+				default:
+					break;
+			}
+		}
 		if(entry) entry = entry->next;
 	}
 

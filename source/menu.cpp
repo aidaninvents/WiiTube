@@ -2478,7 +2478,7 @@ static void CreditsWindow()
 	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
 	txt[i]->SetPosition(0,y); i++; y+=44;
 
-	txt[i] = new GuiText("\0Wii Tube - YouTube TV UI fork of WiiMC.", 14, (GXColor){160, 160, 160, 255});
+	txt[i] = new GuiText("\0Wii Tube - YouTube TV-inspired media player.", 14, (GXColor){160, 160, 160, 255});
 	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
 	txt[i]->SetPosition(0,y);
 	txt[i]->SetWrap(true, 500);
@@ -6924,6 +6924,9 @@ static void MenuSettings()
 	GuiText titleTxt("Settings", 28, (GXColor){255, 255, 255, 255});
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 	titleTxt.SetPosition(112, 100);
+	GuiText forkTxt("Forked off of WiiMC", 14, (GXColor){160, 160, 160, 255});
+	forkTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	forkTxt.SetPosition(112, 130);
 
 	GuiText backBtnTxt("Go back", 18, (GXColor){255, 255, 255, 255});
 	backBtnTxt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
@@ -6955,6 +6958,7 @@ static void MenuSettings()
 	mainWindow->Append(&optionBrowser);
 	mainWindow->Append(&backBtn);
 	mainWindow->Append(&titleTxt);
+	mainWindow->Append(&forkTxt);
 	ResumeGui();
 
 	while(menuCurrent == MENU_SETTINGS && !guiShutdown)
@@ -6994,6 +6998,7 @@ static void MenuSettings()
 	SuspendGui();
 	mainWindow->Remove(&optionBrowser);
 	mainWindow->Remove(&backBtn);
+	mainWindow->Remove(&forkTxt);
 	mainWindow->Remove(&titleTxt);
 }
 extern unsigned guiDelay;

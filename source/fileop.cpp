@@ -993,7 +993,7 @@ static bool MountDVD(bool silent)
 	if(__di_check_ahbprot() != 1)
 	{
 		if(!silent)
-			ErrorPrompt("WiiMC does not have DVD access.");
+			ErrorPrompt("DVD access is unavailable.");
 		return false;
 	}
 	

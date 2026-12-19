@@ -107,7 +107,7 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
 
 		optionBgOver[i] = new GuiImage(bgOptionsEntryOver);
 		optionBgOver[i]->SetTile(w/16);
-		optionBgOver[i]->SetPosition(-45, -2);
+		optionBgOver[i]->SetPosition(-45, 0);
 
 		optionIcon[i] = new GuiImage;
 		optionIcon[i]->SetPosition(0, -2);
@@ -412,6 +412,17 @@ void GuiOptionBrowser::Update(GuiTrigger * t)
 
 		if(optionBtn[i]->GetState() == STATE_SELECTED)
 			selectedItem = i;
+
+		if(selectedItem == i && focus)
+		{
+			optionTxt[i]->SetColor((GXColor){15, 15, 15, 0xff});
+			optionVal[i]->SetColor((GXColor){15, 15, 15, 0xff});
+		}
+		else
+		{
+			optionTxt[i]->SetColor((GXColor){241, 241, 241, 0xff});
+			optionVal[i]->SetColor((GXColor){241, 241, 241, 0xff});
+		}
 	}
 
 	if(t->Down() || arrowDownBtn->GetState() == STATE_CLICKED)

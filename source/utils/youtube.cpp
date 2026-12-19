@@ -206,15 +206,15 @@ void YouTubeShowHome()
     ResetFiles();
     strcpy(browser.dir, "yt://home");
 
-    add_yt_entry("yt://feed/popular trending videos 2026", "Recommended", TYPE_FOLDER, ICON_FOLDER,
+    add_yt_entry("yt://feed/popular trending videos 2026", "Recommended", TYPE_FOLDER, ICON_HOME,
                  NULL, "Recommended videos from YouTube.", NULL);
-    add_yt_entry("yt://feed/trending music videos", "Trending & Popular", TYPE_FOLDER, ICON_FOLDER,
+    add_yt_entry("yt://feed/trending music videos", "Trending & Popular", TYPE_FOLDER, ICON_TRENDING,
                  NULL, "Popular videos on YouTube.", NULL);
-    add_yt_entry("yt://feed/official music video", "Music", TYPE_FOLDER, ICON_FOLDER,
+    add_yt_entry("yt://feed/official music video", "Music", TYPE_FOLDER, ICON_MUSIC,
                  NULL, "Music videos and live performances.", NULL);
-    add_yt_entry("yt://feed/nintendo gaming", "Gaming", TYPE_FOLDER, ICON_FOLDER,
+    add_yt_entry("yt://feed/nintendo gaming", "Gaming", TYPE_FOLDER, ICON_GAMING,
                  NULL, "Gaming videos and highlights.", NULL);
-    add_yt_entry("yt://feed/wii homebrew", "Tech & Wii Homebrew", TYPE_FOLDER, ICON_FOLDER,
+    add_yt_entry("yt://feed/wii homebrew", "Tech & Wii Homebrew", TYPE_FOLDER, ICON_TECH,
                  NULL, "Wii homebrew demos and tech videos.", NULL);
     add_yt_entry("yt://watch/aqz-KE-bpKQ", "Big Buck Bunny (Test Stream)", TYPE_FILE, ICON_PLAY,
                  "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg",

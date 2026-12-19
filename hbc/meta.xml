@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <app version="1">
   <name>Wii Tube</name>
-  <coder>aidaninvents (based on WiiMC by Tantric, rodries)</coder>
+  <coder>aidaninvents</coder>
   <version>0.1.0</version>
   <release_date>20261219</release_date>
   <short_description>YouTube TV-style Media Player</short_description>
-  <long_description>Wii Tube is a fork of WiiMC featuring a dark www.youtube.com/tv-inspired interface.</long_description>
+  <long_description>YouTube TV-style media player for Nintendo Wii.</long_description>
   <no_ios_reload/>
 </app>
