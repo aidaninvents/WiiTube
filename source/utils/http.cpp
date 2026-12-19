@@ -16,6 +16,7 @@
 #include <network.h>
 #include <ogc/lwp_watchdog.h>
 #include <sys/types.h>
+#include <sys/time.h>
 #include <sys/errno.h>
 #include <fcntl.h>
 #include <ctype.h>
@@ -61,6 +62,7 @@ const char *http_last_error()
 void http_set_status_cb(void (*cb)(const char *))
 {
 	g_http_status_cb = cb;
+	tls_set_status_cb(cb);
 }
 
 static void http_status_msg(const char *msg)
@@ -285,7 +287,17 @@ static s32 tcp_connect(char *host, const u16 port)
 	do 
 	{
 		res = net_connect(s,(struct sockaddr*) &sa, sizeof (sa));
-		if(res == 0 || res == -EISCONN) break;
+		if(res == -EISCONN) break;
+		if(res == 0)
+		{
+			/* Confirm non-blocking connect completed via net_select write-ready */
+			fd_set wfds;
+			struct timeval tv = { 0, 200000 };
+			FD_ZERO(&wfds);
+			FD_SET(s, &wfds);
+			if (net_select(s + 1, NULL, &wfds, NULL, &tv) > 0)
+				break;
+		}
 		if(ticks_to_secs(gettime())-t1 > TCP_CONNECT_TIMEOUT) break; 
 		usleep(2000);
 	} while(1);

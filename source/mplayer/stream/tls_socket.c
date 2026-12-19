@@ -5,17 +5,20 @@
 
 #include "tls_socket.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
-#include <network.h>
 #include <stdbool.h>
+#include <unistd.h>
+#include <malloc.h>
+#include <network.h>
 #include <ogc/lwp_watchdog.h>
 #include <ogc/mutex.h>
 #include <bearssl.h>
 
-#define TLS_MAX_SLOTS 8
-#define IOS_EAGAIN    (-56)
+#define TLS_MAX_SLOTS     8
+#define TLS_CHUNK_MAX     2048
+#define IOS_EAGAIN        (-56)
 #define TLS_IO_TIMEOUT_MS 10000
 
 /*
@@ -138,20 +141,35 @@ static const br_x509_class x509_noanchor_vtable = {
 
 typedef struct {
     int fd;
+    int handshake_done;
     br_ssl_client_context sc;
     x509_noanchor_ctx xc;
     br_sslio_context ioc;
     unsigned char iobuf[BR_SSL_BUFSIZE_BIDI];
+    unsigned char rx_bounce[TLS_CHUNK_MAX];
+    unsigned char tx_bounce[TLS_CHUNK_MAX];
 } tls_slot_t;
 
 static tls_slot_t *g_slots[TLS_MAX_SLOTS];
 static mutex_t g_mutex = LWP_MUTEX_NULL;
 static br_x509_minimal_context g_dummy_xc;
 static int g_last_tls_err = 0;
+static void (*g_status_cb)(const char *) = NULL;
 
 int tls_last_error(void)
 {
     return g_last_tls_err;
+}
+
+void tls_set_status_cb(void (*cb)(const char *))
+{
+    g_status_cb = cb;
+}
+
+static void tls_status(const char *msg)
+{
+    if (g_status_cb && msg)
+        g_status_cb(msg);
 }
 
 static void tls_lock(void)
@@ -182,19 +200,38 @@ static tls_slot_t *find_slot_locked(int fd)
 
 static int sock_read_cb(void *ctx, unsigned char *buf, size_t len)
 {
-    int fd = *(int *)ctx;
+    tls_slot_t *slot = (tls_slot_t *)ctx;
+    size_t chunk = (len > TLS_CHUNK_MAX) ? TLS_CHUNK_MAX : len;
     u64 start = gettime();
+    char msg[64];
+
+    if (!slot->handshake_done) {
+        tls_status("3b/5 TLS waiting for server...");
+    }
+
     for (;;) {
-        int r = net_recv(fd, buf, (int)len, 0);
-        if (r > 0)
+        int r = net_recv(slot->fd, slot->rx_bounce, (int)chunk, 0);
+        if (r > 0) {
+            memcpy(buf, slot->rx_bounce, (size_t)r);
             return r;
-        if (r == 0)
+        }
+        if (r == 0) {
+            if (!slot->handshake_done)
+                tls_status("3b/5 TLS peer closed (r=0)");
             return -1;
+        }
         if (r == IOS_EAGAIN || r == -11) {
-            if (ticks_to_millisecs(diff_ticks(start, gettime())) > TLS_IO_TIMEOUT_MS)
+            if (ticks_to_millisecs(gettime() - start) > TLS_IO_TIMEOUT_MS) {
+                if (!slot->handshake_done)
+                    tls_status("3b/5 TLS recv timeout");
                 return -1;
+            }
             usleep(10 * 1000);
             continue;
+        }
+        if (!slot->handshake_done) {
+            snprintf(msg, sizeof(msg), "3b/5 TLS recv err %d", r);
+            tls_status(msg);
         }
         return -1;
     }
@@ -202,17 +239,36 @@ static int sock_read_cb(void *ctx, unsigned char *buf, size_t len)
 
 static int sock_write_cb(void *ctx, const unsigned char *buf, size_t len)
 {
-    int fd = *(int *)ctx;
+    tls_slot_t *slot = (tls_slot_t *)ctx;
+    size_t chunk = (len > TLS_CHUNK_MAX) ? TLS_CHUNK_MAX : len;
     u64 start = gettime();
+    char msg[64];
+
+    memcpy(slot->tx_bounce, buf, chunk);
+
+    if (!slot->handshake_done) {
+        snprintf(msg, sizeof(msg), "3a/5 TLS send %uB...", (unsigned)chunk);
+        tls_status(msg);
+    }
+
     for (;;) {
-        int w = net_send(fd, buf, (int)len, 0);
+        int w = net_send(slot->fd, slot->tx_bounce, (int)chunk, 0);
         if (w > 0)
             return w;
         if (w == 0 || w == IOS_EAGAIN || w == -11) {
-            if (ticks_to_millisecs(diff_ticks(start, gettime())) > TLS_IO_TIMEOUT_MS)
+            if (ticks_to_millisecs(gettime() - start) > TLS_IO_TIMEOUT_MS) {
+                if (!slot->handshake_done) {
+                    snprintf(msg, sizeof(msg), "3a/5 TLS send timeout (%d)", w);
+                    tls_status(msg);
+                }
                 return -1;
+            }
             usleep(10 * 1000);
             continue;
+        }
+        if (!slot->handshake_done) {
+            snprintf(msg, sizeof(msg), "3a/5 TLS send err %d", w);
+            tls_status(msg);
         }
         return -1;
     }
@@ -225,10 +281,11 @@ static void seed_entropy(br_ssl_engine_context *eng, int fd, const char *host)
     uintptr_t p = (uintptr_t)eng ^ (uintptr_t)host;
     uint32_t s = (uint32_t)(t ^ (t >> 32) ^ p ^ (uint32_t)(fd * 2654435761u));
     int i;
+    size_t hlen = host ? strlen(host) : 0;
     for (i = 0; i < 32; i++) {
         s = s * 1664525u + 1013904223u;
         t = gettime();
-        seed[i] = (unsigned char)((s >> 16) ^ (unsigned char)t ^ (host ? (unsigned char)host[i % (strlen(host) + 1)] : 0));
+        seed[i] = (unsigned char)((s >> 16) ^ (unsigned char)t ^ (hlen ? (unsigned char)host[i % hlen] : 0));
     }
     br_ssl_engine_inject_entropy(eng, seed, sizeof(seed));
 }
@@ -241,11 +298,14 @@ int tls_attach(int fd, const char *hostname)
     if (fd < 0 || !hostname || !hostname[0])
         return -1;
 
-    slot = (tls_slot_t *)calloc(1, sizeof(tls_slot_t));
+    /* 32-byte aligned allocation for Wii IOS IPC safety */
+    slot = (tls_slot_t *)memalign(32, sizeof(tls_slot_t));
     if (!slot)
         return -1;
+    memset(slot, 0, sizeof(tls_slot_t));
 
     slot->fd = fd;
+    slot->handshake_done = 0;
     slot->xc.vtable = &x509_noanchor_vtable;
 
     br_ssl_client_init_full(&slot->sc, &g_dummy_xc, NULL, 0);
@@ -254,15 +314,14 @@ int tls_attach(int fd, const char *hostname)
     seed_entropy(&slot->sc.eng, fd, hostname);
 
     if (!br_ssl_client_reset(&slot->sc, hostname, 0)) {
+        g_last_tls_err = br_ssl_engine_last_error(&slot->sc.eng);
         free(slot);
         return -1;
     }
 
     br_sslio_init(&slot->ioc, &slot->sc.eng,
-                  sock_read_cb, &slot->fd,
-                  sock_write_cb, &slot->fd);
-
-    /* Wait for ServerHello/Finished handshake on first tls_send/tls_recv. */
+                  sock_read_cb, slot,
+                  sock_write_cb, slot);
 
     tls_lock();
     for (i = 0; i < TLS_MAX_SLOTS; i++) {
@@ -311,6 +370,7 @@ int tls_send(int fd, const void *buf, int len, int flags)
         g_last_tls_err = br_ssl_engine_last_error(&slot->sc.eng);
         return -1;
     }
+    slot->handshake_done = 1;
     g_last_tls_err = 0;
     return len;
 }
@@ -332,7 +392,6 @@ int tls_recv(int fd, void *buf, int len, int flags)
     r = br_sslio_read(&slot->ioc, buf, (size_t)len);
     if (r < 0) {
         int err = br_ssl_engine_last_error(&slot->sc.eng);
-        /* BearSSL returns -1 on clean close_notify EOF too */
         if (br_ssl_engine_current_state(&slot->sc.eng) == BR_SSL_CLOSED &&
             err == BR_ERR_OK) {
             return 0;
@@ -340,6 +399,7 @@ int tls_recv(int fd, void *buf, int len, int flags)
         g_last_tls_err = err;
         return -1;
     }
+    slot->handshake_done = 1;
     return r;
 }
 

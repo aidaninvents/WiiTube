@@ -21,6 +21,9 @@ int tls_is_attached(int fd);
 /* Returns last BearSSL error code from the most recent TLS failure (0 if none). */
 int tls_last_error(void);
 
+/* Optional live status callback for handshake/IO progress. */
+void tls_set_status_cb(void (*cb)(const char *));
+
 #ifdef __cplusplus
 }
 #endif
