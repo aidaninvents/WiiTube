@@ -410,7 +410,7 @@ http_seek( stream_t *stream, off_t pos ) {
 	int fd;
 	if( stream==NULL ) return 0;
 
-	if( stream->fd>0 ) closesocket(stream->fd); // need to reconnect to seek in http-stream
+	if( stream->fd>=0 ) closesocket(stream->fd); // need to reconnect to seek in http-stream
 	fd = http_send_request( stream->streaming_ctrl->url, pos );
 	if( fd<0 ) return 0;
 
@@ -420,6 +420,13 @@ http_seek( stream_t *stream, off_t pos ) {
 
 	if( mp_msg_test(MSGT_NETWORK,MSGL_V) )
 		http_debug_hdr( http_hdr );
+
+	if( stream->streaming_ctrl->buffer ) {
+		free( stream->streaming_ctrl->buffer );
+		stream->streaming_ctrl->buffer = NULL;
+	}
+	stream->streaming_ctrl->buffer_size = 0;
+	stream->streaming_ctrl->buffer_pos = 0;
 
 	switch( http_hdr->status_code ) {
 		case 200:

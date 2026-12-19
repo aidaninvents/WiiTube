@@ -959,6 +959,12 @@ static int gv_fill_buffer(stream_t *stream, char *buffer, int max_len)
 		}
 		stream->fd = new_fd;
 		stream->streaming_ctrl->status = streaming_playing_e;
+		if (stream->streaming_ctrl->buffer) {
+			free(stream->streaming_ctrl->buffer);
+			stream->streaming_ctrl->buffer = NULL;
+		}
+		stream->streaming_ctrl->buffer_size = 0;
+		stream->streaming_ctrl->buffer_pos = 0;
 		if (hdr->body_size > 0) {
 			streaming_bufferize(stream->streaming_ctrl, hdr->body, hdr->body_size);
 		}
@@ -994,8 +1000,10 @@ static int fixup_open(stream_t *stream,int seekable) {
 		return STREAM_UNSUPPORTED;
 	}
 
-	if (is_gv)
+	if (is_gv) {
+		stream->streaming_ctrl->streaming_read = NULL;
 		stream->fill_buffer = gv_fill_buffer;
+	}
 
 	fixup_network_stream_cache(stream);
 	return STREAM_OK;
