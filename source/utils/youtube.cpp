@@ -348,10 +348,10 @@ void YouTubeShowHome()
     add_yt_entry("yt://feed/wii homebrew", "Tech & Wii Homebrew", TYPE_FOLDER, ICON_TECH,
                  NULL, "Wii homebrew demos and tech videos.", NULL);
     add_yt_entry("yt://watch/aqz-KE-bpKQ", "Big Buck Bunny (Test Stream)", TYPE_FILE, ICON_PLAY,
-                 "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg",
+                 "https://i.ytimg.com/vi/aqz-KE-bpKQ/mqdefault.jpg",
                  "Quick H.264/AAC playback test (Blender Foundation).", "9:56");
     add_yt_entry("yt://watch/jNQXAC9IVRw", "Me at the zoo (Test Stream)", TYPE_FILE, ICON_PLAY,
-                 "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
+                 "https://i.ytimg.com/vi/jNQXAC9IVRw/mqdefault.jpg",
                  "Short H.264/AAC playback test.", "0:19");
     browser.selIndex = browser.first;
     browser.pageIndex = 0;
@@ -621,7 +621,7 @@ static int youtube_search_data_api(const char *query, const char *token)
         char uri[64];
         snprintf(uri, sizeof(uri), "yt://watch/%s", vid);
         char thumb[96];
-        snprintf(thumb, sizeof(thumb), "https://i.ytimg.com/vi/%s/hqdefault.jpg", vid);
+        snprintf(thumb, sizeof(thumb), "https://i.ytimg.com/vi/%s/mqdefault.jpg", vid);
 
         add_yt_entry(uri, title, TYPE_FILE, ICON_PLAY, thumb,
                      author[0] ? author : "YouTube", NULL);
@@ -727,7 +727,7 @@ int YouTubeSearch(const char *query)
         char uri[64];
         snprintf(uri, sizeof(uri), "yt://watch/%s", vid);
         char thumb[96];
-        snprintf(thumb, sizeof(thumb), "https://i.ytimg.com/vi/%s/hqdefault.jpg", vid);
+        snprintf(thumb, sizeof(thumb), "https://i.ytimg.com/vi/%s/mqdefault.jpg", vid);
 
         add_yt_entry(uri, title, TYPE_FILE, ICON_PLAY, thumb,
                      author[0] ? author : "YouTube", dur[0] ? dur : NULL);

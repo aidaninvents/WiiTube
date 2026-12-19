@@ -983,3 +983,8 @@ u32 http_get_auth(const char *url, const char *user_agent, const char *auth_bear
 {
 	return http_do_request("GET", url, user_agent, NULL, auth_bearer, NULL, out_buf, maxsize, true, out_status);
 }
+
+u32 http_get_fast(const char *url, char *out_buf, u32 maxsize)
+{
+	return http_do_request("GET", url, "WiiTube/0.1", NULL, NULL, NULL, out_buf, maxsize, true, NULL);
+}

@@ -240,7 +240,11 @@ http_send_request( URL_t *url, off_t pos ) {
 	if( strcasecmp(url->protocol, "noicyx") && strcasecmp(url->protocol, "https") )
 	    http_set_field(http_hdr, "Icy-MetaData: 1");
 
-	if(pos>0) {
+	if( server_url->hostname && strstr(server_url->hostname, "googlevideo.com") != NULL ) {
+	    /* YouTube ANDROID googlevideo.com URLs require bounded Range requests (else HTTP 403). */
+	    snprintf(str, sizeof(str), "Range: bytes=%"PRId64"-%"PRId64, (int64_t)pos, (int64_t)(pos + (1024 * 1024) - 1));
+	    http_set_field(http_hdr, str);
+	} else if(pos>0) {
 	// Extend http_send_request with possibility to do partial content retrieval
 	    snprintf(str, sizeof(str), "Range: bytes=%"PRId64"-", (int64_t)pos);
 	    http_set_field(http_hdr, str);

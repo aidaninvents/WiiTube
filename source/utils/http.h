@@ -19,6 +19,7 @@ u32 http_post_json (const char *url, const char *user_agent, const char *body, c
 u32 http_post_json_auth (const char *url, const char *user_agent, const char *auth_bearer, const char *body, char *out_buf, u32 maxsize, bool silent);
 u32 http_post_form (const char *url, const char *user_agent, const char *body, char *out_buf, u32 maxsize, bool silent, u32 *out_status);
 u32 http_get_auth (const char *url, const char *user_agent, const char *auth_bearer, char *out_buf, u32 maxsize, u32 *out_status);
+u32 http_get_fast (const char *url, char *out_buf, u32 maxsize);
 const char *http_last_error();
 void http_set_status_cb(void (*cb)(const char *));
 

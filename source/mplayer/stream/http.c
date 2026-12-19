@@ -267,6 +267,7 @@ static int nop_streaming_start( stream_t *stream ) {
 
 		switch( http_hdr->status_code ) {
 			case 200: // OK
+			case 206: // Partial Content (googlevideo bounded Range)
 				mp_msg(MSGT_NETWORK,MSGL_V,"Content-Type: [%s]\n", http_get_field(http_hdr, "Content-Type") );
 				mp_msg(MSGT_NETWORK,MSGL_V,"Content-Length: [%s]\n", http_get_field(http_hdr, "Content-Length") );
 				if( http_hdr->body_size>0 ) {
@@ -785,10 +786,12 @@ static int http_streaming_start(stream_t *stream, int* file_format) {
 		}
 
 		// Check if we can make partial content requests and thus seek in http-streams
-		if( http_hdr!=NULL && http_hdr->status_code==200 ) {
+		if( http_hdr!=NULL && (http_hdr->status_code==200 || http_hdr->status_code==206) ) {
 		    const char *accept_ranges = http_get_field(http_hdr,"Accept-Ranges");
 		    const char *server = http_get_field(http_hdr, "Server");
-		    if (accept_ranges)
+		    if (http_hdr->status_code == 206)
+			seekable = 1;
+		    else if (accept_ranges)
 			seekable = strncmp(accept_ranges,"bytes",5)==0;
 		    else if (server && (strcmp(server, "gvs 1.0") == 0 ||
 		                        strncmp(server, "MakeMKV", 7) == 0)) {
@@ -839,10 +842,20 @@ static int http_streaming_start(stream_t *stream, int* file_format) {
 		// Assume standard http if not ICY
 		switch( http_hdr->status_code ) {
 			case 200: // OK
-				content_length = http_get_field(http_hdr, "Content-Length");
-				if (content_length) {
-					mp_msg(MSGT_NETWORK,MSGL_V,"Content-Length: [%s]\n", content_length);
-					stream->end_pos = atoll(content_length);
+			case 206: // Partial Content (googlevideo bounded Range)
+				if (http_hdr->status_code == 206) {
+					const char *cr = http_get_field(http_hdr, "Content-Range");
+					if (cr) {
+						const char *slash = strchr(cr, '/');
+						if (slash && slash[1] && slash[1] != '*')
+							stream->end_pos = atoll(slash + 1);
+					}
+				} else {
+					content_length = http_get_field(http_hdr, "Content-Length");
+					if (content_length) {
+						mp_msg(MSGT_NETWORK,MSGL_V,"Content-Length: [%s]\n", content_length);
+						stream->end_pos = atoll(content_length);
+					}
 				}
 				// Look if we can use the Content-Type
 				content_type = http_get_field( http_hdr, "Content-Type" );
@@ -917,10 +930,51 @@ out:
 	return res;
 }
 
+static int gv_fill_buffer(stream_t *stream, char *buffer, int max_len)
+{
+	int ret;
+	if (!stream || !stream->streaming_ctrl)
+		return 0;
+
+	ret = nop_streaming_read(stream->fd, buffer, max_len, stream->streaming_ctrl);
+	if (ret > 0)
+		return ret;
+
+	/* Reopen next bounded 1MB Range chunk if EOF of current 206 chunk was reached */
+	if (stream->end_pos > 0 && stream->pos < stream->end_pos && stream->streaming_ctrl->url) {
+		HTTP_header_t *hdr;
+		int new_fd;
+		if (stream->fd >= 0) {
+			closesocket(stream->fd);
+			stream->fd = -1;
+		}
+		new_fd = http_send_request(stream->streaming_ctrl->url, stream->pos);
+		if (new_fd < 0)
+			return 0;
+		hdr = http_read_response(new_fd);
+		if (!hdr || (hdr->status_code != 200 && hdr->status_code != 206)) {
+			if (hdr) http_free(hdr);
+			closesocket(new_fd);
+			return 0;
+		}
+		stream->fd = new_fd;
+		stream->streaming_ctrl->status = streaming_playing_e;
+		if (hdr->body_size > 0) {
+			streaming_bufferize(stream->streaming_ctrl, hdr->body, hdr->body_size);
+		}
+		http_free(hdr);
+		ret = nop_streaming_read(stream->fd, buffer, max_len, stream->streaming_ctrl);
+		return ret > 0 ? ret : 0;
+	}
+	return 0;
+}
+
 static int fixup_open(stream_t *stream,int seekable) {
 	HTTP_header_t *http_hdr = stream->streaming_ctrl->data;
 	int is_icy = http_hdr && http_get_field(http_hdr, "Icy-MetaInt");
 	int is_ultravox = strcasecmp(stream->streaming_ctrl->url->protocol, "unsv") == 0;
+	int is_gv = stream->streaming_ctrl->url && stream->streaming_ctrl->url->hostname &&
+	            strstr(stream->streaming_ctrl->url->hostname, "googlevideo.com") != NULL;
 
 	stream->type = STREAMTYPE_STREAM;
 	if(!is_icy && !is_ultravox && seekable)
@@ -939,6 +993,9 @@ static int fixup_open(stream_t *stream,int seekable) {
 		stream->streaming_ctrl = NULL;
 		return STREAM_UNSUPPORTED;
 	}
+
+	if (is_gv)
+		stream->fill_buffer = gv_fill_buffer;
 
 	fixup_network_stream_cache(stream);
 	return STREAM_OK;

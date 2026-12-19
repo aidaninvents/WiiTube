@@ -3052,11 +3052,11 @@ static void *ThumbThread (void *arg)
 				BROWSERENTRY *loadIndex = thumbIndex;
 				int read = 0;
 				//if(!bannerSSactive && loadIndex->image && strncmp(loadIndex->image, "http:", 5) == 0) {
-				if(!bannerSSactive && loadIndex->image && strncmp(browser.selIndex->file, "http:", 5) == 0) {
-					//read = http_request(loadIndex->image, NULL, thumbBuffer, 200*1024, SILENT);
-					//read = http_request("https://cdn-albums.tunein.com/gn/B3XTN3P0BRg.jpg", NULL, thumbBuffer, 200*1024, SILENT);
-
-					//if((isTunein || isYggdrasil || isAnisonFM || isCVGM) && !artFailed) {
+				bool isYtThumb = (loadIndex && loadIndex->file && strncmp(loadIndex->file, "yt://watch/", 11) == 0);
+				if(!bannerSSactive && loadIndex && loadIndex->image && (isYtThumb || (browser.selIndex && browser.selIndex->file && strncmp(browser.selIndex->file, "http:", 5) == 0))) {
+					if(isYtThumb) {
+						read = IsNetworkInitialized() ? http_get_fast(loadIndex->image, thumbBuffer, 256*1024) : 0;
+					} else {
 					if(isTunein || isYggdrasil || isAnisonFM || isCVGM) {
 						read = IsNetworkInitialized() ? http_request(finalArt, NULL, thumbBuffer, 880*1024, SILENT) : 0;
 						// If art downloading fails fallback to xml image.
@@ -3069,11 +3069,10 @@ static void *ThumbThread (void *arg)
 						read = loadIndex->image[0] == 'h' ? http_request(loadIndex->image, NULL, thumbBuffer, 880*1024, SILENT)
 							//load from sd or usb
 							: LoadFile(thumbBuffer, 880*1024, loadIndex->image, SILENT);
+					}
 					
-					// Reset flag
-					//artFailed = false;
-					
-					LoadThumbsFileHTTP(loadIndex->xml);
+					if(!isYtThumb && loadIndex->xml)
+						LoadThumbsFileHTTP(loadIndex->xml);
 					
 					if (WiiSettings.numThumb > 0) {
 						sprintf(year_txt, "%s", WiiSettings.yearNum);
@@ -3086,10 +3085,12 @@ static void *ThumbThread (void *arg)
 							mem2_free(WiiSettings.yearNum, MEM2_DESC);
 						}
 					}
-					loadIndex->year = mem2_strdup(year_txt, MEM2_DESC);
-					loadIndex->desc = mem2_strdup(desc_txt, MEM2_DESC);
-					mem2_free(loadIndex->year, MEM2_DESC);
-					mem2_free(loadIndex->desc, MEM2_DESC);
+					if(!isYtThumb) {
+						loadIndex->year = mem2_strdup(year_txt, MEM2_DESC);
+						loadIndex->desc = mem2_strdup(desc_txt, MEM2_DESC);
+						mem2_free(loadIndex->year, MEM2_DESC);
+						mem2_free(loadIndex->desc, MEM2_DESC);
+					}
 					secure_type = false;
 				} else if(!bannerSSactive && loadIndex->image && strncmp(loadIndex->image, "smb", 3) == 0) // SMB crashes
 					read = 0;
@@ -3261,7 +3262,13 @@ static void *ThumbThread (void *arg)
 						thumbHeight = thumb->GetHeight();
 						SuspendGui();
 						thumbImg->SetImage(thumb);
-						if (thumbImg->GetWidth() == 256)
+						if (loadIndex && loadIndex->file && strncmp(loadIndex->file, "yt://watch/", 11) == 0)
+						{
+							thumbImg->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+							thumbImg->SetPosition(-14, 130);
+							thumbImg->SetScale(152, 86);
+						}
+						else if (thumbImg->GetWidth() == 256)
 							thumbImg->SetScale(256, screenheight-100);
 						else
 							thumbImg->SetScale(188, screenheight-100);
