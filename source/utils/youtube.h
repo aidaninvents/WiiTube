@@ -35,6 +35,16 @@ struct YTOAuthDevice {
     char error[128];
 };
 
+struct YTChannelInfo {
+    char title[128];
+    char customUrl[64];
+    char subscriberCount[32];
+    char viewCount[32];
+    char videoCount[32];
+    char description[256];
+    bool loaded;
+};
+
 /* Helper: returns true if path begins with yt:// */
 bool IsYouTubeUri(const char *path);
 
@@ -47,6 +57,8 @@ bool YouTubeOAuthRequestDeviceCode(YTOAuthDevice *out);
 /* Returns: 1 = signed in, 0 = still pending, -1 = error/denied/expired */
 int YouTubeOAuthPollToken(const YTOAuthDevice *dev, char *err_out, size_t err_cap);
 bool YouTubeOAuthRefreshToken();
+bool YouTubeOAuthFetchChannel(YTChannelInfo *out);
+const YTChannelInfo *YouTubeOAuthGetChannel();
 void YouTubeOAuthSignOut();
 
 #endif /* _YOUTUBE_H_ */

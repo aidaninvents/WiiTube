@@ -8,6 +8,8 @@
 
 #include <gccore.h>
 #include <ogcsys.h>
+#include <ogc/es.h>
+#include <ogc/conf.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <stdlib.h>
@@ -125,6 +127,7 @@ static GuiImage *accountBtnOverImg = NULL;
 static GuiImage *accountBtnInImg = NULL;
 static GuiImage *accountBtnInOverImg = NULL;
 static GuiTooltip *accountBtnTip = NULL;
+static GuiText *accountNameTxt = NULL;
 static GuiImageData *accountIcon = NULL;
 static GuiImageData *accountIconOver = NULL;
 static GuiImageData *accountIconIn = NULL;
@@ -466,15 +469,26 @@ static void UpdateAccountButton()
 	if(!accountBtn) return;
 	if(YouTubeOAuthIsSignedIn())
 	{
+		const YTChannelInfo *ch = YouTubeOAuthGetChannel();
 		accountBtn->SetImage(accountBtnInImg);
 		accountBtn->SetImageOver(accountBtnInOverImg);
-		if(accountBtnTip) accountBtnTip->SetText("Signed In (Sign Out)");
+		if(accountBtnTip) accountBtnTip->SetText((ch && ch->title[0]) ? ch->title : "Account");
+		if(accountNameTxt)
+		{
+			accountNameTxt->SetText((ch && ch->title[0]) ? ch->title : "Account");
+			accountNameTxt->SetVisible(true);
+		}
 	}
 	else
 	{
 		accountBtn->SetImage(accountBtnImg);
 		accountBtn->SetImageOver(accountBtnOverImg);
 		if(accountBtnTip) accountBtnTip->SetText("Sign In");
+		if(accountNameTxt)
+		{
+			accountNameTxt->SetText(NULL);
+			accountNameTxt->SetVisible(false);
+		}
 	}
 }
 static void TriggerYouTubeAccount(void *ptr)
@@ -3843,11 +3857,56 @@ static void MenuBrowse(int menu)
 			ytAccountRequested = false;
 			if(YouTubeOAuthIsSignedIn())
 			{
-				if(WindowPrompt("YouTube Account", "You are signed in to YouTube. Sign out?", "Sign Out", "Cancel") == 1)
+				const YTChannelInfo *ch = YouTubeOAuthGetChannel();
+				if(!ch && InitializeNetwork(false))
 				{
-					YouTubeOAuthSignOut();
-					UpdateAccountButton();
-					InfoPrompt("Signed out of YouTube.");
+					YTChannelInfo tmp;
+					if(YouTubeOAuthFetchChannel(&tmp))
+					{
+						ch = YouTubeOAuthGetChannel();
+						UpdateAccountButton();
+					}
+				}
+				const char *acctTitle = (ch && ch->title[0]) ? ch->title : "YouTube Account";
+				int act = WindowPrompt(acctTitle, "Choose an option:", "Profile", "Sign Out");
+				if(act == 1)
+				{
+					if(!ch && InitializeNetwork(false))
+					{
+						ShowAction("Loading channel profile...");
+						YTChannelInfo tmp;
+						YouTubeOAuthFetchChannel(&tmp);
+						CancelAction();
+						ch = YouTubeOAuthGetChannel();
+						UpdateAccountButton();
+					}
+					if(ch && ch->title[0])
+					{
+						char pmsg[512];
+						char bio[160];
+						snprintf(bio, sizeof(bio), "%.140s", ch->description[0] ? ch->description : "No description");
+						snprintf(pmsg, sizeof(pmsg),
+							"%s\nSubscribers: %s | Views: %s | Videos: %s\n%s",
+							ch->customUrl[0] ? ch->customUrl : ch->title,
+							ch->subscriberCount[0] ? ch->subscriberCount : "0",
+							ch->viewCount[0] ? ch->viewCount : "0",
+							ch->videoCount[0] ? ch->videoCount : "0",
+							bio);
+						InfoPrompt(ch->title, pmsg);
+					}
+					else
+					{
+						ErrorPrompt("Could not load YouTube channel info.");
+					}
+				}
+				else if(act == 0)
+				{
+					if(WindowPrompt("Sign Out", "Sign out of YouTube?", "Sign Out", "Cancel") == 1)
+					{
+						YouTubeOAuthSignOut();
+						UpdateAccountButton();
+						InfoPrompt("Signed out of YouTube.");
+					}
 				}
 			}
 			else if(!YouTubeOAuthLoadConfig())
@@ -3891,8 +3950,10 @@ static void MenuBrowse(int menu)
 						CancelAction();
 						if(st == 1)
 						{
+							YTChannelInfo tmp;
+							YouTubeOAuthFetchChannel(&tmp);
 							UpdateAccountButton();
-							InfoPrompt("Signed in to YouTube!");
+							InfoPrompt(tmp.title[0] ? tmp.title : "YouTube", "Signed in to YouTube!");
 							break;
 						}
 						if(st < 0)
@@ -4827,7 +4888,7 @@ static void MenuSettingsGlobal()
 
 	for(i=0; i < options.length; i++)
 	{
-		options.value[i][0] = 0;
+		if(i < 7) options.value[i][0] = 0;
 		options.icon[i] = 0;
 	}
 
@@ -7094,6 +7155,72 @@ static void MenuSettingsSubtitles()
 /****************************************************************************
  * MenuSettings
  ***************************************************************************/
+static const char *GetConsoleTypeName()
+{
+	static vu16* const _vWii = (vu16*)0xCD8005A0;
+	if(*_vWii == 0xCAFE)
+		return "Wii U (vWii)";
+	u32 mios_size = 0;
+	if(ES_GetStoredTMDSize(0x0000000100000101ULL, &mios_size) == 0 && mios_size > 0)
+		return "Wii (RVL-001)";
+	return "Wii (RVL-101 / Mini)";
+}
+
+static void FormatSystemMenuVersion(char *out, size_t out_cap)
+{
+	u32 tmd_size = 0;
+	if(ES_GetStoredTMDSize(0x0000000100000002ULL, &tmd_size) < 0 || tmd_size == 0 || tmd_size > 4096)
+	{
+		snprintf(out, out_cap, "Unknown");
+		return;
+	}
+	static u8 tmd_buf[4096] ATTRIBUTE_ALIGN(32);
+	if(ES_GetStoredTMD(0x0000000100000002ULL, (signed_blob *)tmd_buf, tmd_size) < 0)
+	{
+		snprintf(out, out_cap, "Unknown");
+		return;
+	}
+	tmd *ptmd = (tmd *)SIGNATURE_PAYLOAD((signed_blob *)tmd_buf);
+	u16 v = ptmd->title_version;
+	const char *name = NULL;
+	switch(v)
+	{
+		case 512: name = "4.3J"; break;
+		case 513: name = "4.3U"; break;
+		case 514: name = "4.3E"; break;
+		case 518: name = "4.3K"; break;
+		case 480: name = "4.2J"; break;
+		case 481: name = "4.2U"; break;
+		case 482: name = "4.2E"; break;
+		case 486: name = "4.2K"; break;
+		case 448: name = "4.1J"; break;
+		case 449: name = "4.1U"; break;
+		case 450: name = "4.1E"; break;
+		case 454: name = "4.1K"; break;
+		case 416: name = "4.0J"; break;
+		case 417: name = "4.0U"; break;
+		case 418: name = "4.0E"; break;
+		case 384: name = "3.4J"; break;
+		case 385: name = "3.4U"; break;
+		case 386: name = "3.4E"; break;
+		case 352: name = "3.3J"; break;
+		case 353: name = "3.3U"; break;
+		case 354: name = "3.3E"; break;
+		case 544: name = "4.3J (vWii)"; break;
+		case 545: name = "4.3U (vWii)"; break;
+		case 546: name = "4.3E (vWii)"; break;
+		case 608: name = "4.3J (vWii)"; break;
+		case 609: name = "4.3U (vWii)"; break;
+		case 610: name = "4.3E (vWii)"; break;
+		case 4609: name = "4.3U (Wii Mini)"; break;
+		case 4610: name = "4.3E (Wii Mini)"; break;
+	}
+	if(name)
+		snprintf(out, out_cap, "%s (v%u)", name, (unsigned)v);
+	else
+		snprintf(out, out_cap, "v%u", (unsigned)v);
+}
+
 static void MenuSettings()
 {
 	int ret;
@@ -7108,6 +7235,9 @@ static void MenuSettings()
 	sprintf(options.name[i++], "Online Media");
 	sprintf(options.name[i++], "Network");
 	sprintf(options.name[i++], "Subtitles");
+	sprintf(options.name[i], "Version");
+	sprintf(options.value[i], "%s", APPVERSION);
+	i++;
 
 	options.length = i;
 
@@ -7186,6 +7316,17 @@ static void MenuSettings()
 			case 6:
 				ChangeMenuNoHistory(MENU_SETTINGS_SUBTITLES);
 				break;
+			case 7:
+			{
+				char smver[48] = {0};
+				FormatSystemMenuVersion(smver, sizeof(smver));
+				char info[320];
+				snprintf(info, sizeof(info),
+					"Wii Tube v%s\nConsole: %s\nSystem Menu: %s\nIOS: %d\nForked off of WiiMC",
+					APPVERSION, GetConsoleTypeName(), smver, IOS_GetVersion());
+				InfoPrompt("Version", info);
+				break;
+			}
 		}
 
 		if(backBtn.GetState() == STATE_CLICKED)
@@ -8439,6 +8580,12 @@ static void SetupGui()
 	accountBtn->SetEffectGrow();
 	accountBtn->SetUpdateCallback(TriggerYouTubeAccount);
 	UpdateAccountButton();
+	accountNameTxt = new GuiText(NULL, 15, (GXColor){230, 230, 230, 255});
+	accountNameTxt->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+	accountNameTxt->SetPosition(-68, 34);
+	accountNameTxt->SetMaxWidth(180);
+	accountNameTxt->SetVisible(false);
+	menuWindow->Append(accountNameTxt);
 	menuWindow->Append(accountBtn);
 
 	nowPlaying = new GuiText(NULL, 18, (GXColor){255, 255, 255, 255});

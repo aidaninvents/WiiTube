@@ -272,10 +272,19 @@ static s32 tcp_connect(char *host, const u16 port)
 		snprintf(msg, sizeof(msg), "1/5 DNS %s...", host);
 		http_status_msg(msg);
 		if (!dns_resolve_udp_server(host, "8.8.8.8", &sa.sin_addr) &&
-		    !dns_resolve_udp_server(host, "1.1.1.1", &sa.sin_addr))
+		    !dns_resolve_udp_server(host, "1.1.1.1", &sa.sin_addr) &&
+		    !dns_resolve_udp_server(host, "9.9.9.9", &sa.sin_addr))
 		{
-			snprintf(g_http_last_error, sizeof(g_http_last_error), "DNS timeout for %s", host);
-			return -1;
+			struct hostent *hp = net_gethostbyname(host);
+			if (hp && hp->h_addr_list && hp->h_addr_list[0])
+			{
+				memcpy(&sa.sin_addr.s_addr, hp->h_addr_list[0], 4);
+			}
+			else
+			{
+				snprintf(g_http_last_error, sizeof(g_http_last_error), "DNS timeout for %s", host);
+				return -1;
+			}
 		}
 	}
 

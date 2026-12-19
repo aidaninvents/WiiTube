@@ -284,6 +284,8 @@ int tls_dns_resolve(const char *host, unsigned int *out_ip)
         return 1;
     if (dns_query_udp(host, "1.1.1.1", out_ip))
         return 1;
+    if (dns_query_udp(host, "9.9.9.9", out_ip))
+        return 1;
     return 0;
 }
 
