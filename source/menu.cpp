@@ -34,6 +34,7 @@
 #include "filebrowser.h"
 #include "utils/gettext.h"
 #include "utils/http.h"
+#include "utils/youtube.h"
 #include "utils/playlog.h"
 #include "filelist.h"
 
@@ -3490,6 +3491,7 @@ static void MenuBrowse(int menu)
 	playlistResetBtn.SetSelectable(false);
 
 	BROWSERENTRY *currentIndex = NULL;
+	bool ytActive = false;
 
 	if(menu == MENU_BROWSE_ONLINEMEDIA)
 	{
@@ -3505,8 +3507,9 @@ static void MenuBrowse(int menu)
 			//else
 			//	ErrorPrompt("Online media file not found.");
 
-			sprintf(filepath, "%s", onlinePLS);
-			strcpy(browser.dir, filepath);
+			(void)onlinePLS;
+			YouTubeShowHome();
+			ytActive = true;
 			hide_onlinemediafolder = true;
 			
 		//	if(menuPrevious == MENU_BROWSE_ONLINEMEDIA)
@@ -3607,14 +3610,15 @@ static void MenuBrowse(int menu)
 		}
 	}
 
-	if(strncmp(browser.dir, "http:", 5) == 0)
+	if(strncmp(browser.dir, "http:", 5) == 0 || strncmp(browser.dir, "https:", 6) == 0)
 	{
 		mainWindow->Append(disabled);
 		mainWindow->SetState(STATE_DISABLED);
 		ShowAction("Loading...");
 	}
 
-	BrowserChangeFolder(false);
+	if(!ytActive)
+		BrowserChangeFolder(false);
 
 	if(mainWindow->Find(disabled))
 	{
@@ -3753,6 +3757,99 @@ static void MenuBrowse(int menu)
 			{
 				fileBrowser->fileList[i]->ResetState();
 
+				// Direct YouTube InnerTube navigation & playback (no PC proxy)
+				if(browser.selIndex && browser.selIndex->file && IsYouTubeUri(browser.selIndex->file))
+				{
+					char ytUri[256];
+					strncpy(ytUri, browser.selIndex->file, sizeof(ytUri)-1);
+					ytUri[sizeof(ytUri)-1] = 0;
+
+					if(strcmp(ytUri, "yt://home") == 0)
+					{
+						YouTubeShowHome();
+						fileBrowser->ResetState();
+						continue;
+					}
+					if(strcmp(ytUri, "yt://search") == 0)
+					{
+						char query[100] = {0};
+						OnScreenKeyboard(query, 100);
+						if(query[0] == 0)
+							continue;
+						if(!InitializeNetwork(false))
+						{
+							ErrorPrompt("Unable to initialize network!");
+							continue;
+						}
+						mainWindow->Append(disabled);
+						mainWindow->SetState(STATE_DISABLED);
+						ShowAction("Searching YouTube...");
+						int found = YouTubeSearch(query);
+						CancelAction();
+						mainWindow->Remove(disabled);
+						mainWindow->SetState(STATE_DEFAULT);
+						if(found <= 0)
+							ErrorPrompt("No YouTube results found.");
+						fileBrowser->ResetState();
+						continue;
+					}
+					if(strncmp(ytUri, "yt://feed/", 10) == 0)
+					{
+						if(!InitializeNetwork(false))
+						{
+							ErrorPrompt("Unable to initialize network!");
+							continue;
+						}
+						mainWindow->Append(disabled);
+						mainWindow->SetState(STATE_DISABLED);
+						ShowAction("Loading YouTube...");
+						int found = YouTubeSearch(ytUri + 10);
+						CancelAction();
+						mainWindow->Remove(disabled);
+						mainWindow->SetState(STATE_DEFAULT);
+						if(found <= 0)
+							ErrorPrompt("Could not load YouTube feed.");
+						fileBrowser->ResetState();
+						continue;
+					}
+					if(strncmp(ytUri, "yt://watch/", 11) == 0)
+					{
+						if(!InitializeNetwork(false))
+						{
+							ErrorPrompt("Unable to initialize network!");
+							continue;
+						}
+						mainWindow->Append(disabled);
+						mainWindow->SetState(STATE_DISABLED);
+						ShowAction("Loading YouTube stream...");
+						YTStreamInfo yt;
+						bool ok = YouTubeResolveStream(ytUri, &yt);
+						CancelAction();
+						if(ok)
+						{
+							snprintf(loadedFileDisplay, 128, "%s", yt.title[0] ? yt.title : browser.selIndex->display);
+							wiiSetUserAgent(yt.userAgent);
+							wiiSetAudioStream(yt.audioUrl[0] ? yt.audioUrl : NULL);
+							strncpy(loadedFile, yt.videoUrl, 2047);
+							loadedFile[2047] = 0;
+							strcpy(loadedDevice, "internet");
+							int res = LoadNewFile();
+							mainWindow->Remove(disabled);
+							mainWindow->SetState(STATE_DEFAULT);
+							if(res == 1)
+								goto done;
+							ErrorPrompt("Failed to start YouTube playback.");
+						}
+						else
+						{
+							mainWindow->Remove(disabled);
+							mainWindow->SetState(STATE_DEFAULT);
+							ErrorPrompt(yt.error[0] ? yt.error : "Error loading YouTube video.");
+						}
+						continue;
+					}
+				}
+
 				// check corresponding browser entry
 				if(!browser.selIndex || !browser.selIndex->file || browser.selIndex->type == TYPE_FOLDER)
 				{
@@ -3837,10 +3934,10 @@ static void MenuBrowse(int menu)
 					(browser.selIndex->type == TYPE_PLAYLIST ||
 					IsPlaylistExt(ext) || 
 					!IsAllowedProtocol(browser.selIndex->file) || 
-					(strncmp(browser.selIndex->file, "http:", 5) == 0 && !IsInternetStream(browser.selIndex->file)))
+					((strncmp(browser.selIndex->file, "http:", 5) == 0 || strncmp(browser.selIndex->file, "https:", 6) == 0) && !IsInternetStream(browser.selIndex->file)))
 					)
 				{
-					if(strncmp(browser.selIndex->file, "http:", 5) == 0)
+					if(strncmp(browser.selIndex->file, "http:", 5) == 0 || strncmp(browser.selIndex->file, "https:", 6) == 0)
 					{
 						mainWindow->Append(disabled);
 						mainWindow->SetState(STATE_DISABLED);
@@ -5700,13 +5797,13 @@ static void MenuSettingsDVD()
 	{
 		dvdBtn->SetVisible(false);
 		dvdBtn->SetState(STATE_DISABLED);
-		onlineBtn->SetPosition(155, 30);
+		// Keep YouTube TV left-rail layout
 	}
 	else
 	{
 		dvdBtn->SetVisible(true);
 		dvdBtn->SetState(STATE_DEFAULT);
-		onlineBtn->SetPosition(210, 30);
+		// Keep YouTube TV left-rail layout
 	}
 }
 
@@ -8167,7 +8264,7 @@ void WiiMenu()
 	{
 		dvdBtn->SetVisible(false);
 		dvdBtn->SetState(STATE_DISABLED);
-		onlineBtn->SetPosition(155, 30);
+		// Keep YouTube TV left-rail layout
 	}
 
 	// Init MPlayer path and vars (only happens once)

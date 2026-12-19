@@ -44,7 +44,7 @@ LDFLAGS		+=	-L../buildtools
 #---------------------------------------------------------------------------------
 LIBS    := -lmplayerwii -lavformat -lavcodec -lswscale -lavutil \
                         -ljpeg -ldi -liso9660 -liconv -lpng -lz -lmxml $(FREETYPE_LIBS) \
-                        -lfat -lwiiuse -lbte -logc -ltinysmb -lexif
+                        -lfat -lwiiuse -lbte -logc -ltinysmb -lexif -lbearssl
 
 ifeq ($(ENABLE_NTFS), 1)
 CFLAGS += -DWANT_NTFS
@@ -105,6 +105,7 @@ export HFILES := $(addsuffix .h,$(subst .,_,$(BINFILES)))
 # build a list of include paths
 #---------------------------------------------------------------------------------
 export INCLUDE	:=	$(foreach dir,$(INCLUDES), -iquote $(CURDIR)/$(dir)) \
+					-I$(CURDIR)/libs/bearssl/inc \
 					$(foreach dir,$(LIBDIRS),-I$(dir)/include) \
 					-I$(CURDIR)/$(BUILD) \
 					-I$(LIBOGC_INC)
@@ -114,6 +115,7 @@ export INCLUDE	:=	$(foreach dir,$(INCLUDES), -iquote $(CURDIR)/$(dir)) \
 #---------------------------------------------------------------------------------
  
 export LIBPATHS	:= -L$(LIBOGC_LIB) $(foreach dir,$(LIBDIRS),-L$(dir)/lib) \
+				-L$(CURDIR)/libs/bearssl \
 				-L$(MPLAYER)/ \
 				-L$(MPLAYER)/ffmpeg/libavcodec \
 				-L$(MPLAYER)/ffmpeg/libavformat \
@@ -126,6 +128,7 @@ export OUTPUT	:=	$(CURDIR)/$(TARGETDIR)/$(TARGET)
 #---------------------------------------------------------------------------------
 $(BUILD):
 	@[ -d $(TARGETDIR) ] || mkdir -p $(TARGETDIR)
+	cd libs/bearssl; $(MAKE) -f Makefile.wii; cd ../..
 	cd source/mplayer; $(MAKE) -f Makefile; cd ../..
 	@[ -d $@ ] || mkdir -p $@
 	@make --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
@@ -141,6 +144,7 @@ clean:
 	$(BUILD)/*.o $(BUILD)/*.s
 	@rm -fr $(OUTPUT).elf $(OUTPUT).dol
 	cd source/mplayer; $(MAKE) -f Makefile clean
+	cd libs/bearssl; $(MAKE) -f Makefile.wii clean
 
 #---------------------------------------------------------------------------------
 run:

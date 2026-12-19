@@ -237,7 +237,7 @@ http_send_request( URL_t *url, off_t pos ) {
 	    }
 	}
 
-	if( strcasecmp(url->protocol, "noicyx") )
+	if( strcasecmp(url->protocol, "noicyx") && strcasecmp(url->protocol, "https") )
 	    http_set_field(http_hdr, "Icy-MetaData: 1");
 
 	if(pos>0) {
@@ -268,8 +268,18 @@ http_send_request( URL_t *url, off_t pos ) {
 		url_free( server_url );
 		server_url = NULL;
 	} else {
-		if( server_url->port==0 ) server_url->port = 80;	// Default port for the web server
+		int is_https = (server_url->protocol && strcasecmp(server_url->protocol, "https") == 0);
+		if( server_url->port==0 ) server_url->port = is_https ? 443 : 80;
 		fd = connect2Server( server_url->hostname, server_url->port,1 );
+		if (fd >= 0 && is_https) {
+#ifdef GEKKO
+			if (tls_attach(fd, server_url->hostname) < 0) {
+				net_close(fd);
+				fd = -1;
+				goto err_out;
+			}
+#endif
+		}
 	}
 	if( fd<0 ) {
 		goto err_out;

@@ -1590,10 +1590,15 @@ bool IsAllowedProtocol(char *file)
 
 bool IsInternetStream(char *file)
 {
-	if(strncmp(file, "http://", 7) != 0)
+	int off = 0;
+	if(strncmp(file, "http://", 7) == 0)
+		off = 7;
+	else if(strncmp(file, "https://", 8) == 0)
+		off = 8;
+	else
 		return false;
 
-	char *pos = strchr(&file[7], '/');
+	char *pos = strchr(&file[off], '/');
 	
 	if(!pos || pos == &file[strlen(file)-1])
 		return true;

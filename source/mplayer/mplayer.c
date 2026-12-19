@@ -5371,6 +5371,31 @@ void wiiLoadFile(char *_filename, char *_partitionlabel)
 	
 }
 
+extern char *audio_stream;
+extern char *network_useragent;
+
+void wiiSetAudioStream(const char *_url)
+{
+	if (audio_stream) {
+		free(audio_stream);
+		audio_stream = NULL;
+	}
+	if (_url && _url[0]) {
+		audio_stream = strdup(_url);
+	}
+}
+
+void wiiSetUserAgent(const char *_ua)
+{
+	if (network_useragent) {
+		free(network_useragent);
+		network_useragent = NULL;
+	}
+	if (_ua && _ua[0]) {
+		network_useragent = strdup(_ua);
+	}
+}
+
 void wiiSetTiledVar()
 {
 	wiiTiledRender = true;

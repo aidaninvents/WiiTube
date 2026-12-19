@@ -56,6 +56,8 @@ extern int controlledbygui;
 int mplayer_main(); // in mplayer.c
 
 void wiiLoadFile(char *filename, char *partitionlabel);
+void wiiSetAudioStream(const char *url);
+void wiiSetUserAgent(const char *ua);
 void wiiGotoGui();
 void wiiDash();
 void wiiElse();

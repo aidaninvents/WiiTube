@@ -38,6 +38,7 @@
 
 extern "C" {
 #include "mplayer/stream/url.h"
+#include "mplayer/stream/tls_socket.h"
 }
 
 #define TCP_CONNECT_TIMEOUT 	13  // 13 secs to make a connection
@@ -109,14 +110,14 @@ static s32 tcp_socket(void)
 	res = net_fcntl(s, F_GETFL, 0);
 	if (res < 0)
 	{
-		net_close(s);
+		tls_close(s);
 		return res;
 	}
 
 	res = net_fcntl(s, F_SETFL, res | IOS_O_NONBLOCK);
 	if (res < 0)
 	{
-		net_close(s);
+		tls_close(s);
 		return res;
 	}
 
@@ -163,7 +164,7 @@ static s32 tcp_connect(char *host, const u16 port)
 
 	if(res != -EISCONN)
 	{		
-		net_close(s);
+		tls_close(s);
 		return -1;
 	}
 
@@ -182,7 +183,7 @@ static int tcp_readln(const s32 s, char *buf, const u16 max_length)
 		if (ticks_to_millisecs(diff_ticks(start_time, gettime())) > HTTP_TIMEOUT)
 			break;
 
-		ret = net_read(s, &buf[c], 1);
+		ret = tls_recv(s, &buf[c], 1, 0);
 
 		if (ret == -EAGAIN)
 		{
@@ -230,7 +231,7 @@ static u32 tcp_read(const s32 s, u8 *buffer, const u32 length)
 		if (block > TCP_RECV_SIZE)
 			block = TCP_RECV_SIZE;
 
-		res = net_read(s, p, block);
+		res = tls_recv(s, p, block, 0);
 
 		if (res == -EAGAIN)
 		{
@@ -278,7 +279,7 @@ static u32 tcp_write(const s32 s, const u8 *buffer, const u32 length)
 		if (block > TCP_SEND_SIZE)
 			block = TCP_SEND_SIZE;
 
-		res = net_write(s, p, block);
+		res = tls_send(s, p, block, 0);
 
 		if ((res == 0) || (res == -56))
 		{
@@ -344,8 +345,9 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 	strcpy(http_path, tmpurl->file);
 	http_port = tmpurl->port;
 
+	bool is_https = (tmpurl->protocol && strcasecmp(tmpurl->protocol, "https") == 0);
 	if(http_port == 0)
-		http_port = 80;
+		http_port = is_https ? 443 : 80;
 
 	url_free(tmpurl);
 
@@ -353,6 +355,13 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 
 	if (s < 0)
 	{
+		free(http_path);
+		free(http_host);
+		return 0;
+	}
+	if (is_https && tls_attach(s, http_host) < 0)
+	{
+		tls_close(s);
 		free(http_path);
 		free(http_host);
 		return 0;
@@ -376,7 +385,7 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 
 	if(res == 0) // can't send request to server
 	{
-		net_close(s);
+		tls_close(s);
 		return 0;
 	}
 
@@ -406,7 +415,7 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 	if (http_status != 200)
 	{
 		free(line);
-		net_close(s);
+		tls_close(s);
 
 		if((http_status == 301 || http_status == 302) && redirect[0] != 0 && total_redirects < 5)  //only 5 redirects allowed
 		{
@@ -426,11 +435,11 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 	else if (content_length > maxsize)
 	{
 		free(line);
-		net_close(s);
+		tls_close(s);
 		return 0;
 	}
 
-	chunked = !(strcmp("chunked",encoding));
+	chunked = !(strcasecmp("chunked",encoding));
 	if (buffer != NULL)
 	{
 		if(!silent)
@@ -445,7 +454,7 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 				{
 					http_status = 404;
 					free(line);
-					net_close(s);
+					tls_close(s);
 					return sizeread;
 				}
 
@@ -464,7 +473,7 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 				{
 					http_status = 404;
 					free(line);
-					net_close(s);
+					tls_close(s);
 					return sizeread;
 				}
 			} while(content_length > 0);
@@ -518,7 +527,7 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 			CancelAction();
 	}
 
-	net_close(s);
+	tls_close(s);
 
 	if (content_length < maxsize && sizeread != content_length)
 	{
@@ -531,4 +540,154 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool silent)
 {
 	return http_request(url, hfile, buffer, maxsize, silent, 0);
+}
+
+static bool contains_ci(const char *hay, const char *needle)
+{
+	size_t nlen = strlen(needle);
+	if (!nlen) return true;
+	for (; *hay; hay++)
+	{
+		if (strncasecmp(hay, needle, nlen) == 0)
+			return true;
+	}
+	return false;
+}
+
+u32 http_post_json(const char *url, const char *user_agent, const char *body, char *out_buf, u32 maxsize, bool silent)
+{
+	if (!url || !body || !out_buf || maxsize < 2)
+		return 0;
+
+	URL_t *tmpurl = url_new(url);
+	if (!tmpurl)
+		return 0;
+
+	if (!tmpurl->hostname || !tmpurl->file ||
+		strlen(tmpurl->hostname) >= 512 || strlen(tmpurl->file) >= 1024)
+	{
+		url_free(tmpurl);
+		return 0;
+	}
+
+	char http_host[512];
+	char http_path[1024];
+	strcpy(http_host, tmpurl->hostname);
+	strcpy(http_path, tmpurl->file);
+	bool is_https = (tmpurl->protocol && strcasecmp(tmpurl->protocol, "https") == 0);
+	u16 http_port = tmpurl->port ? tmpurl->port : (is_https ? 443 : 80);
+	url_free(tmpurl);
+
+	int s = tcp_connect(http_host, http_port);
+	if (s < 0)
+		return 0;
+
+	if (is_https && tls_attach(s, http_host) < 0)
+	{
+		tls_close(s);
+		return 0;
+	}
+
+	u32 body_len = strlen(body);
+	u32 req_cap = 1024 + body_len;
+	char *req = (char *)http_malloc(req_cap);
+	if (!req)
+	{
+		tls_close(s);
+		return 0;
+	}
+
+	const char *ua = (user_agent && user_agent[0]) ? user_agent : "WiiTube/0.1";
+	int req_len = snprintf(req, req_cap,
+		"POST %s HTTP/1.1\r\n"
+		"Host: %s\r\n"
+		"User-Agent: %s\r\n"
+		"Content-Type: application/json\r\n"
+		"Accept-Encoding: identity\r\n"
+		"Content-Length: %u\r\n"
+		"Connection: close\r\n\r\n%s",
+		http_path, http_host, ua, (unsigned)body_len, body);
+
+	u32 ok = (req_len > 0 && (u32)req_len < req_cap)
+		? tcp_write(s, (u8 *)req, (u32)req_len)
+		: 0;
+	http_free(req);
+
+	if (!ok)
+	{
+		tls_close(s);
+		return 0;
+	}
+
+	char *line = (char *)http_malloc(2048);
+	if (!line)
+	{
+		tls_close(s);
+		return 0;
+	}
+
+	u32 http_status = 0;
+	u32 content_length = 0;
+	bool chunked = false;
+	for (int lc = 0; lc < 64; lc++)
+	{
+		memset(line, 0, 2048);
+		if (tcp_readln(s, line, 2047) != 0)
+			break;
+		if (line[0] == 0)
+			break;
+		if (lc == 0)
+			sscanf(line, "HTTP/1.%*u %u", &http_status);
+		else if (strncasecmp(line, "Content-Length:", 15) == 0)
+			content_length = (u32)strtoul(line + 15, NULL, 10);
+		else if (strncasecmp(line, "Transfer-Encoding:", 18) == 0 && contains_ci(line + 18, "chunked"))
+			chunked = true;
+	}
+
+	if (http_status != 200)
+	{
+		http_free(line);
+		tls_close(s);
+		return 0;
+	}
+
+	if (!silent)
+		ShowAction("Loading YouTube...");
+
+	u32 sizeread = 0;
+	u32 limit = maxsize - 1;
+	if (chunked)
+	{
+		for (;;)
+		{
+			memset(line, 0, 2048);
+			if (tcp_readln(s, line, 2047) != 0)
+				break;
+			u32 clen = (u32)_httoi(line);
+			if (clen == 0)
+				break;
+			if (sizeread + clen > limit)
+				clen = limit - sizeread;
+			if (clen == 0)
+				break;
+			u32 got = tcp_read(s, (u8 *)out_buf + sizeread, clen);
+			sizeread += got;
+			if (got < clen || sizeread >= limit)
+				break;
+			tcp_readln(s, line, 2047);
+		}
+	}
+	else
+	{
+		u32 want = (content_length > 0 && content_length < limit) ? content_length : limit;
+		sizeread = tcp_read(s, (u8 *)out_buf, want);
+	}
+
+	if (!silent)
+		CancelAction();
+
+	out_buf[sizeread] = 0;
+	http_free(line);
+	tls_close(s);
+	return sizeread;
 }
