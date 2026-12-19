@@ -10,6 +10,7 @@
 #include <string.h>
 #include <stdbool.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <malloc.h>
 #include <network.h>
 #include <ogc/lwp_watchdog.h>
