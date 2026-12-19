@@ -2,7 +2,7 @@
 
 A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **no computer proxy required**.
 
-- **Latest Release:** [Wii Tube 1.0.2](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.2)
+- **Latest Release:** [Wii Tube 1.0.3](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.3)
 - **Homebrew Browser (OSC):** [Submission PR #238](https://github.com/OpenShopChannel/Apps/pull/238) *(pending maintainer review)*
 - **Repository:** https://github.com/aidaninvents/WiiTube
 - **License:** GPL
@@ -11,7 +11,7 @@ A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **
 
 ## Features
 
-- **Direct YouTube browsing & playback (no PC proxy):** Connects directly over TLS 1.2 (BearSSL 0.6) with a fast buffered reader, UDP DNS (`8.8.8.8` / `1.1.1.1` / `9.9.9.9`) + `net_gethostbyname` fallback, and bounded `Range 206` streaming for `googlevideo.com` adaptive H.264 video + AAC audio.
+- **Direct YouTube browsing & playback (no PC proxy):** Connects directly over TLS 1.2 (BearSSL 0.6) with a fast buffered reader, UDP DNS (`8.8.8.8` / `1.1.1.1` / `9.9.9.9`) + `net_gethostbyname` fallback, selectable video quality (`144p` / `240p` / `360p` / `480p`), and a 3-section rolling USB/SD temp video cache with automatic cleanup.
 - **AAC audio support:** Routes YouTube DASH AAC (`itag=140`) straight to FFmpeg's `lavf` demuxer (with `MOV` fallback) and prefers original/default language audio over auto-dubbed tracks.
 - **YouTube TV-inspired dark UI:** Matte dark stage, vertical left navigation rail, custom Wii Tube logo and Homebrew Channel icon (`128×48`), and crisp white focus bar with inverted black text & icons.
 - **Custom category icons:** Home (*Recommended*), Fire (*Trending & Popular*), 8th note (*Music*), Controller (*Gaming*), TV (*Tech & Wii Homebrew*), and Play (*videos*).
@@ -25,7 +25,7 @@ A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **
 
 ## Installation
 
-1. Download **`WiiTube.zip`** from the [v1.0.2 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.2).
+1. Download **`WiiTube.zip`** from the [v1.0.3 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.3).
 2. Extract it to the root of your SD card or FAT32 USB drive so the files are at `apps/wiitube/boot.dol`, `icon.png`, and `meta.xml`.
 3. Launch **Wii Tube** from the Homebrew Channel (or open `apps/wiitube/boot.dol` in **Dolphin Emulator**).
 
@@ -72,6 +72,11 @@ gh workflow run build.yml --ref master
 ---
 
 ## Changelog
+
+### 1.0.3
+- Added **Video Quality** setting in **Settings → Online Media** (`144p (Longest)`, `240p (Low)`, `360p (Balanced)`, `480p (High)`) to pick lower resolutions for smoother Wii decode and longer playback per MB.
+- Added **Temp Video Cache** (`USB/SD (3-Section)` / `Off (RAM Stream)`) that downloads streams in 3 progressive sections to a temporary file on `usb1:/apps/wiitube/cache/` (or `sd1:/apps/wiitube/cache/` fallback) in the background while watching, and automatically deletes the temp file when playback stops or exits.
+- Extended `Online Cache Fill %` to also apply to `https://` streams (not only `http://` / `mms://`).
 
 ### 1.0.2
 - Fixed `Missing oauth.cfg` on real Wii & USB by adding `sd1:/`, `usb1:/`, and `usb2:/` mount path lookups.

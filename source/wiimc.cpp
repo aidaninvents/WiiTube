@@ -41,6 +41,7 @@ char MPLAYER_CSSDIR[512];
 
 #include "mplayer/input/input.h"
 #include "mplayer/osdep/gx_supp.h"
+#include "mplayer/stream/yt_cache.h"
 
 bool want3DS = false;
 bool isReload = false;
@@ -693,6 +694,9 @@ void LoadMPlayerFile()
 	while(controlledbygui == 2)
 		usleep(100);
 
+	yt_cache_cleanup_all();
+	yt_cache_set_enabled(WiiSettings.ytDiskCache);
+
 	char *partitionlabel;
 	char ext[7];
 	GetExt(loadedFile, ext);
@@ -786,6 +790,7 @@ void ResumeMPlayerFile()
 void StopMPlayerFile()
 {
 	controlledbygui = 2; // signal any previous file to end
+	yt_cache_cleanup_all();
 }
 
 void wiiSetVolNorm()
@@ -1124,6 +1129,7 @@ int main(int argc, char *argv[])
 	USBStorage_Initialize(); // to set aside MEM2 area
 
 	FindAppPath(); // Initialize SD and USB devices and look for apps/wiimc
+	yt_cache_cleanup_all(); // Delete any leftover temp cache files from previous run
 	
 	StartNetworkThread(); //to set net heap aside MEM2 area
 	usleep(100); //force network thread execution
@@ -1180,6 +1186,7 @@ int main(int argc, char *argv[])
 	SuspendDeviceThread();
 	SuspendParseThread();
 	StopGX();
+	yt_cache_cleanup_all();
 	UnmountAllDevices();
 
 	AUDIO_StopDMA();

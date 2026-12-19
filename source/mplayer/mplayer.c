@@ -5861,7 +5861,7 @@ void wiiSetOnlineCacheFill(int fill)
 	online_stream_cache_min_percent = fill;
 
 	// only change fill for online streams
-	if(filename && (strncmp(filename,"http:",5) == 0 || strncmp(filename,"mms:",5) == 0))
+	if(filename && (strncmp(filename,"http:",5) == 0 || strncmp(filename,"https:",6) == 0 || strncmp(filename,"mms:",5) == 0))
 		stream_cache_min_percent = fill;
 }
 

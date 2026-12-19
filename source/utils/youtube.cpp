@@ -16,6 +16,7 @@
 #include "filebrowser.h"
 #include "mem2_manager.h"
 #include "menu.h"
+#include "settings.h"
 
 #define YT_SEARCH_URL       "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
 #define YT_PLAYER_URL       "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
@@ -799,15 +800,59 @@ int YouTubeSearch(const char *query)
 
 static int video_itag_score(int itag)
 {
-    /* Prefer 360p H.264 (smooth on Wii CPU), then 240p, 480p, 144p */
+    /* Respect user's Video Quality preference (0=144p, 1=240p, 2=360p, 3=480p) */
+    int q = WiiSettings.ytQuality;
+    if (q == 0)
+    {
+        /* 144p: longest duration per MB & lightest Wii CPU decode */
+        switch (itag)
+        {
+            case 160: return 1200; /* adaptive 144p H.264 */
+            case 133: return 950;  /* adaptive 240p H.264 */
+            case 134: return 800;  /* adaptive 360p H.264 */
+            case 18:  return 750;  /* progressive 360p H.264+AAC */
+            case 135: return 650;  /* adaptive 480p H.264 */
+            case 22:  return 500;  /* progressive 720p H.264+AAC */
+            default:  return 0;
+        }
+    }
+    if (q == 1)
+    {
+        /* 240p */
+        switch (itag)
+        {
+            case 133: return 1200; /* adaptive 240p H.264 */
+            case 160: return 950;  /* adaptive 144p H.264 */
+            case 134: return 850;  /* adaptive 360p H.264 */
+            case 18:  return 800;  /* progressive 360p H.264+AAC */
+            case 135: return 700;  /* adaptive 480p H.264 */
+            case 22:  return 500;  /* progressive 720p H.264+AAC */
+            default:  return 0;
+        }
+    }
+    if (q == 3)
+    {
+        /* 480p */
+        switch (itag)
+        {
+            case 135: return 1200; /* adaptive 480p H.264 */
+            case 134: return 1000; /* adaptive 360p H.264 */
+            case 18:  return 950;  /* progressive 360p H.264+AAC */
+            case 22:  return 900;  /* progressive 720p H.264+AAC */
+            case 133: return 800;  /* adaptive 240p H.264 */
+            case 160: return 600;  /* adaptive 144p H.264 */
+            default:  return 0;
+        }
+    }
+    /* Default (q == 2): 360p H.264 balanced */
     switch (itag)
     {
-        case 18:  return 1000; /* progressive 360p H.264+AAC */
+        case 18:  return 1200; /* progressive 360p H.264+AAC */
+        case 134: return 1100; /* adaptive 360p H.264 */
         case 22:  return 900;  /* progressive 720p H.264+AAC */
-        case 134: return 800;  /* adaptive 360p H.264 */
-        case 133: return 700;  /* adaptive 240p H.264 */
-        case 135: return 650;  /* adaptive 480p H.264 */
-        case 160: return 500;  /* adaptive 144p H.264 */
+        case 133: return 800;  /* adaptive 240p H.264 */
+        case 135: return 700;  /* adaptive 480p H.264 */
+        case 160: return 600;  /* adaptive 144p H.264 */
         default:  return 0;
     }
 }

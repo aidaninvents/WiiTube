@@ -6156,6 +6156,8 @@ static void MenuSettingsOnlineMedia()
 	else
 		sprintf(options.name[i++], nulo);
 	sprintf(options.name[i++], "Banner Screensaver");
+	sprintf(options.name[i++], "Video Quality");
+	sprintf(options.name[i++], "Temp Video Cache");
 
 	options.length = i;
 
@@ -6266,6 +6268,16 @@ static void MenuSettingsOnlineMedia()
 				if(WiiSettings.onlineBanners > 1)
 					WiiSettings.onlineBanners = 0;
 				break;
+			case 5:
+				WiiSettings.ytQuality += 1;
+				if(WiiSettings.ytQuality > 3)
+					WiiSettings.ytQuality = 0;
+				break;
+			case 6:
+				WiiSettings.ytDiskCache += 1;
+				if(WiiSettings.ytDiskCache > 1)
+					WiiSettings.ytDiskCache = 0;
+				break;
 		}
 
 		if(ret >= 0 || firstRun)
@@ -6303,6 +6315,14 @@ static void MenuSettingsOnlineMedia()
 			}
 			//sprintf (options.value[3], "%d", WiiSettings.anisonfmQuality);
 			sprintf(options.value[4], "%s", WiiSettings.onlineBanners ? "On" : "Off");
+			switch(WiiSettings.ytQuality)
+			{
+				case 0: sprintf(options.value[5], "144p (Longest)"); break;
+				case 1: sprintf(options.value[5], "240p (Low)"); break;
+				case 2: sprintf(options.value[5], "360p (Balanced)"); break;
+				case 3: sprintf(options.value[5], "480p (High)"); break;
+			}
+			sprintf(options.value[6], "%s", WiiSettings.ytDiskCache ? "USB/SD (3-Section)" : "Off (RAM Stream)");
 			optionBrowser.TriggerUpdate();
 		}
 

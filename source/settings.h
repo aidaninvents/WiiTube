@@ -189,6 +189,8 @@ struct SWiiSettings {
 	int 	yggdrasilQuality;
 	int 	anisonfmQuality;
 	int 	onlineBanners;
+	int 	ytQuality;
+	int 	ytDiskCache;
 	// Network
 	SMBSettings smbConf[MAX_SHARES];
 	FTPSettings ftpConf[MAX_SHARES];
