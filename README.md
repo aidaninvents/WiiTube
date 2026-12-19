@@ -2,7 +2,8 @@
 
 A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **no computer proxy required**.
 
-- **Latest Release:** [Wii Tube 1.0.0](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.0)
+- **Latest Release:** [Wii Tube 1.0.2](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.2)
+- **Homebrew Browser (OSC):** [Submission PR #238](https://github.com/OpenShopChannel/Apps/pull/238) *(pending maintainer review)*
 - **Repository:** https://github.com/aidaninvents/WiiTube
 - **License:** GPL
 
@@ -10,19 +11,22 @@ A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **
 
 ## Features
 
-- **Direct YouTube browsing & playback (no PC proxy):** Connects directly over TLS 1.2 (BearSSL 0.6) with a fast buffered reader and bounded `Range 206` streaming for `googlevideo.com` adaptive H.264 video + AAC audio.
-- **YouTube TV-inspired dark UI:** Matte dark stage, vertical left navigation rail, custom Wii Tube logo and Homebrew Channel icon, and crisp white focus bar with inverted black text & icons.
+- **Direct YouTube browsing & playback (no PC proxy):** Connects directly over TLS 1.2 (BearSSL 0.6) with a fast buffered reader, UDP DNS (`8.8.8.8` / `1.1.1.1` / `9.9.9.9`) + `net_gethostbyname` fallback, and bounded `Range 206` streaming for `googlevideo.com` adaptive H.264 video + AAC audio.
+- **AAC audio support:** Routes YouTube DASH AAC (`itag=140`) straight to FFmpeg's `lavf` demuxer (with `MOV` fallback) and prefers original/default language audio over auto-dubbed tracks.
+- **YouTube TV-inspired dark UI:** Matte dark stage, vertical left navigation rail, custom Wii Tube logo and Homebrew Channel icon (`128×48`), and crisp white focus bar with inverted black text & icons.
 - **Custom category icons:** Home (*Recommended*), Fire (*Trending & Popular*), 8th note (*Music*), Controller (*Gaming*), TV (*Tech & Wii Homebrew*), and Play (*videos*).
 - **Live 16:9 thumbnails:** Displays `mqdefault.jpg` video thumbnails beside the list as you browse.
 - **Top-left Search:** Magnifying glass button opens the on-screen keyboard (`#7D7D7D` typing text) from any tab.
-- **Top-right Sign In:** Official Google OAuth 2.0 TV Device-Code sign-in button (`google.com/device`) with a green signed-in indicator dot.
+- **Top-right Sign In & Channel Profile:** Official Google OAuth 2.0 TV Device-Code sign-in (`google.com/device`). Once signed in, your **channel name** appears beside the top-right profile icon with two options: **Profile** (subscribers, views, videos, handle, bio) and **Sign Out**.
+- **Settings → Version:** Displays Wii Tube version, console type (`Wii U (vWii)`, `Wii (RVL-001)`, `Wii (RVL-101 / Mini)`), System Menu version (`4.3U`, `4.3E`, etc.), IOS version, and upstream credit.
+- **SD & USB compatible:** Works from SD (`sd1:/apps/wiitube/`) or FAT32 USB (`usb1:/apps/wiitube/`) via Homebrew Channel / IOS 58.
 
 ---
 
 ## Installation
 
-1. Download **`WiiTube.zip`** from the [v1.0.0 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.0).
-2. Extract it to the root of your SD card or USB drive so the files are at `apps/wiitube/boot.dol`, `icon.png`, and `meta.xml`.
+1. Download **`WiiTube.zip`** from the [v1.0.2 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.2).
+2. Extract it to the root of your SD card or FAT32 USB drive so the files are at `apps/wiitube/boot.dol`, `icon.png`, and `meta.xml`.
 3. Launch **Wii Tube** from the Homebrew Channel (or open `apps/wiitube/boot.dol` in **Dolphin Emulator**).
 
 ---
@@ -32,8 +36,8 @@ A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **
 - **Point + `A`:** Select item / button
 - **`B`:** Go back / return to YouTube Home
 - **Top-left magnifying glass:** Search YouTube
-- **Top-right profile icon:** Sign In / Sign Out
-- **Gear icon (left rail):** Settings
+- **Top-right profile icon / channel name:** Sign In / Profile / Sign Out
+- **Gear icon (left rail):** Settings *(open **Version** for console & system info)*
 
 ---
 
@@ -45,14 +49,14 @@ Wii Tube can browse and play public YouTube videos without signing in. To enable
 2. Open **Google Auth Platform → Branding** *(or **APIs & Services → OAuth consent screen**)* and set the **App name** to `Wii Tube`.
 3. Open **Google Auth Platform → Audience** and either add your email under **Test users** or click **Publish App** so any Google account can sign in.
 4. Create an **OAuth 2.0 Client ID** of type **TVs and Limited Input devices**.
-5. Copy `apps/wiitube/oauth.cfg.example` to `sd:/apps/wiitube/oauth.cfg` (or `usb:/apps/wiitube/oauth.cfg`) and fill in your credentials:
+5. Copy `apps/wiitube/oauth.cfg.example` to `apps/wiitube/oauth.cfg` on your SD card (`sd1:/apps/wiitube/oauth.cfg`) or FAT32 USB drive (`usb1:/apps/wiitube/oauth.cfg`) and fill in your credentials:
    ```ini
    client_id=YOUR_CLIENT_ID.apps.googleusercontent.com
    client_secret=YOUR_CLIENT_SECRET
    ```
 6. Select the **top-right profile icon** in Wii Tube, go to **`google.com/device`** on your phone or PC, enter the code shown on screen, and click **I Signed In**. Your `refresh_token` is saved automatically to `oauth.cfg`.
 
-> **Note:** Official Google Cloud OAuth tokens authenticate YouTube Data API v3 requests (search/metadata). Direct stream availability on YouTube's playback endpoints may still depend on YouTube's own client and network/IP policies. Never commit your personal `oauth.cfg` to GitHub.
+> **Note:** Official Google Cloud OAuth tokens authenticate YouTube Data API v3 requests (search and channel profile stats). Direct stream playback on YouTube's `googlevideo.com` endpoints is subject to YouTube's own server-side client/IP limits. Never commit your personal `oauth.cfg` to GitHub.
 
 ---
 
@@ -68,6 +72,16 @@ gh workflow run build.yml --ref master
 ---
 
 ## Changelog
+
+### 1.0.2
+- Fixed `Missing oauth.cfg` on real Wii & USB by adding `sd1:/`, `usb1:/`, and `usb2:/` mount path lookups.
+- Added `9.9.9.9` UDP DNS and `net_gethostbyname` router/ISP fallback for DNS reliability.
+- Added **Settings → Version** showing Wii Tube version, console type, System Menu version, and IOS.
+- Added signed-in channel name beside top-right profile icon with **Profile** (subs, views, videos, bio) and **Sign Out** options.
+
+### 1.0.1
+- Added `audio/mp4`, `video/mp4`, `audio/x-m4a`, and `audio/aac` MIME routing (ignoring `; codecs=...`) and `DEMUXER_TYPE_LAVF_PREFERRED` / `MOV` fallback for YouTube DASH AAC (`itag=140`).
+- Preferred original/default language audio (`audioIsDefault`) over auto-dubbed tracks.
 
 ### 1.0.0
 - First full release of Wii Tube.
