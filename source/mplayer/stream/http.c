@@ -877,7 +877,7 @@ static int http_streaming_start(stream_t *stream, int* file_format) {
 						res = STREAM_REDIRECTED;
 						goto err_out;
 					}
-					if (strcasecmp(url->protocol, "http")) {
+					if (strcasecmp(url->protocol, "http") && strcasecmp(url->protocol, "https")) {
 						mp_msg(MSGT_NETWORK,MSGL_ERR,"Unsupported http %d redirect to %s protocol\n", http_hdr->status_code, url->protocol);
 						goto err_out;
 					}
@@ -894,6 +894,13 @@ static int http_streaming_start(stream_t *stream, int* file_format) {
 				redirect = 1;
 				break;
 			default:
+#ifdef GEKKO
+				{
+					char emsg[128];
+					snprintf(emsg, sizeof(emsg), "Stream HTTP %d: %.80s", http_hdr->status_code, http_hdr->reason_phrase ? http_hdr->reason_phrase : "");
+					tls_set_debug_error(emsg);
+				}
+#endif
 				mp_msg(MSGT_NETWORK,MSGL_ERR,"Server returned %d: %s\n", http_hdr->status_code, http_hdr->reason_phrase );
 				goto err_out;
 		}

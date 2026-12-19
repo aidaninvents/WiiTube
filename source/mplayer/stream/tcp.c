@@ -157,6 +157,25 @@ connect2Server_with_af(char *host, int port, int af,int verb) {
 	{
 		if(verb) mp_msg(MSGT_NETWORK,MSGL_STATUS,MSGTR_MPDEMUX_NW_ResolvingHostForAF, host, af2String(af));
 
+#if defined(GEKKO)
+		{
+			unsigned int resolved_ip = 0;
+			if (tls_dns_resolve(host, &resolved_ip)) {
+				memcpy(our_s_addr, &resolved_ip, 4);
+			} else {
+				hp = (struct hostent*)gethostbyname(host);
+				if (hp == NULL) {
+					char emsg[128];
+					snprintf(emsg, sizeof(emsg), "DNS failed: %.96s", host);
+					tls_set_debug_error(emsg);
+					if(verb) mp_msg(MSGT_NETWORK,MSGL_ERR,MSGTR_MPDEMUX_NW_CantResolv, af2String(af), host);
+					closesocket(socket_server_fd);
+					return TCP_ERROR_FATAL;
+				}
+				memcpy(our_s_addr, (void*)hp->h_addr_list[0], hp->h_length);
+			}
+		}
+#else
 #ifdef HAVE_GETHOSTBYNAME2
 		hp=(struct hostent*)gethostbyname2( host, af );
 #else
@@ -168,6 +187,7 @@ connect2Server_with_af(char *host, int port, int af,int verb) {
 		}
 
 		memcpy( our_s_addr, (void*)hp->h_addr_list[0], hp->h_length );
+#endif
 	}
 #if HAVE_WINSOCK2_H
 	else {
@@ -210,18 +230,30 @@ connect2Server_with_af(char *host, int port, int af,int verb) {
 	net_fcntl(socket_server_fd, F_SETFL, net_fcntl(socket_server_fd, F_GETFL, 0) | IOS_O_NONBLOCK);
 	u64 t1,t2;
 	t1=ticks_to_millisecs(gettime());
+	ret = -1;
 	do {
 		ret = net_connect(socket_server_fd,(struct sockaddr*)&server_address,server_address_size);
+		if (ret == -EISCONN) break;
+		if (ret == 0) {
+			fd_set wfds;
+			struct timeval tv_sel = { 0, 200000 };
+			FD_ZERO(&wfds);
+			FD_SET(socket_server_fd, &wfds);
+			if (net_select(socket_server_fd + 1, NULL, &wfds, NULL, &tv_sel) > 0)
+				break;
+		}
 		t2=ticks_to_millisecs(gettime());
 		if(t2-t1 > 8000) break; // 8 secs to try to connect
-		usleep(500);
-	}while(ret != -EISCONN);
-	if(ret != -EISCONN)
-	{		
+		usleep(2000);
+	}while(1);
+	if(ret != 0 && ret != -EISCONN)
+	{
+		char emsg[128];
+		snprintf(emsg, sizeof(emsg), "TCP connect failed (%d) port %d", ret, port);
+		tls_set_debug_error(emsg);
 		closesocket(socket_server_fd);
 		return TCP_ERROR_PORT;
 	}
-	net_fcntl(socket_server_fd, F_SETFL, net_fcntl(socket_server_fd, F_GETFL, 0) & ~IOS_O_NONBLOCK);		
 #elif !HAVE_WINSOCK2_H
 	fcntl( socket_server_fd, F_SETFL, fcntl(socket_server_fd, F_GETFL) | O_NONBLOCK );
 #else

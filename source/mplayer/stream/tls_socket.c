@@ -154,7 +154,137 @@ static tls_slot_t *g_slots[TLS_MAX_SLOTS];
 static mutex_t g_mutex = LWP_MUTEX_NULL;
 static br_x509_minimal_context g_dummy_xc;
 static int g_last_tls_err = 0;
+static char g_debug_err[128] = {0};
 static void (*g_status_cb)(const char *) = NULL;
+
+void tls_set_debug_error(const char *msg)
+{
+    if (msg) {
+        strncpy(g_debug_err, msg, sizeof(g_debug_err) - 1);
+        g_debug_err[sizeof(g_debug_err) - 1] = 0;
+    } else {
+        g_debug_err[0] = 0;
+    }
+}
+
+const char *tls_debug_error(void)
+{
+    return g_debug_err;
+}
+
+static int dns_query_udp(const char *host, const char *dns_ip, unsigned int *out_ip)
+{
+    static unsigned char pkt[512] __attribute__((aligned(32)));
+    static unsigned char resp[512] __attribute__((aligned(32)));
+    size_t pos = 12;
+    const char *p = host;
+    int s, fl;
+    struct sockaddr_in sa;
+    u64 start;
+    int r = -1;
+    unsigned short qd, an, i;
+    size_t off;
+
+    if (!host || !host[0] || !out_ip)
+        return 0;
+
+    memset(pkt, 0, sizeof(pkt));
+    pkt[0] = 0x57; pkt[1] = 0x54; /* TXID "WT" */
+    pkt[2] = 0x01;                /* RD=1 */
+    pkt[5] = 0x01;                /* QDCOUNT=1 */
+
+    while (*p) {
+        const char *dot = strchr(p, '.');
+        size_t len = dot ? (size_t)(dot - p) : strlen(p);
+        if (len == 0 || len > 63 || pos + 1 + len + 5 >= sizeof(pkt))
+            return 0;
+        pkt[pos++] = (unsigned char)len;
+        memcpy(pkt + pos, p, len);
+        pos += len;
+        if (!dot) break;
+        p = dot + 1;
+    }
+    pkt[pos++] = 0;
+    pkt[pos++] = 0; pkt[pos++] = 1; /* QTYPE = A */
+    pkt[pos++] = 0; pkt[pos++] = 1; /* QCLASS = IN */
+
+    s = net_socket(PF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s < 0)
+        return 0;
+
+    fl = net_fcntl(s, F_GETFL, 0);
+    if (fl >= 0)
+        net_fcntl(s, F_SETFL, fl | 0x04);
+
+    memset(&sa, 0, sizeof(sa));
+    sa.sin_family = AF_INET;
+    sa.sin_len = sizeof(sa);
+    sa.sin_port = htons(53);
+    sa.sin_addr.s_addr = inet_addr(dns_ip);
+
+    if (net_sendto(s, pkt, (int)pos, 0, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+        net_close(s);
+        return 0;
+    }
+
+    start = gettime();
+    while (ticks_to_millisecs(gettime() - start) < 2500) {
+        struct sockaddr_in from;
+        socklen_t fromlen = sizeof(from);
+        r = net_recvfrom(s, resp, sizeof(resp), 0, (struct sockaddr *)&from, &fromlen);
+        if (r > 12)
+            break;
+        usleep(20 * 1000);
+    }
+    net_close(s);
+
+    if (r <= 12 || resp[0] != 0x57 || resp[1] != 0x54 || (resp[3] & 0x0F) != 0)
+        return 0;
+
+    qd = (unsigned short)((resp[4] << 8) | resp[5]);
+    an = (unsigned short)((resp[6] << 8) | resp[7]);
+    if (an == 0)
+        return 0;
+
+    off = 12;
+    for (i = 0; i < qd && off < (size_t)r; i++) {
+        while (off < (size_t)r && resp[off] != 0) {
+            if ((resp[off] & 0xC0) == 0xC0) { off += 2; goto q_done; }
+            off += 1 + resp[off];
+        }
+        off++;
+    q_done:
+        off += 4;
+    }
+
+    for (i = 0; i < an && off + 10 <= (size_t)r; i++) {
+        unsigned short rtype, rdlen;
+        if ((resp[off] & 0xC0) == 0xC0) off += 2;
+        else {
+            while (off < (size_t)r && resp[off] != 0) off += 1 + resp[off];
+            off++;
+        }
+        if (off + 10 > (size_t)r) break;
+        rtype = (unsigned short)((resp[off] << 8) | resp[off + 1]);
+        rdlen = (unsigned short)((resp[off + 8] << 8) | resp[off + 9]);
+        off += 10;
+        if (rtype == 1 && rdlen == 4 && off + 4 <= (size_t)r) {
+            memcpy(out_ip, resp + off, 4);
+            return 1;
+        }
+        off += rdlen;
+    }
+    return 0;
+}
+
+int tls_dns_resolve(const char *host, unsigned int *out_ip)
+{
+    if (dns_query_udp(host, "8.8.8.8", out_ip))
+        return 1;
+    if (dns_query_udp(host, "1.1.1.1", out_ip))
+        return 1;
+    return 0;
+}
 
 int tls_last_error(void)
 {
@@ -419,7 +549,7 @@ int tls_close(int fd)
     tls_unlock();
 
     if (slot) {
-        br_sslio_close(&slot->ioc);
+        br_ssl_engine_close(&slot->sc.eng);
         free(slot);
     }
     return net_close(fd);

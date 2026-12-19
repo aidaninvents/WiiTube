@@ -253,7 +253,7 @@ int YouTubeSearch(const char *query)
 
     ResetFiles();
     snprintf(browser.dir, sizeof(browser.dir), "yt://search/%s", query);
-    add_yt_entry("yt://home", " .. (YouTube Home)", TYPE_FOLDER, ICON_FOLDER, NULL, NULL, NULL);
+    add_yt_entry("yt://home", " .. (YouTube Home)", TYPE_FOLDER, ICON_HOME, NULL, NULL, NULL);
 
     int added = 0;
     char seen[YT_MAX_RESULTS][16];

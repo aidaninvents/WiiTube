@@ -35,6 +35,9 @@
 #include "utils/gettext.h"
 #include "utils/http.h"
 #include "utils/youtube.h"
+extern "C" {
+#include "mplayer/stream/tls_socket.h"
+}
 #include "utils/playlog.h"
 #include "filelist.h"
 
@@ -3333,6 +3336,7 @@ static int LoadNewFile()
 
 	ResetVideos();
 	DisableVideoImg();
+	tls_set_debug_error("");
 	LoadMPlayerFile();
 	artFirst = true; // For radio stream
 
@@ -3369,7 +3373,10 @@ static int LoadNewFile()
 		if(wii_error == 1)
 			ErrorPrompt("Resolution exceeds maximum allowed (1024x720)!");
 		else
-			ErrorPrompt("Error loading file!");
+		{
+			const char *de = tls_debug_error();
+			ErrorPrompt((de && de[0]) ? de : "Error loading file!");
+		}
 
 		isLoadingFile = false;
 		return 0;
@@ -3916,7 +3923,6 @@ static void MenuBrowse(int menu)
 							mainWindow->SetState(STATE_DEFAULT);
 							if(res == 1)
 								goto done;
-							ErrorPrompt("Failed to start YouTube playback.");
 						}
 						else
 						{
@@ -7542,9 +7548,9 @@ static void AudioNowPlayingCallback(void *ptr)
 			char tmp[MAXJOLIET+1];
 			char *start = strrchr(loadedFile,'/');
 			if(start != NULL) // start up starting part of path
-				strcpy(tmp, &start[1]);
+				snprintf(tmp, MAXJOLIET, "%s", &start[1]);
 			else
-				strcpy(tmp, loadedFile);
+				snprintf(tmp, MAXJOLIET, "%s", loadedFile);
 			StripExt(tmp);
 			audiobarNowPlaying[1]->SetText(tmp);
 		}

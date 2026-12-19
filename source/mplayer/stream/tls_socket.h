@@ -24,6 +24,14 @@ int tls_last_error(void);
 /* Optional live status callback for handshake/IO progress. */
 void tls_set_status_cb(void (*cb)(const char *));
 
+/* Non-blocking UDP DNS A-record resolver (8.8.8.8 / 1.1.1.1).
+ * Writes IPv4 address in network byte order to *out_ip. Returns 1 on success, 0 on failure. */
+int tls_dns_resolve(const char *host, unsigned int *out_ip);
+
+/* Diagnostic error string for MPlayer/Wii Tube playback errors. */
+void tls_set_debug_error(const char *msg);
+const char *tls_debug_error(void);
+
 #ifdef __cplusplus
 }
 #endif

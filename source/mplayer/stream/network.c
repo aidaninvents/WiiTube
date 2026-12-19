@@ -209,7 +209,7 @@ http_send_request( URL_t *url, off_t pos ) {
 		server_url = url;
 		http_set_uri( http_hdr, server_url->file );
 	}
-	if (server_url->port && server_url->port != 80)
+	if (server_url->port && server_url->port != 80 && server_url->port != 443)
 	    snprintf(str, sizeof(str), "Host: %s:%d", server_url->hostname, server_url->port );
 	else
 	    snprintf(str, sizeof(str), "Host: %s", server_url->hostname );
@@ -274,6 +274,7 @@ http_send_request( URL_t *url, off_t pos ) {
 		if (fd >= 0 && is_https) {
 #ifdef GEKKO
 			if (tls_attach(fd, server_url->hostname) < 0) {
+				tls_set_debug_error("MPlayer TLS init failed");
 				net_close(fd);
 				fd = -1;
 				goto err_out;
@@ -288,6 +289,13 @@ http_send_request( URL_t *url, off_t pos ) {
 
 	ret = send( fd, http_hdr->buffer, http_hdr->buffer_size, DEFAULT_SEND_FLAGS );
 	if( ret!=(int)http_hdr->buffer_size ) {
+#ifdef GEKKO
+		{
+			char emsg[128];
+			snprintf(emsg, sizeof(emsg), "TLS send err (ret=%d, tls=%d)", ret, tls_last_error());
+			tls_set_debug_error(emsg);
+		}
+#endif
 		mp_msg(MSGT_NETWORK,MSGL_ERR,MSGTR_MPDEMUX_NW_ErrSendingHTTPRequest);
 		goto err_out;
 	}
@@ -317,11 +325,21 @@ http_read_response( int fd ) {
 	do {
 		i = recv( fd, response, BUFFER_SIZE, 0 );
 		if( i<0 ) {
+#ifdef GEKKO
+			{
+				char emsg[128];
+				snprintf(emsg, sizeof(emsg), "TLS recv err (%d)", tls_last_error());
+				tls_set_debug_error(emsg);
+			}
+#endif
 			mp_msg(MSGT_NETWORK,MSGL_ERR,MSGTR_MPDEMUX_NW_ReadFailed);
 			http_free( http_hdr );
 			return NULL;
 		}
 		if( i==0 ) {
+#ifdef GEKKO
+			tls_set_debug_error("Server closed connection (0B)");
+#endif
 			mp_msg(MSGT_NETWORK,MSGL_ERR,MSGTR_MPDEMUX_NW_Read0CouldBeEOF);
 			http_free( http_hdr );
 			return NULL;

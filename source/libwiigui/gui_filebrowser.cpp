@@ -59,16 +59,16 @@ GuiFileBrowser::GuiFileBrowser(int w, int s)
 	scrollbarTopImg = new GuiImage(scrollbarTop);
 	scrollbarTopImg->SetParent(this);
 	scrollbarTopImg->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-	scrollbarTopImg->SetPosition(-45, 35);
+	scrollbarTopImg->SetPosition(-10, 35);
 	scrollbarMidImg = new GuiImage(scrollbarMid);
 	scrollbarMidImg->SetParent(this);
 	scrollbarMidImg->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-	scrollbarMidImg->SetPosition(-45, 55);
+	scrollbarMidImg->SetPosition(-10, 55);
 	scrollbarMidImg->SetTileVertical((s*32-112)/16);
 	scrollbarBottomImg = new GuiImage(scrollbarBottom);
 	scrollbarBottomImg->SetParent(this);
 	scrollbarBottomImg->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-	scrollbarBottomImg->SetPosition(-45, height-57);
+	scrollbarBottomImg->SetPosition(-10, height-57);
 
 	arrowDown = new GuiImageData(arrow_down_png);
 	arrowDownImg = new GuiImage(arrowDown);
@@ -88,7 +88,7 @@ GuiFileBrowser::GuiFileBrowser(int w, int s)
 	arrowUpBtn->SetImage(arrowUpImg);
 	arrowUpBtn->SetImageOver(arrowUpOverImg);
 	arrowUpBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-	arrowUpBtn->SetPosition(-45, 4);
+	arrowUpBtn->SetPosition(-10, 4);
 	arrowUpBtn->SetSelectable(false);
 	arrowUpBtn->SetClickable(false);
 	arrowUpBtn->SetHoldable(true);
@@ -99,7 +99,7 @@ GuiFileBrowser::GuiFileBrowser(int w, int s)
 	arrowDownBtn->SetImage(arrowDownImg);
 	arrowDownBtn->SetImageOver(arrowDownOverImg);
 	arrowDownBtn->SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
-	arrowDownBtn->SetPosition(-45, -8);
+	arrowDownBtn->SetPosition(-10, -8);
 	arrowDownBtn->SetSelectable(false);
 	arrowDownBtn->SetClickable(false);
 	arrowDownBtn->SetHoldable(true);
@@ -110,7 +110,7 @@ GuiFileBrowser::GuiFileBrowser(int w, int s)
 	scrollbarBoxBtn->SetImage(scrollbarBoxImg);
 	scrollbarBoxBtn->SetImageOver(scrollbarBoxOverImg);
 	scrollbarBoxBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-	scrollbarBoxBtn->SetPosition(-45, 8);
+	scrollbarBoxBtn->SetPosition(-10, 8);
 	scrollbarBoxBtn->SetMinY(8);
 	scrollbarBoxBtn->SetMaxY(height-128);
 	scrollbarBoxBtn->SetSelectable(false);
@@ -240,7 +240,7 @@ void GuiFileBrowser::MakeEntry(int i)
 	fileListText[i] = new GuiText(NULL, 18, (GXColor){255, 255, 255, 0xff});
 	fileListText[i]->SetAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
 	fileListText[i]->SetPosition(32,-2);
-	fileListText[i]->SetMaxWidth(width-150);
+	fileListText[i]->SetMaxWidth(width-165);
 
 	fileListBg[i] = new GuiImage(bgBrowseEntry);
 	fileListBg[i]->SetTile((width+15)/16);
