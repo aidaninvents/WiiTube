@@ -16,7 +16,7 @@
 
 #define TLS_MAX_SLOTS 8
 #define IOS_EAGAIN    (-56)
-#define TLS_IO_TIMEOUT_MS 15000
+#define TLS_IO_TIMEOUT_MS 10000
 
 /*
  * Minimal X.509 "accept-leaf-pubkey" verifier.
@@ -147,6 +147,12 @@ typedef struct {
 static tls_slot_t *g_slots[TLS_MAX_SLOTS];
 static mutex_t g_mutex = LWP_MUTEX_NULL;
 static br_x509_minimal_context g_dummy_xc;
+static int g_last_tls_err = 0;
+
+int tls_last_error(void)
+{
+    return g_last_tls_err;
+}
 
 static void tls_lock(void)
 {
@@ -297,10 +303,15 @@ int tls_send(int fd, const void *buf, int len, int flags)
     if (!slot)
         return net_send(fd, buf, len, flags);
 
-    if (br_sslio_write_all(&slot->ioc, buf, (size_t)len) < 0)
+    if (br_sslio_write_all(&slot->ioc, buf, (size_t)len) < 0) {
+        g_last_tls_err = br_ssl_engine_last_error(&slot->sc.eng);
         return -1;
-    if (br_sslio_flush(&slot->ioc) < 0)
+    }
+    if (br_sslio_flush(&slot->ioc) < 0) {
+        g_last_tls_err = br_ssl_engine_last_error(&slot->sc.eng);
         return -1;
+    }
+    g_last_tls_err = 0;
     return len;
 }
 
@@ -320,11 +331,13 @@ int tls_recv(int fd, void *buf, int len, int flags)
 
     r = br_sslio_read(&slot->ioc, buf, (size_t)len);
     if (r < 0) {
+        int err = br_ssl_engine_last_error(&slot->sc.eng);
         /* BearSSL returns -1 on clean close_notify EOF too */
         if (br_ssl_engine_current_state(&slot->sc.eng) == BR_SSL_CLOSED &&
-            br_ssl_engine_last_error(&slot->sc.eng) == BR_ERR_OK) {
+            err == BR_ERR_OK) {
             return 0;
         }
+        g_last_tls_err = err;
         return -1;
     }
     return r;

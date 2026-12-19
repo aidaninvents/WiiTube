@@ -41,14 +41,21 @@ extern "C" {
 #include "mplayer/stream/tls_socket.h"
 }
 
-#define TCP_CONNECT_TIMEOUT 	13  // 13 secs to make a connection
+#define TCP_CONNECT_TIMEOUT 	8   // 8 secs to make a connection
 #define TCP_SEND_SIZE 			(32 * 1024)
 #define TCP_RECV_SIZE 			(32 * 1024)
-#define TCP_BLOCK_RECV_TIMEOUT 	15000 // 15 secs to receive
-#define TCP_BLOCK_SEND_TIMEOUT 	15000 // 15 secs to send
+#define TCP_BLOCK_RECV_TIMEOUT 	10000 // 10 secs to receive
+#define TCP_BLOCK_SEND_TIMEOUT 	10000 // 10 secs to send
 #define TCP_BLOCK_SIZE 			2048
-#define HTTP_TIMEOUT 			35000 // 35 secs to get an http response
+#define HTTP_TIMEOUT 			10000 // 10 secs to get an http response
 #define IOS_O_NONBLOCK			0x04
+
+static char g_http_last_error[128] = {0};
+
+const char *http_last_error()
+{
+	return g_http_last_error;
+}
 
 static int _httoi(const char *value)
 {
@@ -149,7 +156,11 @@ static s32 tcp_connect(char *host, const u16 port)
 	{
 		hp = net_gethostbyname (host);
 		if (!hp || !(hp->h_addrtype == PF_INET))
-			return errno;
+		{
+			snprintf(g_http_last_error, sizeof(g_http_last_error), "DNS failed for %s", host);
+			tls_close(s);
+			return -1;
+		}
 
 		memcpy((char *) &sa.sin_addr, hp->h_addr_list[0], hp->h_length);
 	}
@@ -158,12 +169,14 @@ static s32 tcp_connect(char *host, const u16 port)
 	do 
 	{
 		res = net_connect(s,(struct sockaddr*) &sa, sizeof (sa));
+		if(res == 0 || res == -EISCONN) break;
 		if(ticks_to_secs(gettime())-t1 > TCP_CONNECT_TIMEOUT) break; 
-		usleep(500);
-	} while(res != -EISCONN);
+		usleep(2000);
+	} while(1);
 
-	if(res != -EISCONN)
-	{		
+	if(res != 0 && res != -EISCONN)
+	{
+		snprintf(g_http_last_error, sizeof(g_http_last_error), "TCP connect failed (%d)", res);
 		tls_close(s);
 		return -1;
 	}
@@ -578,12 +591,14 @@ u32 http_post_json(const char *url, const char *user_agent, const char *body, ch
 	u16 http_port = tmpurl->port ? tmpurl->port : (is_https ? 443 : 80);
 	url_free(tmpurl);
 
+	g_http_last_error[0] = 0;
 	int s = tcp_connect(http_host, http_port);
 	if (s < 0)
 		return 0;
 
 	if (is_https && tls_attach(s, http_host) < 0)
 	{
+		snprintf(g_http_last_error, sizeof(g_http_last_error), "TLS init failed");
 		tls_close(s);
 		return 0;
 	}
@@ -615,6 +630,7 @@ u32 http_post_json(const char *url, const char *user_agent, const char *body, ch
 
 	if (!ok)
 	{
+		snprintf(g_http_last_error, sizeof(g_http_last_error), "Send/TLS failed (%d)", tls_last_error());
 		tls_close(s);
 		return 0;
 	}
@@ -646,6 +662,10 @@ u32 http_post_json(const char *url, const char *user_agent, const char *body, ch
 
 	if (http_status != 200)
 	{
+		if (http_status == 0)
+			snprintf(g_http_last_error, sizeof(g_http_last_error), "No HTTP reply (TLS err %d)", tls_last_error());
+		else
+			snprintf(g_http_last_error, sizeof(g_http_last_error), "HTTP error %u", (unsigned)http_status);
 		http_free(line);
 		tls_close(s);
 		return 0;

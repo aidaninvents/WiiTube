@@ -173,6 +173,11 @@ static void networkInitCallback(void *ptr)
 	}
 }
 
+bool IsNetworkInitialized()
+{
+	return networkInit;
+}
+
 bool InitializeNetwork(bool silent)
 {
 	if(networkInit)

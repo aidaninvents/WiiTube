@@ -206,8 +206,8 @@ void YouTubeShowHome()
     ResetFiles();
     strcpy(browser.dir, "yt://home");
 
-    add_yt_entry("yt://search", "Search YouTube...", TYPE_SEARCH, ICON_FOLDER,
-                 NULL, "Search any video directly on YouTube (no PC proxy).", NULL);
+    add_yt_entry("yt://feed/popular trending videos 2026", "Recommended", TYPE_FOLDER, ICON_FOLDER,
+                 NULL, "Recommended videos from YouTube.", NULL);
     add_yt_entry("yt://feed/trending music videos", "Trending & Popular", TYPE_FOLDER, ICON_FOLDER,
                  NULL, "Popular videos on YouTube.", NULL);
     add_yt_entry("yt://feed/official music video", "Music", TYPE_FOLDER, ICON_FOLDER,
@@ -219,6 +219,9 @@ void YouTubeShowHome()
     add_yt_entry("yt://watch/aqz-KE-bpKQ", "Big Buck Bunny (Test Stream)", TYPE_FILE, ICON_PLAY,
                  "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg",
                  "Quick H.264/AAC playback test (Blender Foundation).", "9:56");
+    add_yt_entry("yt://watch/jNQXAC9IVRw", "Me at the zoo (Test Stream)", TYPE_FILE, ICON_PLAY,
+                 "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
+                 "Short H.264/AAC playback test.", "0:19");
     browser.selIndex = browser.first;
     browser.pageIndex = 0;
 }
@@ -241,7 +244,7 @@ int YouTubeSearch(const char *query)
     if (!resp)
         return 0;
 
-    u32 n = http_post_json(YT_SEARCH_URL, YT_WEB_UA, body, resp, YT_MAX_RESPONSE, false);
+    u32 n = http_post_json(YT_SEARCH_URL, YT_WEB_UA, body, resp, YT_MAX_RESPONSE, true);
     if (n == 0)
     {
         mem2_free(resp, MEM2_OTHER);
@@ -468,11 +471,12 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
         return false;
     }
 
-    u32 n = http_post_json(YT_PLAYER_URL, YT_ANDROID_UA, body, resp, YT_MAX_RESPONSE, false);
+    u32 n = http_post_json(YT_PLAYER_URL, YT_ANDROID_UA, body, resp, YT_MAX_RESPONSE, true);
     if (n == 0)
     {
         mem2_free(resp, MEM2_OTHER);
-        strcpy(out->error, "Could not connect to YouTube.");
+        const char *he = http_last_error();
+        snprintf(out->error, sizeof(out->error), "%s", (he && he[0]) ? he : "Could not connect to YouTube.");
         return false;
     }
 

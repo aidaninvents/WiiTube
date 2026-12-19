@@ -18,6 +18,9 @@ int tls_close(int fd);
 /* Returns 1 if fd currently has an active TLS session attached. */
 int tls_is_attached(int fd);
 
+/* Returns last BearSSL error code from the most recent TLS failure (0 if none). */
+int tls_last_error(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -113,6 +113,8 @@ static GuiButton *musicBtn = NULL;
 static GuiButton *dvdBtn = NULL;
 static GuiButton *onlineBtn = NULL;
 static GuiButton *settingsBtn = NULL;
+static GuiButton *searchBtn = NULL;
+static bool ytSearchRequested = false;
 
 static GuiImage *videosBtnImg = NULL;
 static GuiImage *videosBtnOnImg = NULL;
@@ -124,6 +126,14 @@ static GuiImage *onlineBtnImg = NULL;
 static GuiImage *onlineBtnOnImg = NULL;
 static GuiImage *settingsBtnImg = NULL;
 static GuiImage *settingsBtnOnImg = NULL;
+static GuiImage *searchBtnImg = NULL;
+static GuiImage *searchBtnOnImg = NULL;
+static GuiImage *searchBtnOverImg = NULL;
+static GuiImage *searchBtnHighlightImg = NULL;
+static GuiTooltip *searchBtnTip = NULL;
+static GuiImageData *searchIcon = NULL;
+static GuiImageData *searchIconOver = NULL;
+static GuiImageData *searchIconOn = NULL;
 
 static GuiButton *logoBtn = NULL;
 static GuiWindow *mainWindow = NULL;
@@ -423,6 +433,20 @@ static void ChangeMenuVideos(void *ptr) { ChangeMenu(ptr, MENU_BROWSE_VIDEOS); }
 static void ChangeMenuMusic(void *ptr) { ChangeMenu(ptr, MENU_BROWSE_MUSIC); }
 static void ChangeMenuDVD(void *ptr) { ChangeMenu(ptr, MENU_DVD); }
 static void ChangeMenuOnline(void *ptr) { ChangeMenu(ptr, MENU_BROWSE_ONLINEMEDIA); }
+static void TriggerYouTubeSearch(void *ptr)
+{
+	if(!searchBtn || searchBtn->GetState() != STATE_CLICKED)
+		return;
+	searchBtn->ResetState();
+	ytSearchRequested = true;
+	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
+	{
+		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
+		menuPrevious = menuCurrent;
+		menuCurrent = MENU_BROWSE_ONLINEMEDIA;
+		guiShutdown = true;
+	}
+}
 static void ChangeMenuSettings(void *ptr) { ChangeMenu(ptr, MENU_SETTINGS); }
 
 /****************************************************************************
@@ -2982,7 +3006,7 @@ static void *ThumbThread (void *arg)
 
 					//if((isTunein || isYggdrasil || isAnisonFM || isCVGM) && !artFailed) {
 					if(isTunein || isYggdrasil || isAnisonFM || isCVGM) {
-						read = http_request(finalArt, NULL, thumbBuffer, 880*1024, SILENT);
+						read = IsNetworkInitialized() ? http_request(finalArt, NULL, thumbBuffer, 880*1024, SILENT) : 0;
 						// If art downloading fails fallback to xml image.
 						if(read < 1) {
 							read = loadIndex->image[0] == 'h' ? http_request(loadIndex->image, NULL, thumbBuffer, 880*1024, SILENT)
@@ -3751,6 +3775,36 @@ static void MenuBrowse(int menu)
 			mainWindow->SetState(STATE_DEFAULT);
 		}
 
+		if(ytSearchRequested && menu == MENU_BROWSE_ONLINEMEDIA)
+		{
+			ytSearchRequested = false;
+			char query[100] = {0};
+			OnScreenKeyboard(query, 100);
+			if(query[0] != 0)
+			{
+				if(!InitializeNetwork(false))
+				{
+					ErrorPrompt("Unable to initialize network!");
+				}
+				else
+				{
+					mainWindow->Append(disabled);
+					mainWindow->SetState(STATE_DISABLED);
+					ShowAction("Searching YouTube...");
+					int found = YouTubeSearch(query);
+					CancelAction();
+					mainWindow->Remove(disabled);
+					mainWindow->SetState(STATE_DEFAULT);
+					if(found <= 0)
+					{
+						const char *he = http_last_error();
+						ErrorPrompt((he && he[0]) ? he : "No YouTube results found.");
+					}
+					fileBrowser->ResetState();
+				}
+			}
+		}
+
 		// update file browser based on arrow buttons
 		// request guiShutdown if A button pressed on a file
 		for(int i=0; i<pagesize; i++)
@@ -3791,7 +3845,10 @@ static void MenuBrowse(int menu)
 						mainWindow->Remove(disabled);
 						mainWindow->SetState(STATE_DEFAULT);
 						if(found <= 0)
-							ErrorPrompt("No YouTube results found.");
+						{
+							const char *he = http_last_error();
+							ErrorPrompt((he && he[0]) ? he : "No YouTube results found.");
+						}
 						fileBrowser->ResetState();
 						continue;
 					}
@@ -3810,7 +3867,10 @@ static void MenuBrowse(int menu)
 						mainWindow->Remove(disabled);
 						mainWindow->SetState(STATE_DEFAULT);
 						if(found <= 0)
-							ErrorPrompt("Could not load YouTube feed.");
+						{
+							const char *he = http_last_error();
+							ErrorPrompt((he && he[0]) ? he : "Could not load YouTube feed.");
+						}
 						fileBrowser->ResetState();
 						continue;
 					}
@@ -8126,6 +8186,30 @@ static void SetupGui()
 	menuWindow->Append(dvdBtn);
 	menuWindow->Append(onlineBtn);
 	menuWindow->Append(settingsBtn);
+
+	searchIcon = new GuiImageData(nav_search_png);
+	searchIconOver = new GuiImageData(nav_search_over_png);
+	searchIconOn = new GuiImageData(nav_search_on_png);
+	searchBtnTip = new GuiTooltip("Search YouTube");
+	searchBtnImg = new GuiImage(searchIcon);
+	searchBtnOnImg = new GuiImage(searchIconOn);
+	searchBtnOverImg = new GuiImage(searchIconOver);
+	searchBtnHighlightImg = new GuiImage(navHighlight);
+	searchBtnHighlightImg->SetPosition(-18, 10);
+	searchBtnHighlightImg->SetAlpha(180);
+	searchBtn = new GuiButton(searchBtnImg->GetWidth(), searchBtnImg->GetHeight());
+	searchBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	searchBtn->SetPosition(10, 18);
+	searchBtnTip->SetPosition(54, 12);
+	searchBtn->SetTooltip(searchBtnTip);
+	searchBtn->SetImage(searchBtnImg);
+	searchBtn->SetImageOver(searchBtnOverImg);
+	searchBtn->SetIconOver(searchBtnHighlightImg);
+	searchBtn->SetTrigger(trigA);
+	searchBtn->SetSelectable(false);
+	searchBtn->SetEffectGrow();
+	searchBtn->SetUpdateCallback(TriggerYouTubeSearch);
+	menuWindow->Append(searchBtn);
 
 	nowPlaying = new GuiText(NULL, 18, (GXColor){255, 255, 255, 255});
 	nowPlaying->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
