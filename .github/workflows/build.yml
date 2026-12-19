@@ -1,4 +1,4 @@
-name: WiiMC Build
+name: Wii Tube Build
 
 on: [push, pull_request]
 
@@ -12,7 +12,7 @@ jobs:
     container: ghcr.io/extremscorner/libogc2:latest
 
     steps:
-    - name: Checkout wiimc repo
+    - name: Checkout WiiTube repo
       uses: actions/checkout@v4
       with:
         fetch-depth: 0
@@ -25,17 +25,17 @@ jobs:
     - name: Copy Wii artifacts
       if: ${{ matrix.image == 'Wii' }}
       run: |
-        mkdir -p dist/WiiMC/apps/wiimc
-        cp hbc/* dist/WiiMC/apps/wiimc/
-        cp executables/wiimc.dol dist/WiiMC/apps/wiimc/boot.dol
+        mkdir -p dist/WiiTube/apps/wiitube
+        cp hbc/* dist/WiiTube/apps/wiitube/
+        cp executables/wiimc.dol dist/WiiTube/apps/wiitube/boot.dol
 
     - name: Upload Wii artifacts
       uses: actions/upload-artifact@v4
       if: ${{ matrix.image == 'Wii' }}
       with:
-        name: WiiMC
+        name: WiiTube
         path: |
-          dist/WiiMC/
+          dist/WiiTube/
 
   release:
     name: Release
@@ -44,7 +44,7 @@ jobs:
     if: github.ref == 'refs/heads/master'
 
     steps:
-    - name: Checkout wiimc repo
+    - name: Checkout WiiTube repo
       uses: actions/checkout@v4
       with:
         fetch-depth: 0
@@ -57,8 +57,8 @@ jobs:
     - name: Re-zip artifacts
       run: |
         cd dist
-        cd WiiMC
-        zip -r ../WiiMC.zip *
+        cd WiiTube
+        zip -r ../WiiTube.zip *
 
     - name: Update Git Tag
       run: |

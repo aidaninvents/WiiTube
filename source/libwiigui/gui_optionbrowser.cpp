@@ -98,8 +98,8 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
 
 		optionVal[i] = new GuiText(NULL, 18, (GXColor){255, 255, 255, 0xff});
 		optionVal[i]->SetAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
-		optionVal[i]->SetPosition(340,-2);
-		optionVal[i]->SetMaxWidth(screenwidth-340-90);
+		optionVal[i]->SetPosition(280,-2);
+		optionVal[i]->SetMaxWidth(w-280-90);
 
 		optionBg[i] = new GuiImage(bgOptionsEntry);
 		optionBg[i]->SetTile(w/16);

@@ -11,9 +11,9 @@
 #include "utils/FreeTypeGX.h"
 #include "network.h"
 
-#define APPNAME			"WiiMC"
-#define APPVERSION		"3.0.0"
-#define APPFOLDER		"wiimc"
+#define APPNAME			"Wii Tube"
+#define APPVERSION		"0.1.0"
+#define APPFOLDER		"wiitube"
 
 enum {
 	DEVICE_SD,

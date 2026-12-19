@@ -2453,7 +2453,7 @@ static void CreditsWindow()
 	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
 	txt[i]->SetPosition(0,y); i++; y+=44;
 
-	txt[i] = new GuiText("\0This is a private build of WiiMC.", 14, (GXColor){160, 160, 160, 255});
+	txt[i] = new GuiText("\0Wii Tube - YouTube TV UI fork of WiiMC.", 14, (GXColor){160, 160, 160, 255});
 	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
 	txt[i]->SetPosition(0,y);
 	txt[i]->SetWrap(true, 500);
@@ -3469,17 +3469,17 @@ static void MenuBrowse(int menu)
 
 	if(menu == MENU_BROWSE_ONLINEMEDIA || (WiiSettings.artwork && (menu == MENU_BROWSE_VIDEOS || menu == MENU_BROWSE_MUSIC)))
 	{
-		fileBrowser = new GuiFileBrowser(screenwidth-200, pagesize);
+		fileBrowser = new GuiFileBrowser(screenwidth-268, pagesize);
 		fileBrowser->SetRightCutoff();
 		LWP_CreateThread (&thumbthread, ThumbThread, NULL, NULL, 0, 60);
 	}
 	else
 	{
-		fileBrowser = new GuiFileBrowser(screenwidth, pagesize);
+		fileBrowser = new GuiFileBrowser(screenwidth-68, pagesize);
 	}
 
 	fileBrowser->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	fileBrowser->SetPosition(0, 90);
+	fileBrowser->SetPosition(68, 90);
 
 	GuiButton playlistAddBtn(0, 0);
 	playlistAddBtn.SetTrigger(&trigPlus);
@@ -4470,7 +4470,7 @@ static void MenuSettingsGlobal()
 
 	GuiText titleTxt("Settings - Global", 28, (GXColor){255, 255, 255, 255});
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	titleTxt.SetPosition(49, 100);
+	titleTxt.SetPosition(112, 100);
 
 	GuiText backBtnTxt("Go back", 18, (GXColor){255, 255, 255, 255});
 	backBtnTxt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
@@ -4494,8 +4494,8 @@ static void MenuSettingsGlobal()
 	backBtn.SetTrigger(trigA);
 	backBtn.SetTrigger(trigB);
 
-	GuiOptionBrowser optionBrowser(screenwidth, 7, &options);
-	optionBrowser.SetPosition(0, 150);
+	GuiOptionBrowser optionBrowser(screenwidth-68, 7, &options);
+	optionBrowser.SetPosition(68, 150);
 	optionBrowser.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 
 	SuspendGui();
@@ -5174,7 +5174,7 @@ static void MenuSettingsVideos()
 
 	GuiText titleTxt("Settings - Videos", 28, (GXColor){255, 255, 255, 255});
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	titleTxt.SetPosition(49, 100);
+	titleTxt.SetPosition(112, 100);
 
 	GuiText backBtnTxt("Go back", 18, (GXColor){255, 255, 255, 255});
 	backBtnTxt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
@@ -5198,8 +5198,8 @@ static void MenuSettingsVideos()
 	backBtn.SetTrigger(trigA);
 	backBtn.SetTrigger(trigB);
 
-	GuiOptionBrowser optionBrowser(screenwidth, 7, &options);
-	optionBrowser.SetPosition(0, 150);
+	GuiOptionBrowser optionBrowser(screenwidth-68, 7, &options);
+	optionBrowser.SetPosition(68, 150);
 	optionBrowser.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 
 	SuspendGui();
@@ -5429,7 +5429,7 @@ static void MenuSettingsMusic()
 
 	GuiText titleTxt("Settings - Music", 28, (GXColor){255, 255, 255, 255});
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	titleTxt.SetPosition(49, 100);
+	titleTxt.SetPosition(112, 100);
 
 	GuiText backBtnTxt("Go back", 18, (GXColor){255, 255, 255, 255});
 	backBtnTxt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
@@ -5453,8 +5453,8 @@ static void MenuSettingsMusic()
 	backBtn.SetTrigger(trigA);
 	backBtn.SetTrigger(trigB);
 
-	GuiOptionBrowser optionBrowser(screenwidth, 7, &options);
-	optionBrowser.SetPosition(0, 150);
+	GuiOptionBrowser optionBrowser(screenwidth-68, 7, &options);
+	optionBrowser.SetPosition(68, 150);
 	optionBrowser.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 
 	SuspendGui();
@@ -5567,7 +5567,7 @@ static void MenuSettingsDVD()
 
 	GuiText titleTxt("Settings - DVD", 28, (GXColor){255, 255, 255, 255});
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	titleTxt.SetPosition(49, 100);
+	titleTxt.SetPosition(112, 100);
 
 	GuiText backBtnTxt("Go back", 18, (GXColor){255, 255, 255, 255});
 	backBtnTxt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
@@ -5591,8 +5591,8 @@ static void MenuSettingsDVD()
 	backBtn.SetTrigger(trigA);
 	backBtn.SetTrigger(trigB);
 
-	GuiOptionBrowser optionBrowser(screenwidth, 7, &options);
-	optionBrowser.SetPosition(0, 150);
+	GuiOptionBrowser optionBrowser(screenwidth-68, 7, &options);
+	optionBrowser.SetPosition(68, 150);
 	optionBrowser.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 
 	SuspendGui();
@@ -5743,7 +5743,7 @@ static void MenuSettingsOnlineMedia()
 
 	GuiText titleTxt("Settings - Online Media", 28, (GXColor){255, 255, 255, 255});
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	titleTxt.SetPosition(49, 100);
+	titleTxt.SetPosition(112, 100);
 
 	GuiText backBtnTxt("Go back", 18, (GXColor){255, 255, 255, 255});
 	backBtnTxt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
@@ -5767,8 +5767,8 @@ static void MenuSettingsOnlineMedia()
 	backBtn.SetTrigger(trigA);
 	backBtn.SetTrigger(trigB);
 
-	GuiOptionBrowser optionBrowser(screenwidth, 7, &options);
-	optionBrowser.SetPosition(0, 150);
+	GuiOptionBrowser optionBrowser(screenwidth-68, 7, &options);
+	optionBrowser.SetPosition(68, 150);
 	optionBrowser.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 
 	SuspendGui();
@@ -5937,7 +5937,7 @@ static void MenuSettingsNetwork()
 
 	GuiText titleTxt("Settings - Network", 28, (GXColor){255, 255, 255, 255});
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	titleTxt.SetPosition(49, 100);
+	titleTxt.SetPosition(112, 100);
 
 	GuiImageData btnOutline(button_png);
 	GuiImageData btnOutlineOver(button_over_png);
@@ -5992,8 +5992,8 @@ static void MenuSettingsNetwork()
 	addftpBtn.SetTrigger(trigA);
 	addftpBtn.SetEffectGrow();
 
-	GuiOptionBrowser optionBrowser(screenwidth, 6, &options);
-	optionBrowser.SetPosition(0, 150);
+	GuiOptionBrowser optionBrowser(screenwidth-68, 6, &options);
+	optionBrowser.SetPosition(68, 150);
 	optionBrowser.SetCol1Position(30);
 	optionBrowser.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 	optionBrowser.TriggerUpdate();
@@ -6075,7 +6075,7 @@ static void MenuSettingsNetworkSMB()
 	GuiText titleTxt(NULL, 28, (GXColor){255, 255, 255, 255});
 	titleTxt.SetWText(titleStr);
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	titleTxt.SetPosition(49, 100);
+	titleTxt.SetPosition(112, 100);
 
 	GuiImageData btnOutline(button_png);
 	GuiImageData btnOutlineOver(button_over_png);
@@ -6114,8 +6114,8 @@ static void MenuSettingsNetworkSMB()
 	deleteBtn.SetTrigger(trigA);
 	deleteBtn.SetEffectGrow();
 
-	GuiOptionBrowser optionBrowser(screenwidth, 6, &options);
-	optionBrowser.SetPosition(0, 150);
+	GuiOptionBrowser optionBrowser(screenwidth-68, 6, &options);
+	optionBrowser.SetPosition(68, 150);
 	optionBrowser.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 
 	SuspendGui();
@@ -6293,7 +6293,7 @@ static void MenuSettingsNetworkFTP()
 	GuiText titleTxt(NULL, 28, (GXColor){255, 255, 255, 255});
 	titleTxt.SetWText(titleStr);
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	titleTxt.SetPosition(49, 100);
+	titleTxt.SetPosition(112, 100);
 
 	GuiImageData btnOutline(button_png);
 	GuiImageData btnOutlineOver(button_over_png);
@@ -6337,8 +6337,8 @@ static void MenuSettingsNetworkFTP()
 	if(netEditIndex >= 0)
 		size = 6;
 
-	GuiOptionBrowser optionBrowser(screenwidth, size, &options);
-	optionBrowser.SetPosition(0, 150);
+	GuiOptionBrowser optionBrowser(screenwidth-68, size, &options);
+	optionBrowser.SetPosition(68, 150);
 	optionBrowser.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 
 	SuspendGui();
@@ -6591,7 +6591,7 @@ static void MenuSettingsSubtitles()
 
 	GuiText titleTxt("Settings - Subtitles", 28, (GXColor){255, 255, 255, 255});
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	titleTxt.SetPosition(49, 100);
+	titleTxt.SetPosition(112, 100);
 
 	GuiText backBtnTxt("Go back", 18, (GXColor){255, 255, 255, 255});
 	backBtnTxt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
@@ -6615,8 +6615,8 @@ static void MenuSettingsSubtitles()
 	backBtn.SetTrigger(trigA);
 	backBtn.SetTrigger(trigB);
 
-	GuiOptionBrowser optionBrowser(screenwidth, 7, &options);
-	optionBrowser.SetPosition(0, 150);
+	GuiOptionBrowser optionBrowser(screenwidth-68, 7, &options);
+	optionBrowser.SetPosition(68, 150);
 	optionBrowser.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 
 	SuspendGui();
@@ -6756,7 +6756,7 @@ static void MenuSettings()
 
 	GuiText titleTxt("Settings", 28, (GXColor){255, 255, 255, 255});
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	titleTxt.SetPosition(49, 100);
+	titleTxt.SetPosition(112, 100);
 
 	GuiText backBtnTxt("Go back", 18, (GXColor){255, 255, 255, 255});
 	backBtnTxt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
@@ -6780,8 +6780,8 @@ static void MenuSettings()
 	backBtn.SetTrigger(trigA);
 	backBtn.SetTrigger(trigB);
 
-	GuiOptionBrowser optionBrowser(screenwidth, 8, &options);
-	optionBrowser.SetPosition(0, 150);
+	GuiOptionBrowser optionBrowser(screenwidth-68, 8, &options);
+	optionBrowser.SetPosition(68, 150);
 	optionBrowser.TriggerUpdate();
 
 	SuspendGui();
@@ -7874,7 +7874,7 @@ static void SetupGui()
 	bgImg->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 	if(screenwidth > 640)
 		bgImg->SetScaleX(1.112f);
-	bgImg->SetAlpha(200);
+	bgImg->SetAlpha(255);
 	
 	navDividerImg = new GuiImage (navDivider);
 	navDividerImg->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
@@ -7895,8 +7895,8 @@ static void SetupGui()
 	logo = new GuiImageData (logo_png);
 	logoBtnImg = new GuiImage (logo);
 	logoBtn = new GuiButton(logo->GetWidth(), logo->GetHeight());
-	logoBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-	logoBtn->SetPosition(-47, 40);
+	logoBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	logoBtn->SetPosition(86, 26);
 //	logoBtnTip->SetPosition(-8, -28);
 	logoBtn->SetImage(logoBtnImg);
 	logoBtn->SetTrigger(trigA);
@@ -7927,12 +7927,12 @@ static void SetupGui()
 	videosBtnOnImg = new GuiImage(videosOn);
 	videosBtnOverImg = new GuiImage (videosOver);
 	videosBtnHighlightImg = new GuiImage (navHighlight);
-	videosBtnHighlightImg->SetPosition(-20, 30);
-	videosBtnHighlightImg->SetAlpha(128);
+	videosBtnHighlightImg->SetPosition(-18, 10);
+	videosBtnHighlightImg->SetAlpha(180);
 	videosBtn = new GuiButton(videosBtnImg->GetWidth(), videosBtnImg->GetHeight());
 	videosBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	videosBtn->SetPosition(45, 30);
-	videosBtnTip->SetPosition(2, 0); //fixes misalignment in anamorphic mode
+	videosBtn->SetPosition(10, 156);
+	videosBtnTip->SetPosition(54, 12);
 	videosBtn->SetTooltip(videosBtnTip);
 	videosBtn->SetImage(videosBtnImg);
 	videosBtn->SetImageOver(videosBtnOverImg);
@@ -7947,11 +7947,12 @@ static void SetupGui()
 	musicBtnOnImg = new GuiImage(musicOn);
 	musicBtnOverImg = new GuiImage (musicOver);
 	musicBtnHighlightImg = new GuiImage (navHighlight);
-	musicBtnHighlightImg->SetPosition(-20, 30);
-	musicBtnHighlightImg->SetAlpha(128);
+	musicBtnHighlightImg->SetPosition(-18, 10);
+	musicBtnHighlightImg->SetAlpha(180);
 	musicBtn = new GuiButton(musicBtnImg->GetWidth(), musicBtnImg->GetHeight());
 	musicBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	musicBtn->SetPosition(100, 30);
+	musicBtn->SetPosition(10, 216);
+	musicBtnTip->SetPosition(54, 12);
 	musicBtn->SetTooltip(musicBtnTip);
 	musicBtn->SetImage(musicBtnImg);
 	musicBtn->SetImageOver(musicBtnOverImg);
@@ -7966,11 +7967,12 @@ static void SetupGui()
 	dvdBtnOnImg = new GuiImage(dvdOn);
 	dvdBtnOverImg = new GuiImage (dvdOver);
 	dvdBtnHighlightImg = new GuiImage (navHighlight);
-	dvdBtnHighlightImg->SetPosition(-20, 30);
-	dvdBtnHighlightImg->SetAlpha(128);
+	dvdBtnHighlightImg->SetPosition(-18, 10);
+	dvdBtnHighlightImg->SetAlpha(180);
 	dvdBtn = new GuiButton(dvdBtnImg->GetWidth(), dvdBtnImg->GetHeight());
 	dvdBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	dvdBtn->SetPosition(155, 30);
+	dvdBtn->SetPosition(10, 276);
+	dvdBtnTip->SetPosition(54, 12);
 	dvdBtn->SetTooltip(dvdBtnTip);
 	dvdBtn->SetImage(dvdBtnImg);
 	dvdBtn->SetImageOver(dvdBtnOverImg);
@@ -7985,14 +7987,12 @@ static void SetupGui()
 	onlineBtnOnImg = new GuiImage(onlineOn);
 	onlineBtnOverImg = new GuiImage (onlineOver);
 	onlineBtnHighlightImg = new GuiImage (navHighlight);
-	onlineBtnHighlightImg->SetPosition(-20, 30);
-	onlineBtnHighlightImg->SetAlpha(128);
+	onlineBtnHighlightImg->SetPosition(-18, 10);
+	onlineBtnHighlightImg->SetAlpha(180);
 	onlineBtn = new GuiButton(onlineBtnImg->GetWidth(), onlineBtnImg->GetHeight());
 	onlineBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	onlineBtn->SetPosition(210, 30);
-	onlineBtnTip->SetPosition(1, 0); //fixes misalignment in anamorphic mode
-	if(screenwidth > 640)
-		onlineBtnTip->SetPosition(4, 0); //same
+	onlineBtn->SetPosition(10, 96);
+	onlineBtnTip->SetPosition(54, 12);
 	onlineBtn->SetTooltip(onlineBtnTip);
 	onlineBtn->SetImage(onlineBtnImg);
 	onlineBtn->SetImageOver(onlineBtnOverImg);
@@ -8007,12 +8007,12 @@ static void SetupGui()
 	settingsBtnOnImg = new GuiImage(settingsOn);
 	settingsBtnOverImg = new GuiImage (settingsOver);
 	settingsBtnHighlightImg = new GuiImage (navHighlight);
-	settingsBtnHighlightImg->SetPosition(-20, 30);
-	settingsBtnHighlightImg->SetAlpha(128);
+	settingsBtnHighlightImg->SetPosition(-18, 10);
+	settingsBtnHighlightImg->SetAlpha(180);
 	settingsBtn = new GuiButton(settingsBtnImg->GetWidth(), settingsBtnImg->GetHeight());
-	settingsBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-	settingsBtn->SetPosition(-215, 30);
-	settingsBtnTip->SetPosition(-17, 0); //fixes misalignment in anamorphic mode
+	settingsBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	settingsBtn->SetPosition(10, 344);
+	settingsBtnTip->SetPosition(54, 12);
 	settingsBtn->SetImage(settingsBtnImg);
 	settingsBtn->SetImageOver(settingsBtnOverImg);
 	settingsBtn->SetIconOver(settingsBtnHighlightImg);
@@ -8029,9 +8029,9 @@ static void SetupGui()
 	menuWindow->Append(settingsBtn);
 
 	nowPlaying = new GuiText(NULL, 18, (GXColor){255, 255, 255, 255});
-	nowPlaying->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	nowPlaying->SetPosition(45, 10);
-	nowPlaying->SetMaxWidth(screenwidth-180-4); // -4 to get it away from Resume text.
+	nowPlaying->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+	nowPlaying->SetPosition(-36, 30);
+	nowPlaying->SetMaxWidth(screenwidth-280); // -4 to get it away from Resume text.
 	nowPlaying->SetVisible(false);
 
 	// setup MPlayer window
