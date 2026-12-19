@@ -3791,7 +3791,9 @@ static void MenuBrowse(int menu)
 					mainWindow->Append(disabled);
 					mainWindow->SetState(STATE_DISABLED);
 					ShowAction("Searching YouTube...");
+					http_set_status_cb(ShowAction);
 					int found = YouTubeSearch(query);
+					http_set_status_cb(NULL);
 					CancelAction();
 					mainWindow->Remove(disabled);
 					mainWindow->SetState(STATE_DEFAULT);
@@ -3840,7 +3842,9 @@ static void MenuBrowse(int menu)
 						mainWindow->Append(disabled);
 						mainWindow->SetState(STATE_DISABLED);
 						ShowAction("Searching YouTube...");
+						http_set_status_cb(ShowAction);
 						int found = YouTubeSearch(query);
+						http_set_status_cb(NULL);
 						CancelAction();
 						mainWindow->Remove(disabled);
 						mainWindow->SetState(STATE_DEFAULT);
@@ -3862,7 +3866,9 @@ static void MenuBrowse(int menu)
 						mainWindow->Append(disabled);
 						mainWindow->SetState(STATE_DISABLED);
 						ShowAction("Loading YouTube...");
+						http_set_status_cb(ShowAction);
 						int found = YouTubeSearch(ytUri + 10);
+						http_set_status_cb(NULL);
 						CancelAction();
 						mainWindow->Remove(disabled);
 						mainWindow->SetState(STATE_DEFAULT);
@@ -3884,8 +3890,10 @@ static void MenuBrowse(int menu)
 						mainWindow->Append(disabled);
 						mainWindow->SetState(STATE_DISABLED);
 						ShowAction("Loading YouTube stream...");
+						http_set_status_cb(ShowAction);
 						YTStreamInfo yt;
 						bool ok = YouTubeResolveStream(ytUri, &yt);
+						http_set_status_cb(NULL);
 						CancelAction();
 						if(ok)
 						{

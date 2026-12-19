@@ -51,10 +51,127 @@ extern "C" {
 #define IOS_O_NONBLOCK			0x04
 
 static char g_http_last_error[128] = {0};
+static void (*g_http_status_cb)(const char *) = NULL;
 
 const char *http_last_error()
 {
 	return g_http_last_error;
+}
+
+void http_set_status_cb(void (*cb)(const char *))
+{
+	g_http_status_cb = cb;
+}
+
+static void http_status_msg(const char *msg)
+{
+	if (g_http_status_cb && msg)
+		g_http_status_cb(msg);
+}
+
+/* Non-blocking RFC 1035 UDP DNS A-record lookup with 3s timeout per server.
+ * Avoids Dolphin/libogc net_gethostbyname() blocking hangs. */
+static bool dns_resolve_udp_server(const char *host, const char *dns_ip, struct in_addr *out_addr)
+{
+	u8 pkt[512];
+	memset(pkt, 0, sizeof(pkt));
+	pkt[0] = 0x57; pkt[1] = 0x54; /* ID "WT" */
+	pkt[2] = 0x01; pkt[3] = 0x00; /* standard recursive query */
+	pkt[4] = 0x00; pkt[5] = 0x01; /* QDCOUNT = 1 */
+
+	size_t pos = 12;
+	const char *p = host;
+	while (*p && pos + 64 < sizeof(pkt))
+	{
+		const char *dot = strchr(p, '.');
+		size_t llen = dot ? (size_t)(dot - p) : strlen(p);
+		if (llen == 0 || llen > 63) return false;
+		pkt[pos++] = (u8)llen;
+		memcpy(pkt + pos, p, llen);
+		pos += llen;
+		if (!dot) break;
+		p = dot + 1;
+	}
+	pkt[pos++] = 0x00; /* root label */
+	pkt[pos++] = 0x00; pkt[pos++] = 0x01; /* QTYPE = A */
+	pkt[pos++] = 0x00; pkt[pos++] = 0x01; /* QCLASS = IN */
+
+	s32 fd = net_socket(PF_INET, SOCK_DGRAM, IPPROTO_IP);
+	if (fd < 0)
+		return false;
+
+	s32 flags = net_fcntl(fd, F_GETFL, 0);
+	if (flags >= 0)
+		net_fcntl(fd, F_SETFL, flags | IOS_O_NONBLOCK);
+
+	struct sockaddr_in sa;
+	memset(&sa, 0, sizeof(sa));
+	sa.sin_family = PF_INET;
+	sa.sin_len = sizeof(sa);
+	sa.sin_port = htons(53);
+	inet_aton(dns_ip, &sa.sin_addr);
+
+	if (net_sendto(fd, pkt, pos, 0, (struct sockaddr *)&sa, sizeof(sa)) < 0)
+	{
+		net_close(fd);
+		return false;
+	}
+
+	u8 resp[512];
+	u64 start = gettime();
+	s32 r = -1;
+	while (ticks_to_millisecs(diff_ticks(start, gettime())) < 3000)
+	{
+		socklen_t slen = sizeof(sa);
+		r = net_recvfrom(fd, resp, sizeof(resp), 0, (struct sockaddr *)&sa, &slen);
+		if (r >= 12)
+			break;
+		if (r < 0 && r != -EAGAIN && r != -56)
+			break;
+		usleep(20 * 1000);
+	}
+	net_close(fd);
+
+	if (r < 12 || resp[0] != 0x57 || resp[1] != 0x54)
+		return false;
+	u16 qd = (u16)((resp[4] << 8) | resp[5]);
+	u16 an = (u16)((resp[6] << 8) | resp[7]);
+	if (an == 0)
+		return false;
+
+	size_t off = 12;
+	for (u16 i = 0; i < qd && off < (size_t)r; i++)
+	{
+		while (off < (size_t)r && resp[off] != 0)
+		{
+			if ((resp[off] & 0xC0) == 0xC0) { off += 2; goto q_done; }
+			off += 1 + resp[off];
+		}
+		off++;
+	q_done:
+		off += 4;
+	}
+
+	for (u16 i = 0; i < an && off + 10 <= (size_t)r; i++)
+	{
+		if ((resp[off] & 0xC0) == 0xC0) off += 2;
+		else
+		{
+			while (off < (size_t)r && resp[off] != 0) off += 1 + resp[off];
+			off++;
+		}
+		if (off + 10 > (size_t)r) break;
+		u16 rtype = (u16)((resp[off] << 8) | resp[off + 1]);
+		u16 rdlen = (u16)((resp[off + 8] << 8) | resp[off + 9]);
+		off += 10;
+		if (rtype == 1 && rdlen == 4 && off + 4 <= (size_t)r)
+		{
+			memcpy(&out_addr->s_addr, resp + off, 4);
+			return true;
+		}
+		off += rdlen;
+	}
+	return false;
 }
 
 static int _httoi(const char *value)
@@ -133,7 +250,6 @@ static s32 tcp_socket(void)
 
 static s32 tcp_connect(char *host, const u16 port)
 {
-	struct hostent *hp;
 	struct sockaddr_in sa;
 	struct in_addr val;
 	s32 s, res;
@@ -154,17 +270,17 @@ static s32 tcp_connect(char *host, const u16 port)
 	}
 	else
 	{
-		hp = net_gethostbyname (host);
-		if (!hp || !(hp->h_addrtype == PF_INET))
+		http_status_msg("1/5 Resolving YouTube DNS...");
+		if (!dns_resolve_udp_server(host, "8.8.8.8", &sa.sin_addr) &&
+		    !dns_resolve_udp_server(host, "1.1.1.1", &sa.sin_addr))
 		{
-			snprintf(g_http_last_error, sizeof(g_http_last_error), "DNS failed for %s", host);
+			snprintf(g_http_last_error, sizeof(g_http_last_error), "DNS timeout for %s", host);
 			tls_close(s);
 			return -1;
 		}
-
-		memcpy((char *) &sa.sin_addr, hp->h_addr_list[0], hp->h_length);
 	}
 
+	http_status_msg("2/5 Connecting TCP...");
 	t1=ticks_to_secs(gettime());
 	do 
 	{
@@ -623,6 +739,7 @@ u32 http_post_json(const char *url, const char *user_agent, const char *body, ch
 		"Connection: close\r\n\r\n%s",
 		http_path, http_host, ua, (unsigned)body_len, body);
 
+	http_status_msg("3/5 TLS handshake...");
 	u32 ok = (req_len > 0 && (u32)req_len < req_cap)
 		? tcp_write(s, (u8 *)req, (u32)req_len)
 		: 0;
@@ -634,6 +751,8 @@ u32 http_post_json(const char *url, const char *user_agent, const char *body, ch
 		tls_close(s);
 		return 0;
 	}
+
+	http_status_msg("4/5 Reading YouTube reply...");
 
 	char *line = (char *)http_malloc(2048);
 	if (!line)
