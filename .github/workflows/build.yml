@@ -1,6 +1,9 @@
 name: Wii Tube Build
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -42,6 +45,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [build]
     if: github.ref == 'refs/heads/master'
+    permissions:
+      contents: write
 
     steps:
     - name: Checkout WiiTube repo
