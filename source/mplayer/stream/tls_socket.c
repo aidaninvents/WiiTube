@@ -146,8 +146,8 @@ typedef struct {
     x509_noanchor_ctx xc;
     br_sslio_context ioc;
     unsigned char iobuf[BR_SSL_BUFSIZE_BIDI];
-    unsigned char rx_bounce[TLS_CHUNK_MAX];
-    unsigned char tx_bounce[TLS_CHUNK_MAX];
+    unsigned char rx_bounce[TLS_CHUNK_MAX] __attribute__((aligned(32)));
+    unsigned char tx_bounce[TLS_CHUNK_MAX] __attribute__((aligned(32)));
 } tls_slot_t;
 
 static tls_slot_t *g_slots[TLS_MAX_SLOTS];

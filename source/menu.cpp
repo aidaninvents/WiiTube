@@ -1933,6 +1933,14 @@ ProgressWindow(char *title, char *msg)
 			screensaverThreadHalt = 1;
 		}
 
+		static char lastProgMsg[200] = {0};
+		if(progressMsg[0] && strcmp(lastProgMsg, progressMsg) != 0)
+		{
+			strncpy(lastProgMsg, progressMsg, sizeof(lastProgMsg)-1);
+			lastProgMsg[sizeof(lastProgMsg)-1] = 0;
+			msgTxt.SetText(progressMsg);
+		}
+
 		if(showProgress == 1)
 		{
 			done = progressDone/(float)progressTotal;

@@ -75,7 +75,8 @@ static void http_status_msg(const char *msg)
  * Avoids Dolphin/libogc net_gethostbyname() blocking hangs. */
 static bool dns_resolve_udp_server(const char *host, const char *dns_ip, struct in_addr *out_addr)
 {
-	u8 pkt[512];
+	static u8 pkt[512] ATTRIBUTE_ALIGN(32);
+	static u8 resp[512] ATTRIBUTE_ALIGN(32);
 	memset(pkt, 0, sizeof(pkt));
 	pkt[0] = 0x57; pkt[1] = 0x54; /* ID "WT" */
 	pkt[2] = 0x01; pkt[3] = 0x00; /* standard recursive query */
@@ -113,16 +114,15 @@ static bool dns_resolve_udp_server(const char *host, const char *dns_ip, struct 
 	sa.sin_port = htons(53);
 	inet_aton(dns_ip, &sa.sin_addr);
 
-	if (net_sendto(fd, pkt, pos, 0, (struct sockaddr *)&sa, sizeof(sa)) < 0)
+	if (net_sendto(fd, pkt, (s32)pos, 0, (struct sockaddr *)&sa, sizeof(sa)) < 0)
 	{
 		net_close(fd);
 		return false;
 	}
 
-	u8 resp[512];
 	u64 start = gettime();
 	s32 r = -1;
-	while (ticks_to_millisecs(diff_ticks(start, gettime())) < 3000)
+	while (ticks_to_millisecs(gettime() - start) < 2500)
 	{
 		socklen_t slen = sizeof(sa);
 		r = net_recvfrom(fd, resp, sizeof(resp), 0, (struct sockaddr *)&sa, &slen);
@@ -256,10 +256,7 @@ static s32 tcp_connect(char *host, const u16 port)
 	struct in_addr val;
 	s32 s, res;
 	u64 t1;
-
-	s = tcp_socket();
-	if (s < 0)
-		return s;
+	char msg[96];
 
 	memset(&sa, 0, sizeof(struct sockaddr_in));
 	sa.sin_family= PF_INET;
@@ -272,18 +269,27 @@ static s32 tcp_connect(char *host, const u16 port)
 	}
 	else
 	{
-		http_status_msg("1/5 Resolving YouTube DNS...");
+		snprintf(msg, sizeof(msg), "1/5 DNS %s...", host);
+		http_status_msg(msg);
 		if (!dns_resolve_udp_server(host, "8.8.8.8", &sa.sin_addr) &&
 		    !dns_resolve_udp_server(host, "1.1.1.1", &sa.sin_addr))
 		{
 			snprintf(g_http_last_error, sizeof(g_http_last_error), "DNS timeout for %s", host);
-			tls_close(s);
 			return -1;
 		}
 	}
 
-	http_status_msg("2/5 Connecting TCP...");
-	t1=ticks_to_secs(gettime());
+	s = tcp_socket();
+	if (s < 0)
+	{
+		snprintf(g_http_last_error, sizeof(g_http_last_error), "Socket create failed (%d)", s);
+		return s;
+	}
+
+	snprintf(msg, sizeof(msg), "2/5 TCP %s:%u...", inet_ntoa(sa.sin_addr), (unsigned)port);
+	http_status_msg(msg);
+	t1 = gettime();
+	res = -1;
 	do 
 	{
 		res = net_connect(s,(struct sockaddr*) &sa, sizeof (sa));
@@ -298,7 +304,7 @@ static s32 tcp_connect(char *host, const u16 port)
 			if (net_select(s + 1, NULL, &wfds, NULL, &tv) > 0)
 				break;
 		}
-		if(ticks_to_secs(gettime())-t1 > TCP_CONNECT_TIMEOUT) break; 
+		if(ticks_to_millisecs(gettime() - t1) > (TCP_CONNECT_TIMEOUT * 1000)) break; 
 		usleep(2000);
 	} while(1);
 
