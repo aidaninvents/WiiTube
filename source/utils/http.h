@@ -14,7 +14,10 @@
 #include <gctypes.h>
 
 u32 http_request (char *url, FILE *hfile, char *buffer, u32 maxsize, bool silent);
+u32 http_post_raw (const char *url, const char *user_agent, const char *content_type, const char *auth_bearer, const char *body, char *out_buf, u32 maxsize, bool silent, u32 *out_status);
 u32 http_post_json (const char *url, const char *user_agent, const char *body, char *out_buf, u32 maxsize, bool silent);
+u32 http_post_json_auth (const char *url, const char *user_agent, const char *auth_bearer, const char *body, char *out_buf, u32 maxsize, bool silent);
+u32 http_post_form (const char *url, const char *user_agent, const char *body, char *out_buf, u32 maxsize, bool silent, u32 *out_status);
 const char *http_last_error();
 void http_set_status_cb(void (*cb)(const char *));
 

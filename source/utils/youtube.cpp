@@ -10,19 +10,150 @@
 #include <string.h>
 #include <ctype.h>
 #include <gccore.h>
+#include <ogc/lwp_watchdog.h>
 
 #include "http.h"
 #include "filebrowser.h"
 #include "mem2_manager.h"
 #include "menu.h"
 
-#define YT_SEARCH_URL "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
-#define YT_PLAYER_URL "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
-#define YT_ANDROID_UA "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
-#define YT_WEB_UA     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+#define YT_SEARCH_URL       "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
+#define YT_PLAYER_URL       "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
+#define YT_OAUTH_DEVICE_URL "https://oauth2.googleapis.com/device/code"
+#define YT_OAUTH_TOKEN_URL  "https://oauth2.googleapis.com/token"
+#define YT_OAUTH_SCOPE      "https://www.googleapis.com/auth/youtube.readonly"
+#define YT_ANDROID_UA       "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
+#define YT_WEB_UA           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
 #define YT_MAX_RESPONSE (1024 * 1024)
 #define YT_MAX_RESULTS  25
+
+static bool g_oauth_loaded = false;
+static char g_oauth_cfg_path[128] = "sd:/apps/wiitube/oauth.cfg";
+static char g_oauth_client_id[256] = {0};
+static char g_oauth_client_secret[256] = {0};
+static char g_oauth_refresh_token[512] = {0};
+static char g_oauth_access_token[1024] = {0};
+static u64  g_oauth_expires_at = 0;
+
+static void trim_ws(char *s)
+{
+    if (!s) return;
+    size_t len = strlen(s);
+    while (len > 0 && (s[len - 1] == '\r' || s[len - 1] == '\n' || s[len - 1] == ' ' || s[len - 1] == '\t'))
+        s[--len] = 0;
+    char *start = s;
+    while (*start == ' ' || *start == '\t') start++;
+    if (start != s) memmove(s, start, strlen(start) + 1);
+}
+
+static void url_encode(const char *src, char *dst, size_t dst_cap)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    size_t o = 0;
+    for (; src && *src && o + 4 < dst_cap; src++)
+    {
+        unsigned char c = (unsigned char)*src;
+        if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~')
+            dst[o++] = (char)c;
+        else
+        {
+            dst[o++] = '%';
+            dst[o++] = hex[c >> 4];
+            dst[o++] = hex[c & 0x0F];
+        }
+    }
+    dst[o] = 0;
+}
+
+static void oauth_save_config()
+{
+    FILE *fp = fopen(g_oauth_cfg_path, "wb");
+    if (!fp)
+        return;
+    fprintf(fp, "# Wii Tube YouTube TV OAuth 2.0 configuration\n");
+    fprintf(fp, "client_id=%s\n", g_oauth_client_id);
+    if (g_oauth_client_secret[0])
+        fprintf(fp, "client_secret=%s\n", g_oauth_client_secret);
+    if (g_oauth_refresh_token[0])
+        fprintf(fp, "refresh_token=%s\n", g_oauth_refresh_token);
+    fclose(fp);
+}
+
+bool YouTubeOAuthLoadConfig()
+{
+    static const char *const paths[] = {
+        "sd:/apps/wiitube/oauth.cfg",
+        "usb:/apps/wiitube/oauth.cfg",
+        "usb1:/apps/wiitube/oauth.cfg",
+        "apps/wiitube/oauth.cfg",
+        "oauth.cfg",
+        NULL
+    };
+    g_oauth_loaded = true;
+    g_oauth_client_id[0] = 0;
+    g_oauth_client_secret[0] = 0;
+    g_oauth_refresh_token[0] = 0;
+
+    FILE *fp = NULL;
+    for (int i = 0; paths[i]; i++)
+    {
+        fp = fopen(paths[i], "rb");
+        if (fp)
+        {
+            strncpy(g_oauth_cfg_path, paths[i], sizeof(g_oauth_cfg_path) - 1);
+            g_oauth_cfg_path[sizeof(g_oauth_cfg_path) - 1] = 0;
+            break;
+        }
+    }
+    if (!fp)
+        return false;
+
+    char line[768];
+    while (fgets(line, sizeof(line), fp))
+    {
+        trim_ws(line);
+        if (!line[0] || line[0] == '#') continue;
+        char *eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = 0;
+        char *k = line;
+        char *v = eq + 1;
+        trim_ws(k);
+        trim_ws(v);
+        if (strcmp(k, "client_id") == 0)
+            strncpy(g_oauth_client_id, v, sizeof(g_oauth_client_id) - 1);
+        else if (strcmp(k, "client_secret") == 0)
+            strncpy(g_oauth_client_secret, v, sizeof(g_oauth_client_secret) - 1);
+        else if (strcmp(k, "refresh_token") == 0)
+            strncpy(g_oauth_refresh_token, v, sizeof(g_oauth_refresh_token) - 1);
+    }
+    fclose(fp);
+    return g_oauth_client_id[0] != 0;
+}
+
+bool YouTubeOAuthIsConfigured()
+{
+    if (!g_oauth_loaded)
+        YouTubeOAuthLoadConfig();
+    return g_oauth_client_id[0] != 0;
+}
+
+bool YouTubeOAuthIsSignedIn()
+{
+    if (!g_oauth_loaded)
+        YouTubeOAuthLoadConfig();
+    return (g_oauth_access_token[0] != 0 || g_oauth_refresh_token[0] != 0);
+}
+
+void YouTubeOAuthSignOut()
+{
+    g_oauth_access_token[0] = 0;
+    g_oauth_refresh_token[0] = 0;
+    g_oauth_expires_at = 0;
+    if (g_oauth_client_id[0])
+        oauth_save_config();
+}
 
 bool IsYouTubeUri(const char *path)
 {
@@ -222,8 +353,205 @@ void YouTubeShowHome()
     add_yt_entry("yt://watch/jNQXAC9IVRw", "Me at the zoo (Test Stream)", TYPE_FILE, ICON_PLAY,
                  "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
                  "Short H.264/AAC playback test.", "0:19");
+    if (YouTubeOAuthIsSignedIn())
+        add_yt_entry("yt://signout", "Signed In (Sign Out)", TYPE_FOLDER, ICON_HOME,
+                     NULL, "YouTube TV OAuth session is active. Select to sign out.", NULL);
+    else
+        add_yt_entry("yt://signin", "Sign In (YouTube TV)", TYPE_FOLDER, ICON_TECH,
+                     NULL, "Sign in with your Google account via google.com/device.", NULL);
     browser.selIndex = browser.first;
     browser.pageIndex = 0;
+}
+
+static const char *oauth_active_token()
+{
+    if (!g_oauth_loaded)
+        YouTubeOAuthLoadConfig();
+    if (g_oauth_access_token[0])
+    {
+        if (g_oauth_expires_at == 0 || gettime() < g_oauth_expires_at)
+            return g_oauth_access_token;
+    }
+    if (g_oauth_refresh_token[0] && YouTubeOAuthRefreshToken())
+        return g_oauth_access_token;
+    return NULL;
+}
+
+bool YouTubeOAuthRequestDeviceCode(YTOAuthDevice *out)
+{
+    if (!out) return false;
+    memset(out, 0, sizeof(*out));
+    out->intervalSec = 5;
+
+    if (!YouTubeOAuthLoadConfig())
+    {
+        strcpy(out->error, "Add client_id to sd:/apps/wiitube/oauth.cfg");
+        return false;
+    }
+
+    char enc_id[512], enc_scope[160], body[768];
+    url_encode(g_oauth_client_id, enc_id, sizeof(enc_id));
+    url_encode(YT_OAUTH_SCOPE, enc_scope, sizeof(enc_scope));
+    snprintf(body, sizeof(body), "client_id=%s&scope=%s", enc_id, enc_scope);
+
+    char *resp = (char *)mem2_malloc(16384, MEM2_OTHER);
+    if (!resp)
+    {
+        strcpy(out->error, "Out of memory.");
+        return false;
+    }
+
+    u32 status = 0;
+    u32 n = http_post_form(YT_OAUTH_DEVICE_URL, "WiiTube/0.1", body, resp, 16384, true, &status);
+    if (n == 0)
+    {
+        const char *he = http_last_error();
+        snprintf(out->error, sizeof(out->error), "%s", (he && he[0]) ? he : "Could not reach Google OAuth.");
+        mem2_free(resp, MEM2_OTHER);
+        return false;
+    }
+
+    const char *end = resp + n;
+    if (status != 200)
+    {
+        if (!json_find_string(resp, end, "error_description", out->error, sizeof(out->error)))
+            if (!json_find_string(resp, end, "error", out->error, sizeof(out->error)))
+                snprintf(out->error, sizeof(out->error), "OAuth HTTP %u", (unsigned)status);
+        mem2_free(resp, MEM2_OTHER);
+        return false;
+    }
+
+    json_find_string(resp, end, "device_code", out->deviceCode, sizeof(out->deviceCode));
+    json_find_string(resp, end, "user_code", out->userCode, sizeof(out->userCode));
+    if (!json_find_string(resp, end, "verification_url", out->verificationUrl, sizeof(out->verificationUrl)))
+        json_find_string(resp, end, "verification_uri", out->verificationUrl, sizeof(out->verificationUrl));
+    json_find_int(resp, end, "interval", &out->intervalSec);
+    json_find_int(resp, end, "expires_in", &out->expiresIn);
+    if (out->intervalSec < 1) out->intervalSec = 5;
+
+    mem2_free(resp, MEM2_OTHER);
+    if (!out->deviceCode[0] || !out->userCode[0])
+    {
+        strcpy(out->error, "Invalid OAuth device response.");
+        return false;
+    }
+    return true;
+}
+
+int YouTubeOAuthPollToken(const YTOAuthDevice *dev, char *err_out, size_t err_cap)
+{
+    if (!dev || !dev->deviceCode[0] || !g_oauth_client_id[0])
+    {
+        if (err_out && err_cap) snprintf(err_out, err_cap, "OAuth not initialized.");
+        return -1;
+    }
+
+    char enc_id[512], enc_sec[512], enc_dc[512], body[1800];
+    url_encode(g_oauth_client_id, enc_id, sizeof(enc_id));
+    url_encode(g_oauth_client_secret, enc_sec, sizeof(enc_sec));
+    url_encode(dev->deviceCode, enc_dc, sizeof(enc_dc));
+    if (g_oauth_client_secret[0])
+    {
+        snprintf(body, sizeof(body),
+            "client_id=%s&client_secret=%s&device_code=%s&grant_type=urn%%3Aietf%%3Aparams%%3Aoauth%%3Agrant-type%%3Adevice_code",
+            enc_id, enc_sec, enc_dc);
+    }
+    else
+    {
+        snprintf(body, sizeof(body),
+            "client_id=%s&device_code=%s&grant_type=urn%%3Aietf%%3Aparams%%3Aoauth%%3Agrant-type%%3Adevice_code",
+            enc_id, enc_dc);
+    }
+
+    char *resp = (char *)mem2_malloc(16384, MEM2_OTHER);
+    if (!resp)
+    {
+        if (err_out && err_cap) snprintf(err_out, err_cap, "Out of memory.");
+        return -1;
+    }
+
+    u32 status = 0;
+    u32 n = http_post_form(YT_OAUTH_TOKEN_URL, "WiiTube/0.1", body, resp, 16384, true, &status);
+    if (n == 0)
+    {
+        const char *he = http_last_error();
+        if (err_out && err_cap)
+            snprintf(err_out, err_cap, "%s", (he && he[0]) ? he : "Token request failed.");
+        mem2_free(resp, MEM2_OTHER);
+        return -1;
+    }
+
+    const char *end = resp + n;
+    if (status == 200)
+    {
+        int expires_in = 3600;
+        json_find_string(resp, end, "access_token", g_oauth_access_token, sizeof(g_oauth_access_token));
+        json_find_string(resp, end, "refresh_token", g_oauth_refresh_token, sizeof(g_oauth_refresh_token));
+        json_find_int(resp, end, "expires_in", &expires_in);
+        if (expires_in > 120) expires_in -= 60;
+        g_oauth_expires_at = gettime() + secs_to_ticks((u32)(expires_in > 0 ? expires_in : 300));
+        oauth_save_config();
+        mem2_free(resp, MEM2_OTHER);
+        return g_oauth_access_token[0] ? 1 : -1;
+    }
+
+    char err_code[64] = {0};
+    json_find_string(resp, end, "error", err_code, sizeof(err_code));
+    if (strcmp(err_code, "authorization_pending") == 0 || strcmp(err_code, "slow_down") == 0)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return 0;
+    }
+
+    if (err_out && err_cap)
+    {
+        if (!json_find_string(resp, end, "error_description", err_out, err_cap))
+            snprintf(err_out, err_cap, "%s", err_code[0] ? err_code : "OAuth sign-in failed.");
+    }
+    mem2_free(resp, MEM2_OTHER);
+    return -1;
+}
+
+bool YouTubeOAuthRefreshToken()
+{
+    if (!g_oauth_client_id[0] || !g_oauth_refresh_token[0])
+        return false;
+
+    char enc_id[512], enc_sec[512], enc_rt[1024], body[2200];
+    url_encode(g_oauth_client_id, enc_id, sizeof(enc_id));
+    url_encode(g_oauth_client_secret, enc_sec, sizeof(enc_sec));
+    url_encode(g_oauth_refresh_token, enc_rt, sizeof(enc_rt));
+    if (g_oauth_client_secret[0])
+    {
+        snprintf(body, sizeof(body),
+            "client_id=%s&client_secret=%s&refresh_token=%s&grant_type=refresh_token",
+            enc_id, enc_sec, enc_rt);
+    }
+    else
+    {
+        snprintf(body, sizeof(body),
+            "client_id=%s&refresh_token=%s&grant_type=refresh_token",
+            enc_id, enc_rt);
+    }
+
+    char *resp = (char *)mem2_malloc(16384, MEM2_OTHER);
+    if (!resp) return false;
+
+    u32 status = 0;
+    u32 n = http_post_form(YT_OAUTH_TOKEN_URL, "WiiTube/0.1", body, resp, 16384, true, &status);
+    bool ok = false;
+    if (n > 0 && status == 200)
+    {
+        const char *end = resp + n;
+        int expires_in = 3600;
+        json_find_string(resp, end, "access_token", g_oauth_access_token, sizeof(g_oauth_access_token));
+        json_find_int(resp, end, "expires_in", &expires_in);
+        if (expires_in > 120) expires_in -= 60;
+        g_oauth_expires_at = gettime() + secs_to_ticks((u32)(expires_in > 0 ? expires_in : 300));
+        ok = (g_oauth_access_token[0] != 0);
+    }
+    mem2_free(resp, MEM2_OTHER);
+    return ok;
 }
 
 int YouTubeSearch(const char *query)
@@ -244,7 +572,7 @@ int YouTubeSearch(const char *query)
     if (!resp)
         return 0;
 
-    u32 n = http_post_json(YT_SEARCH_URL, YT_WEB_UA, body, resp, YT_MAX_RESPONSE, true);
+    u32 n = http_post_json_auth(YT_SEARCH_URL, YT_WEB_UA, oauth_active_token(), body, resp, YT_MAX_RESPONSE, true);
     if (n == 0)
     {
         mem2_free(resp, MEM2_OTHER);
@@ -471,7 +799,7 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
         return false;
     }
 
-    u32 n = http_post_json(YT_PLAYER_URL, YT_ANDROID_UA, body, resp, YT_MAX_RESPONSE, true);
+    u32 n = http_post_json_auth(YT_PLAYER_URL, YT_ANDROID_UA, oauth_active_token(), body, resp, YT_MAX_RESPONSE, true);
     if (n == 0)
     {
         mem2_free(resp, MEM2_OTHER);

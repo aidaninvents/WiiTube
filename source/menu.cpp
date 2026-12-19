@@ -3843,6 +3843,70 @@ static void MenuBrowse(int menu)
 						fileBrowser->ResetState();
 						continue;
 					}
+					if(strcmp(ytUri, "yt://signout") == 0)
+					{
+						YouTubeOAuthSignOut();
+						InfoPrompt("Signed out of YouTube.");
+						YouTubeShowHome();
+						fileBrowser->ResetState();
+						continue;
+					}
+					if(strcmp(ytUri, "yt://signin") == 0)
+					{
+						if(!YouTubeOAuthLoadConfig())
+						{
+							ErrorPrompt("Missing oauth.cfg! Put client_id (and client_secret) from Google Cloud TV OAuth in sd:/apps/wiitube/oauth.cfg");
+							continue;
+						}
+						if(!InitializeNetwork(false))
+						{
+							ErrorPrompt("Unable to initialize network!");
+							continue;
+						}
+						mainWindow->Append(disabled);
+						mainWindow->SetState(STATE_DISABLED);
+						ShowAction("Requesting sign-in code...");
+						http_set_status_cb(ShowAction);
+						YTOAuthDevice dev;
+						bool got = YouTubeOAuthRequestDeviceCode(&dev);
+						http_set_status_cb(NULL);
+						CancelAction();
+						mainWindow->Remove(disabled);
+						mainWindow->SetState(STATE_DEFAULT);
+						if(!got)
+						{
+							ErrorPrompt(dev.error[0] ? dev.error : "Could not get sign-in code.");
+							continue;
+						}
+						char promptMsg[320];
+						snprintf(promptMsg, sizeof(promptMsg), "Visit: %s\nCode: %s\nAfter approving, click I Signed In.",
+							dev.verificationUrl[0] ? dev.verificationUrl : "google.com/device",
+							dev.userCode);
+						for(;;)
+						{
+							int btn = WindowPrompt("YouTube Sign In", promptMsg, "I Signed In", "Cancel");
+							if(btn != 1)
+								break;
+							char oerr[128] = {0};
+							ShowAction("Checking sign-in...");
+							int st = YouTubeOAuthPollToken(&dev, oerr, sizeof(oerr));
+							CancelAction();
+							if(st == 1)
+							{
+								InfoPrompt("Signed in to YouTube!");
+								YouTubeShowHome();
+								fileBrowser->ResetState();
+								break;
+							}
+							if(st < 0)
+							{
+								ErrorPrompt(oerr[0] ? oerr : "Sign-in failed.");
+								break;
+							}
+							InfoPrompt("Not approved yet. Approve the code on your phone/PC, then try again.");
+						}
+						continue;
+					}
 					if(strcmp(ytUri, "yt://search") == 0)
 					{
 						char query[100] = {0};

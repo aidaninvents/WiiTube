@@ -26,7 +26,27 @@ int YouTubeSearch(const char *query);
  * Returns true on success. */
 bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out);
 
+struct YTOAuthDevice {
+    char deviceCode[256];
+    char userCode[32];
+    char verificationUrl[128];
+    int intervalSec;
+    int expiresIn;
+    char error[128];
+};
+
 /* Helper: returns true if path begins with yt:// */
 bool IsYouTubeUri(const char *path);
+
+/* Official Google OAuth 2.0 TV and Limited-Input Device Sign-In.
+ * Reads client_id / client_secret / refresh_token from apps/wiitube/oauth.cfg. */
+bool YouTubeOAuthLoadConfig();
+bool YouTubeOAuthIsConfigured();
+bool YouTubeOAuthIsSignedIn();
+bool YouTubeOAuthRequestDeviceCode(YTOAuthDevice *out);
+/* Returns: 1 = signed in, 0 = still pending, -1 = error/denied/expired */
+int YouTubeOAuthPollToken(const YTOAuthDevice *dev, char *err_out, size_t err_cap);
+bool YouTubeOAuthRefreshToken();
+void YouTubeOAuthSignOut();
 
 #endif /* _YOUTUBE_H_ */

@@ -1,0 +1,6 @@
+# Copy this file to sd:/apps/wiitube/oauth.cfg (or usb:/apps/wiitube/oauth.cfg)
+# Create an OAuth 2.0 Client ID of type "TV and Limited Input devices" in
+# Google Cloud Console (APIs & Services -> Credentials) with YouTube Data API v3 enabled.
+client_id=YOUR_CLIENT_ID.apps.googleusercontent.com
+client_secret=YOUR_CLIENT_SECRET
+# refresh_token is saved automatically after you approve the code at google.com/device

@@ -4,6 +4,14 @@ YouTube TV-inspired dark media player for Nintendo Wii (`www.youtube.com/tv` Lea
 - **GitHub:** https://github.com/aidaninvents/WiiTube
 - **License:** GPL
 
+### Optional YouTube TV Sign-In (OAuth 2.0 Device Flow)
+1. In Google Cloud Console, enable **YouTube Data API v3** and create an **OAuth 2.0 Client ID** of type **TV and Limited Input devices**.
+2. Copy `hbc/oauth.cfg.example` to `sd:/apps/wiitube/oauth.cfg` (or `usb:/apps/wiitube/oauth.cfg`) and fill in `client_id` and `client_secret`.
+3. In Wii Tube, select **Sign In (YouTube TV)** on the Home screen, visit the shown URL (`google.com/device`), enter the code on your phone or PC, and click **I Signed In**.
+4. Wii Tube automatically saves the `refresh_token` back to `oauth.cfg`. (Select **Signed In (Sign Out)** at any time to clear it.)
+
+> Note: Google's OAuth token authenticates standard YouTube API requests; playback availability on YouTube's InnerTube endpoints may still depend on YouTube's own client and IP policies.
+
 ---
 
 ## Release History (Upstream)

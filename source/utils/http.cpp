@@ -701,8 +701,11 @@ static bool contains_ci(const char *hay, const char *needle)
 	return false;
 }
 
-u32 http_post_json(const char *url, const char *user_agent, const char *body, char *out_buf, u32 maxsize, bool silent)
+u32 http_post_raw(const char *url, const char *user_agent, const char *content_type,
+                  const char *auth_bearer, const char *body, char *out_buf,
+                  u32 maxsize, bool silent, u32 *out_status)
 {
+	if (out_status) *out_status = 0;
 	if (!url || !body || !out_buf || maxsize < 2)
 		return 0;
 
@@ -738,7 +741,8 @@ u32 http_post_json(const char *url, const char *user_agent, const char *body, ch
 	}
 
 	u32 body_len = strlen(body);
-	u32 req_cap = 1024 + body_len;
+	u32 auth_len = (auth_bearer && auth_bearer[0]) ? strlen(auth_bearer) + 32 : 0;
+	u32 req_cap = 1024 + auth_len + body_len;
 	char *req = (char *)http_malloc(req_cap);
 	if (!req)
 	{
@@ -747,15 +751,33 @@ u32 http_post_json(const char *url, const char *user_agent, const char *body, ch
 	}
 
 	const char *ua = (user_agent && user_agent[0]) ? user_agent : "WiiTube/0.1";
-	int req_len = snprintf(req, req_cap,
-		"POST %s HTTP/1.1\r\n"
-		"Host: %s\r\n"
-		"User-Agent: %s\r\n"
-		"Content-Type: application/json\r\n"
-		"Accept-Encoding: identity\r\n"
-		"Content-Length: %u\r\n"
-		"Connection: close\r\n\r\n%s",
-		http_path, http_host, ua, (unsigned)body_len, body);
+	const char *ct = (content_type && content_type[0]) ? content_type : "application/json";
+	int req_len;
+	if (auth_bearer && auth_bearer[0])
+	{
+		req_len = snprintf(req, req_cap,
+			"POST %s HTTP/1.1\r\n"
+			"Host: %s\r\n"
+			"User-Agent: %s\r\n"
+			"Authorization: Bearer %s\r\n"
+			"Content-Type: %s\r\n"
+			"Accept-Encoding: identity\r\n"
+			"Content-Length: %u\r\n"
+			"Connection: close\r\n\r\n%s",
+			http_path, http_host, ua, auth_bearer, ct, (unsigned)body_len, body);
+	}
+	else
+	{
+		req_len = snprintf(req, req_cap,
+			"POST %s HTTP/1.1\r\n"
+			"Host: %s\r\n"
+			"User-Agent: %s\r\n"
+			"Content-Type: %s\r\n"
+			"Accept-Encoding: identity\r\n"
+			"Content-Length: %u\r\n"
+			"Connection: close\r\n\r\n%s",
+			http_path, http_host, ua, ct, (unsigned)body_len, body);
+	}
 
 	http_status_msg("3/5 TLS handshake...");
 	u32 ok = (req_len > 0 && (u32)req_len < req_cap)
@@ -823,7 +845,8 @@ u32 http_post_json(const char *url, const char *user_agent, const char *body, ch
 					else if (strncasecmp(cl, "Transfer-Encoding:", 18) == 0 && contains_ci(cl + 18, "chunked"))
 						chunked = true;
 				}
-				if (http_status != 200)
+				if (out_status) *out_status = http_status;
+				if (http_status != 200 && !(out_status && http_status == 400))
 					break;
 			}
 		}
@@ -859,7 +882,9 @@ u32 http_post_json(const char *url, const char *user_agent, const char *body, ch
 
 	tls_close(s);
 
-	if (!headers_parsed || http_status != 200)
+	if (out_status) *out_status = http_status;
+	bool allow_status = (http_status == 200) || (out_status && http_status == 400);
+	if (!headers_parsed || !allow_status)
 	{
 		if (raw_len == 0)
 			snprintf(g_http_last_error, sizeof(g_http_last_error), "No HTTP reply (TLS err %d)", tls_last_error());
@@ -907,4 +932,19 @@ u32 http_post_json(const char *url, const char *user_agent, const char *body, ch
 	out_buf[sizeread] = 0;
 	http_free(raw);
 	return sizeread;
+}
+
+u32 http_post_json(const char *url, const char *user_agent, const char *body, char *out_buf, u32 maxsize, bool silent)
+{
+	return http_post_raw(url, user_agent, "application/json", NULL, body, out_buf, maxsize, silent, NULL);
+}
+
+u32 http_post_json_auth(const char *url, const char *user_agent, const char *auth_bearer, const char *body, char *out_buf, u32 maxsize, bool silent)
+{
+	return http_post_raw(url, user_agent, "application/json", auth_bearer, body, out_buf, maxsize, silent, NULL);
+}
+
+u32 http_post_form(const char *url, const char *user_agent, const char *body, char *out_buf, u32 maxsize, bool silent, u32 *out_status)
+{
+	return http_post_raw(url, user_agent, "application/x-www-form-urlencoded", NULL, body, out_buf, maxsize, silent, out_status);
 }
