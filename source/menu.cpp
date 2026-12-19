@@ -118,6 +118,17 @@ static GuiButton *onlineBtn = NULL;
 static GuiButton *settingsBtn = NULL;
 static GuiButton *searchBtn = NULL;
 static bool ytSearchRequested = false;
+static GuiButton *accountBtn = NULL;
+static bool ytAccountRequested = false;
+static GuiImage *accountBtnImg = NULL;
+static GuiImage *accountBtnOverImg = NULL;
+static GuiImage *accountBtnInImg = NULL;
+static GuiImage *accountBtnInOverImg = NULL;
+static GuiTooltip *accountBtnTip = NULL;
+static GuiImageData *accountIcon = NULL;
+static GuiImageData *accountIconOver = NULL;
+static GuiImageData *accountIconIn = NULL;
+static GuiImageData *accountIconInOver = NULL;
 
 static GuiImage *videosBtnImg = NULL;
 static GuiImage *videosBtnOnImg = NULL;
@@ -442,6 +453,36 @@ static void TriggerYouTubeSearch(void *ptr)
 		return;
 	searchBtn->ResetState();
 	ytSearchRequested = true;
+	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
+	{
+		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
+		menuPrevious = menuCurrent;
+		menuCurrent = MENU_BROWSE_ONLINEMEDIA;
+		guiShutdown = true;
+	}
+}
+static void UpdateAccountButton()
+{
+	if(!accountBtn) return;
+	if(YouTubeOAuthIsSignedIn())
+	{
+		accountBtn->SetImage(accountBtnInImg);
+		accountBtn->SetImageOver(accountBtnInOverImg);
+		if(accountBtnTip) accountBtnTip->SetText("Signed In (Sign Out)");
+	}
+	else
+	{
+		accountBtn->SetImage(accountBtnImg);
+		accountBtn->SetImageOver(accountBtnOverImg);
+		if(accountBtnTip) accountBtnTip->SetText("Sign In");
+	}
+}
+static void TriggerYouTubeAccount(void *ptr)
+{
+	if(!accountBtn || accountBtn->GetState() != STATE_CLICKED)
+		return;
+	accountBtn->ResetState();
+	ytAccountRequested = true;
 	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
 	{
 		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
@@ -3790,6 +3831,74 @@ static void MenuBrowse(int menu)
 			mainWindow->SetState(STATE_DEFAULT);
 		}
 
+		if(ytAccountRequested && menu == MENU_BROWSE_ONLINEMEDIA)
+		{
+			ytAccountRequested = false;
+			if(YouTubeOAuthIsSignedIn())
+			{
+				if(WindowPrompt("YouTube Account", "You are signed in to YouTube. Sign out?", "Sign Out", "Cancel") == 1)
+				{
+					YouTubeOAuthSignOut();
+					UpdateAccountButton();
+					InfoPrompt("Signed out of YouTube.");
+				}
+			}
+			else if(!YouTubeOAuthLoadConfig())
+			{
+				ErrorPrompt("Missing oauth.cfg! Put client_id (and client_secret) from Google Cloud TV OAuth in sd:/apps/wiitube/oauth.cfg");
+			}
+			else if(!InitializeNetwork(false))
+			{
+				ErrorPrompt("Unable to initialize network!");
+			}
+			else
+			{
+				mainWindow->Append(disabled);
+				mainWindow->SetState(STATE_DISABLED);
+				ShowAction("Requesting sign-in code...");
+				http_set_status_cb(ShowAction);
+				YTOAuthDevice dev;
+				bool got = YouTubeOAuthRequestDeviceCode(&dev);
+				http_set_status_cb(NULL);
+				CancelAction();
+				mainWindow->Remove(disabled);
+				mainWindow->SetState(STATE_DEFAULT);
+				if(!got)
+				{
+					ErrorPrompt(dev.error[0] ? dev.error : "Could not get sign-in code.");
+				}
+				else
+				{
+					char promptMsg[320];
+					snprintf(promptMsg, sizeof(promptMsg), "Visit: %s\nCode: %s\nAfter approving, click I Signed In.",
+						dev.verificationUrl[0] ? dev.verificationUrl : "google.com/device",
+						dev.userCode);
+					for(;;)
+					{
+						int btn = WindowPrompt("YouTube Sign In", promptMsg, "I Signed In", "Cancel");
+						if(btn != 1)
+							break;
+						char oerr[128] = {0};
+						ShowAction("Checking sign-in...");
+						int st = YouTubeOAuthPollToken(&dev, oerr, sizeof(oerr));
+						CancelAction();
+						if(st == 1)
+						{
+							UpdateAccountButton();
+							InfoPrompt("Signed in to YouTube!");
+							break;
+						}
+						if(st < 0)
+						{
+							ErrorPrompt(oerr[0] ? oerr : "Sign-in failed.");
+							break;
+						}
+						InfoPrompt("Not approved yet. Approve the code on your phone/PC, then try again.");
+					}
+				}
+			}
+		}
+
 		if(ytSearchRequested && menu == MENU_BROWSE_ONLINEMEDIA)
 		{
 			ytSearchRequested = false;
@@ -3846,6 +3955,7 @@ static void MenuBrowse(int menu)
 					if(strcmp(ytUri, "yt://signout") == 0)
 					{
 						YouTubeOAuthSignOut();
+						UpdateAccountButton();
 						InfoPrompt("Signed out of YouTube.");
 						YouTubeShowHome();
 						fileBrowser->ResetState();
@@ -3893,6 +4003,7 @@ static void MenuBrowse(int menu)
 							CancelAction();
 							if(st == 1)
 							{
+								UpdateAccountButton();
 								InfoPrompt("Signed in to YouTube!");
 								YouTubeShowHome();
 								fileBrowser->ResetState();
@@ -8302,9 +8413,30 @@ static void SetupGui()
 	searchBtn->SetUpdateCallback(TriggerYouTubeSearch);
 	menuWindow->Append(searchBtn);
 
+	accountIcon = new GuiImageData(nav_account_png);
+	accountIconOver = new GuiImageData(nav_account_over_png);
+	accountIconIn = new GuiImageData(nav_account_in_png);
+	accountIconInOver = new GuiImageData(nav_account_in_over_png);
+	accountBtnTip = new GuiTooltip(YouTubeOAuthIsSignedIn() ? "Signed In (Sign Out)" : "Sign In");
+	accountBtnImg = new GuiImage(accountIcon);
+	accountBtnOverImg = new GuiImage(accountIconOver);
+	accountBtnInImg = new GuiImage(accountIconIn);
+	accountBtnInOverImg = new GuiImage(accountIconInOver);
+	accountBtn = new GuiButton(accountBtnImg->GetWidth(), accountBtnImg->GetHeight());
+	accountBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+	accountBtn->SetPosition(-24, 24);
+	accountBtnTip->SetPosition(-58, 38);
+	accountBtn->SetTooltip(accountBtnTip);
+	accountBtn->SetTrigger(trigA);
+	accountBtn->SetSelectable(false);
+	accountBtn->SetEffectGrow();
+	accountBtn->SetUpdateCallback(TriggerYouTubeAccount);
+	UpdateAccountButton();
+	menuWindow->Append(accountBtn);
+
 	nowPlaying = new GuiText(NULL, 18, (GXColor){255, 255, 255, 255});
 	nowPlaying->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-	nowPlaying->SetPosition(-36, 30);
+	nowPlaying->SetPosition(-72, 30);
 	nowPlaying->SetMaxWidth(screenwidth-280); // -4 to get it away from Resume text.
 	nowPlaying->SetVisible(false);
 

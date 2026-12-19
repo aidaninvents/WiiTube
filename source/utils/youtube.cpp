@@ -353,12 +353,6 @@ void YouTubeShowHome()
     add_yt_entry("yt://watch/jNQXAC9IVRw", "Me at the zoo (Test Stream)", TYPE_FILE, ICON_PLAY,
                  "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
                  "Short H.264/AAC playback test.", "0:19");
-    if (YouTubeOAuthIsSignedIn())
-        add_yt_entry("yt://signout", "Signed In (Sign Out)", TYPE_FOLDER, ICON_HOME,
-                     NULL, "YouTube TV OAuth session is active. Select to sign out.", NULL);
-    else
-        add_yt_entry("yt://signin", "Sign In (YouTube TV)", TYPE_FOLDER, ICON_TECH,
-                     NULL, "Sign in with your Google account via google.com/device.", NULL);
     browser.selIndex = browser.first;
     browser.pageIndex = 0;
 }
@@ -554,10 +548,106 @@ bool YouTubeOAuthRefreshToken()
     return ok;
 }
 
+static int youtube_search_data_api(const char *query, const char *token)
+{
+    if (!query || !query[0] || !token || !token[0])
+        return 0;
+
+    char enc_q[256];
+    url_encode(query, enc_q, sizeof(enc_q));
+
+    char url[512];
+    snprintf(url, sizeof(url),
+        "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=%d&q=%s",
+        YT_MAX_RESULTS, enc_q);
+
+    char *resp = (char *)mem2_malloc(262144, MEM2_OTHER);
+    if (!resp)
+        return 0;
+
+    u32 status = 0;
+    u32 n = http_get_auth(url, "WiiTube/0.1", token, resp, 262144, &status);
+    if (n == 0 || status != 200)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return 0;
+    }
+
+    ResetFiles();
+    snprintf(browser.dir, sizeof(browser.dir), "yt://search/%s", query);
+    add_yt_entry("yt://home", " .. (YouTube Home)", TYPE_FOLDER, ICON_HOME, NULL, NULL, NULL);
+
+    int added = 0;
+    char seen[YT_MAX_RESULTS][16];
+    const char *scan = resp;
+    const char *resp_end = resp + n;
+
+    while (added < YT_MAX_RESULTS && scan < resp_end)
+    {
+        const char *idsec = strstr(scan, "\"videoId\"");
+        if (!idsec) break;
+        const char *next_id = strstr(idsec + 9, "\"videoId\"");
+        const char *block_end = next_id ? next_id : resp_end;
+        if (block_end - idsec > 4096)
+            block_end = idsec + 4096;
+
+        char vid[24] = {0};
+        if (!json_find_string(idsec, block_end, "videoId", vid, sizeof(vid)) || strlen(vid) != 11)
+        {
+            scan = idsec + 9;
+            continue;
+        }
+        scan = block_end;
+
+        bool dup = false;
+        for (int i = 0; i < added; i++)
+        {
+            if (strcmp(seen[i], vid) == 0) { dup = true; break; }
+        }
+        if (dup) continue;
+        strcpy(seen[added], vid);
+
+        char title[256] = {0};
+        const char *snip = strstr(idsec, "\"snippet\"");
+        if (snip && snip < block_end)
+            json_find_string(snip, block_end, "title", title, sizeof(title));
+        if (!title[0])
+            snprintf(title, sizeof(title), "Video %s", vid);
+
+        char author[128] = {0};
+        if (snip && snip < block_end)
+            json_find_string(snip, block_end, "channelTitle", author, sizeof(author));
+
+        char uri[64];
+        snprintf(uri, sizeof(uri), "yt://watch/%s", vid);
+        char thumb[96];
+        snprintf(thumb, sizeof(thumb), "https://i.ytimg.com/vi/%s/hqdefault.jpg", vid);
+
+        add_yt_entry(uri, title, TYPE_FILE, ICON_PLAY, thumb,
+                     author[0] ? author : "YouTube", NULL);
+        added++;
+    }
+
+    mem2_free(resp, MEM2_OTHER);
+    browser.selIndex = browser.first;
+    browser.pageIndex = 0;
+    return added;
+}
+
 int YouTubeSearch(const char *query)
 {
     if (!query || !query[0])
         return 0;
+
+    /* When signed in with a Google Cloud OAuth token, use official YouTube Data API v3
+     * (InnerTube rejects third-party GCP Bearer tokens with HTTP 403). */
+    const char *tok = oauth_active_token();
+    if (tok && tok[0])
+    {
+        int api_found = youtube_search_data_api(query, tok);
+        if (api_found > 0)
+            return api_found;
+    }
 
     char esc_q[256];
     json_escape(query, esc_q, sizeof(esc_q));
@@ -572,7 +662,7 @@ int YouTubeSearch(const char *query)
     if (!resp)
         return 0;
 
-    u32 n = http_post_json_auth(YT_SEARCH_URL, YT_WEB_UA, oauth_active_token(), body, resp, YT_MAX_RESPONSE, true);
+    u32 n = http_post_json(YT_SEARCH_URL, YT_WEB_UA, body, resp, YT_MAX_RESPONSE, true);
     if (n == 0)
     {
         mem2_free(resp, MEM2_OTHER);
@@ -799,7 +889,8 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
         return false;
     }
 
-    u32 n = http_post_json_auth(YT_PLAYER_URL, YT_ANDROID_UA, oauth_active_token(), body, resp, YT_MAX_RESPONSE, true);
+    /* Do NOT send third-party GCP OAuth Bearer tokens to InnerTube /player (causes HTTP 403). */
+    u32 n = http_post_json(YT_PLAYER_URL, YT_ANDROID_UA, body, resp, YT_MAX_RESPONSE, true);
     if (n == 0)
     {
         mem2_free(resp, MEM2_OTHER);

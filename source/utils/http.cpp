@@ -701,12 +701,13 @@ static bool contains_ci(const char *hay, const char *needle)
 	return false;
 }
 
-u32 http_post_raw(const char *url, const char *user_agent, const char *content_type,
-                  const char *auth_bearer, const char *body, char *out_buf,
-                  u32 maxsize, bool silent, u32 *out_status)
+static u32 http_do_request(const char *method, const char *url, const char *user_agent,
+                           const char *content_type, const char *auth_bearer,
+                           const char *body, char *out_buf, u32 maxsize,
+                           bool silent, u32 *out_status)
 {
 	if (out_status) *out_status = 0;
-	if (!url || !body || !out_buf || maxsize < 2)
+	if (!method || !url || !out_buf || maxsize < 2)
 		return 0;
 
 	URL_t *tmpurl = url_new(url);
@@ -740,7 +741,7 @@ u32 http_post_raw(const char *url, const char *user_agent, const char *content_t
 		return 0;
 	}
 
-	u32 body_len = strlen(body);
+	u32 body_len = body ? strlen(body) : 0;
 	u32 auth_len = (auth_bearer && auth_bearer[0]) ? strlen(auth_bearer) + 32 : 0;
 	u32 req_cap = 1024 + auth_len + body_len;
 	char *req = (char *)http_malloc(req_cap);
@@ -752,11 +753,12 @@ u32 http_post_raw(const char *url, const char *user_agent, const char *content_t
 
 	const char *ua = (user_agent && user_agent[0]) ? user_agent : "WiiTube/0.1";
 	const char *ct = (content_type && content_type[0]) ? content_type : "application/json";
+	bool has_body = (body != NULL && strcasecmp(method, "GET") != 0);
 	int req_len;
-	if (auth_bearer && auth_bearer[0])
+	if (has_body && auth_bearer && auth_bearer[0])
 	{
 		req_len = snprintf(req, req_cap,
-			"POST %s HTTP/1.1\r\n"
+			"%s %s HTTP/1.1\r\n"
 			"Host: %s\r\n"
 			"User-Agent: %s\r\n"
 			"Authorization: Bearer %s\r\n"
@@ -764,19 +766,40 @@ u32 http_post_raw(const char *url, const char *user_agent, const char *content_t
 			"Accept-Encoding: identity\r\n"
 			"Content-Length: %u\r\n"
 			"Connection: close\r\n\r\n%s",
-			http_path, http_host, ua, auth_bearer, ct, (unsigned)body_len, body);
+			method, http_path, http_host, ua, auth_bearer, ct, (unsigned)body_len, body);
 	}
-	else
+	else if (has_body)
 	{
 		req_len = snprintf(req, req_cap,
-			"POST %s HTTP/1.1\r\n"
+			"%s %s HTTP/1.1\r\n"
 			"Host: %s\r\n"
 			"User-Agent: %s\r\n"
 			"Content-Type: %s\r\n"
 			"Accept-Encoding: identity\r\n"
 			"Content-Length: %u\r\n"
 			"Connection: close\r\n\r\n%s",
-			http_path, http_host, ua, ct, (unsigned)body_len, body);
+			method, http_path, http_host, ua, ct, (unsigned)body_len, body);
+	}
+	else if (auth_bearer && auth_bearer[0])
+	{
+		req_len = snprintf(req, req_cap,
+			"%s %s HTTP/1.1\r\n"
+			"Host: %s\r\n"
+			"User-Agent: %s\r\n"
+			"Authorization: Bearer %s\r\n"
+			"Accept-Encoding: identity\r\n"
+			"Connection: close\r\n\r\n",
+			method, http_path, http_host, ua, auth_bearer);
+	}
+	else
+	{
+		req_len = snprintf(req, req_cap,
+			"%s %s HTTP/1.1\r\n"
+			"Host: %s\r\n"
+			"User-Agent: %s\r\n"
+			"Accept-Encoding: identity\r\n"
+			"Connection: close\r\n\r\n",
+			method, http_path, http_host, ua);
 	}
 
 	http_status_msg("3/5 TLS handshake...");
@@ -934,6 +957,13 @@ u32 http_post_raw(const char *url, const char *user_agent, const char *content_t
 	return sizeread;
 }
 
+u32 http_post_raw(const char *url, const char *user_agent, const char *content_type,
+                  const char *auth_bearer, const char *body, char *out_buf,
+                  u32 maxsize, bool silent, u32 *out_status)
+{
+	return http_do_request("POST", url, user_agent, content_type, auth_bearer, body ? body : "", out_buf, maxsize, silent, out_status);
+}
+
 u32 http_post_json(const char *url, const char *user_agent, const char *body, char *out_buf, u32 maxsize, bool silent)
 {
 	return http_post_raw(url, user_agent, "application/json", NULL, body, out_buf, maxsize, silent, NULL);
@@ -947,4 +977,9 @@ u32 http_post_json_auth(const char *url, const char *user_agent, const char *aut
 u32 http_post_form(const char *url, const char *user_agent, const char *body, char *out_buf, u32 maxsize, bool silent, u32 *out_status)
 {
 	return http_post_raw(url, user_agent, "application/x-www-form-urlencoded", NULL, body, out_buf, maxsize, silent, out_status);
+}
+
+u32 http_get_auth(const char *url, const char *user_agent, const char *auth_bearer, char *out_buf, u32 maxsize, u32 *out_status)
+{
+	return http_do_request("GET", url, user_agent, NULL, auth_bearer, NULL, out_buf, maxsize, true, out_status);
 }
