@@ -3878,7 +3878,7 @@ static void MenuBrowse(int menu)
 				{
 					char promptMsg[320];
 					snprintf(promptMsg, sizeof(promptMsg), "Visit: %s\nCode: %s\nAfter approving, click I Signed In.",
-						dev.verificationUrl[0] ? dev.verificationUrl : "google.com/device",
+						"google.com/device",
 						dev.userCode);
 					for(;;)
 					{
@@ -3997,7 +3997,7 @@ static void MenuBrowse(int menu)
 						}
 						char promptMsg[320];
 						snprintf(promptMsg, sizeof(promptMsg), "Visit: %s\nCode: %s\nAfter approving, click I Signed In.",
-							dev.verificationUrl[0] ? dev.verificationUrl : "google.com/device",
+							"google.com/device",
 							dev.userCode);
 						for(;;)
 						{
