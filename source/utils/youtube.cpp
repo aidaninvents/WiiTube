@@ -219,6 +219,8 @@ void YouTubeShowHome()
     add_yt_entry("yt://watch/aqz-KE-bpKQ", "Big Buck Bunny (Test Stream)", TYPE_FILE, ICON_PLAY,
                  "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg",
                  "Quick H.264/AAC playback test (Blender Foundation).", "9:56");
+    browser.selIndex = browser.first;
+    browser.pageIndex = 0;
 }
 
 int YouTubeSearch(const char *query)
@@ -312,6 +314,8 @@ int YouTubeSearch(const char *query)
     }
 
     mem2_free(resp, MEM2_OTHER);
+    browser.selIndex = browser.first;
+    browser.pageIndex = 0;
     return added;
 }
 

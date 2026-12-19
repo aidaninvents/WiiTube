@@ -3619,6 +3619,8 @@ static void MenuBrowse(int menu)
 
 	if(!ytActive)
 		BrowserChangeFolder(false);
+	else
+		fileBrowser->ResetState();
 
 	if(mainWindow->Find(disabled))
 	{
