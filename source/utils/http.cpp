@@ -772,79 +772,139 @@ u32 http_post_json(const char *url, const char *user_agent, const char *body, ch
 
 	http_status_msg("4/5 Reading YouTube reply...");
 
-	char *line = (char *)http_malloc(2048);
-	if (!line)
+	/* Fast buffered header + body reader (avoids 1-byte-at-a-time tcp_readln overhead) */
+	u32 raw_cap = maxsize + 8192;
+	char *raw = (char *)http_malloc(raw_cap);
+	if (!raw)
 	{
+		snprintf(g_http_last_error, sizeof(g_http_last_error), "Out of memory");
 		tls_close(s);
 		return 0;
 	}
 
+	u32 raw_len = 0;
+	char *hdr_end = NULL;
 	u32 http_status = 0;
 	u32 content_length = 0;
 	bool chunked = false;
-	for (int lc = 0; lc < 64; lc++)
+	bool headers_parsed = false;
+	u64 read_start = gettime();
+	u32 last_kb_report = 0;
+	char smsg[80];
+
+	while (raw_len < raw_cap - 1)
 	{
-		memset(line, 0, 2048);
-		if (tcp_readln(s, line, 2047) != 0)
+		if (ticks_to_millisecs(gettime() - read_start) > 15000)
 			break;
-		if (line[0] == 0)
+
+		u32 want = raw_cap - 1 - raw_len;
+		if (want > 4096) want = 4096;
+		s32 got = tls_recv(s, raw + raw_len, (int)want, 0);
+		if (got <= 0)
 			break;
-		if (lc == 0)
-			sscanf(line, "HTTP/1.%*u %u", &http_status);
-		else if (strncasecmp(line, "Content-Length:", 15) == 0)
-			content_length = (u32)strtoul(line + 15, NULL, 10);
-		else if (strncasecmp(line, "Transfer-Encoding:", 18) == 0 && contains_ci(line + 18, "chunked"))
-			chunked = true;
+
+		raw_len += (u32)got;
+		raw[raw_len] = 0;
+
+		if (!headers_parsed)
+		{
+			hdr_end = strstr(raw, "\r\n\r\n");
+			if (hdr_end)
+			{
+				headers_parsed = true;
+				*hdr_end = 0;
+				sscanf(raw, "HTTP/1.%*u %u", &http_status);
+				char *cl = raw;
+				while ((cl = strchr(cl, '\n')) != NULL)
+				{
+					cl++;
+					if (strncasecmp(cl, "Content-Length:", 15) == 0)
+						content_length = (u32)strtoul(cl + 15, NULL, 10);
+					else if (strncasecmp(cl, "Transfer-Encoding:", 18) == 0 && contains_ci(cl + 18, "chunked"))
+						chunked = true;
+				}
+				if (http_status != 200)
+					break;
+			}
+		}
+
+		u32 kb = raw_len / 1024;
+		if (kb >= last_kb_report + 32)
+		{
+			last_kb_report = kb;
+			snprintf(smsg, sizeof(smsg), "4/5 Downloading %u KB...", (unsigned)kb);
+			http_status_msg(smsg);
+		}
+
+		if (headers_parsed && !chunked && content_length > 0)
+		{
+			u32 hdr_bytes = (u32)((hdr_end + 4) - raw);
+			if (raw_len >= hdr_bytes + content_length)
+				break;
+		}
+		if (headers_parsed && chunked)
+		{
+			char *body_start = hdr_end + 4;
+			u32 body_now = raw_len - (u32)(body_start - raw);
+			if (body_now >= 5)
+			{
+				u32 back = (u32)got + 16;
+				char *scan = (body_now > back) ? (raw + raw_len - back) : body_start;
+				if ((body_now == 5 && memcmp(body_start, "0\r\n\r\n", 5) == 0) ||
+					strstr(scan, "\r\n0\r\n\r\n") != NULL)
+					break;
+			}
+		}
 	}
 
-	if (http_status != 200)
+	tls_close(s);
+
+	if (!headers_parsed || http_status != 200)
 	{
-		if (http_status == 0)
+		if (raw_len == 0)
 			snprintf(g_http_last_error, sizeof(g_http_last_error), "No HTTP reply (TLS err %d)", tls_last_error());
-		else
+		else if (http_status != 0)
 			snprintf(g_http_last_error, sizeof(g_http_last_error), "HTTP error %u", (unsigned)http_status);
-		http_free(line);
-		tls_close(s);
+		else
+			snprintf(g_http_last_error, sizeof(g_http_last_error), "Bad HTTP headers (%uB)", (unsigned)raw_len);
+		http_free(raw);
 		return 0;
 	}
 
-	if (!silent)
-		ShowAction("Loading YouTube...");
+	http_status_msg("5/5 Parsing YouTube...");
 
+	char *body_ptr = hdr_end + 4;
+	u32 body_avail = raw_len - (u32)(body_ptr - raw);
 	u32 sizeread = 0;
 	u32 limit = maxsize - 1;
+
 	if (chunked)
 	{
-		for (;;)
+		char *p = body_ptr;
+		char *pend = body_ptr + body_avail;
+		while (p < pend && sizeread < limit)
 		{
-			memset(line, 0, 2048);
-			if (tcp_readln(s, line, 2047) != 0)
-				break;
-			u32 clen = (u32)_httoi(line);
-			if (clen == 0)
-				break;
-			if (sizeread + clen > limit)
-				clen = limit - sizeread;
-			if (clen == 0)
-				break;
-			u32 got = tcp_read(s, (u8 *)out_buf + sizeread, clen);
-			sizeread += got;
-			if (got < clen || sizeread >= limit)
-				break;
-			tcp_readln(s, line, 2047);
+			char *eol = strstr(p, "\r\n");
+			if (!eol) break;
+			u32 clen = (u32)_httoi(p);
+			if (clen == 0) break;
+			p = eol + 2;
+			if (p + clen > pend) clen = (u32)(pend - p);
+			if (sizeread + clen > limit) clen = limit - sizeread;
+			memcpy(out_buf + sizeread, p, clen);
+			sizeread += clen;
+			p += clen;
+			if (p + 2 <= pend && p[0] == '\r' && p[1] == '\n')
+				p += 2;
 		}
 	}
 	else
 	{
-		u32 want = (content_length > 0 && content_length < limit) ? content_length : limit;
-		sizeread = tcp_read(s, (u8 *)out_buf, want);
+		sizeread = (body_avail < limit) ? body_avail : limit;
+		memcpy(out_buf, body_ptr, sizeread);
 	}
 
-	if (!silent)
-		CancelAction();
-
 	out_buf[sizeread] = 0;
-	http_free(line);
-	tls_close(s);
+	http_free(raw);
 	return sizeread;
 }
