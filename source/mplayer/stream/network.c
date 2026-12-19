@@ -65,8 +65,12 @@ int   network_ipv4_only_proxy = 0;
 
 const mime_struct_t mime_type_table[] = {
 #ifdef CONFIG_FFMPEG
-	// Flash Video
+	// Flash Video & MP4 / DASH AAC (YouTube)
 	{ "video/x-flv", DEMUXER_TYPE_LAVF_PREFERRED},
+	{ "video/mp4", DEMUXER_TYPE_LAVF_PREFERRED},
+	{ "audio/mp4", DEMUXER_TYPE_LAVF_PREFERRED},
+	{ "audio/x-m4a", DEMUXER_TYPE_LAVF_PREFERRED},
+	{ "audio/aac", DEMUXER_TYPE_AAC},
 	// do not force any demuxer in this case!
 	// we want the lavf demuxer to be tried first (happens automatically anyway),
 	// but for mov reference files to work we must also try

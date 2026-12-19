@@ -863,9 +863,11 @@ static int http_streaming_start(stream_t *stream, int* file_format) {
 					unsigned int i;
 
 					mp_msg(MSGT_NETWORK,MSGL_V,"Content-Type: [%s]\n", content_type );
-					// Check in the mime type table for a demuxer type
+					// Check in the mime type table for a demuxer type (ignore "; codecs=..." params)
 					for (i = 0; mime_type_table[i].mime_type != NULL; i++) {
-						if( !strcasecmp( content_type, mime_type_table[i].mime_type ) ) {
+						size_t mlen = strlen(mime_type_table[i].mime_type);
+						if( !strncasecmp( content_type, mime_type_table[i].mime_type, mlen ) &&
+							(content_type[mlen] == '\0' || content_type[mlen] == ';' || content_type[mlen] == ' ') ) {
 							*file_format = mime_type_table[i].demuxer_type;
 							res = seekable;
 							goto out;

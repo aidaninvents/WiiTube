@@ -1251,10 +1251,19 @@ demuxer_t *demux_open(stream_t *vs, int file_format, int audio_id,
         return NULL;
     }
     if (as) {
-        ad = demux_open_stream(as,
-                               audio_demuxer_type ? audio_demuxer_type : afmt,
-                               audio_demuxer_force, audio_id, -2, -2,
+        int aud_id = (audio_id >= 0) ? audio_id : -1;
+        int aud_fmt = audio_demuxer_type ? audio_demuxer_type : afmt;
+        int is_gv_audio = (audio_stream && strstr(audio_stream, "googlevideo.com") != NULL);
+        if (is_gv_audio && aud_fmt == DEMUXER_TYPE_UNKNOWN)
+            aud_fmt = DEMUXER_TYPE_LAVF_PREFERRED;
+        ad = demux_open_stream(as, aud_fmt,
+                               audio_demuxer_force, aud_id, -2, -2,
                                audio_stream);
+        if (!ad && is_gv_audio && aud_fmt != DEMUXER_TYPE_MOV) {
+            stream_reset(as);
+            stream_seek(as, 0);
+            ad = demux_open_stream(as, DEMUXER_TYPE_MOV, 0, -1, -2, -2, audio_stream);
+        }
         if (!ad) {
             mp_msg(MSGT_DEMUXER, MSGL_WARN, MSGTR_OpeningAudioDemuxerFailed,
                    audio_stream);

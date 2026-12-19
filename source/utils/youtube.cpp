@@ -810,6 +810,23 @@ static void scan_formats_array(const char *arr_start, const char *arr_end,
             {
                 int vs = video_itag_score(itag);
                 int as = progressive ? 0 : audio_itag_score(itag);
+                if (as > 0)
+                {
+                    /* Prefer original / default audio track over auto-dubbed languages */
+                    const char *is_def = strstr(obj, "\"audioIsDefault\":true");
+                    const char *is_dub = strstr(obj, "\"isAutoDubbed\":true");
+                    if (is_def && is_def < q)
+                        as += 50;
+                    if (is_dub && is_dub < q)
+                        as -= 25;
+                    /* Prefer AAC-LC / HE-AAC MP4 streams (skip incompatible codecs) */
+                    char mime[128] = {0};
+                    if (json_find_string(obj, q, "mimeType", mime, sizeof(mime)) && mime[0])
+                    {
+                        if (strstr(mime, "mp4a") == NULL && strstr(mime, "aac") == NULL)
+                            as = 0;
+                    }
+                }
                 if (vs > *best_vid_score)
                 {
                     *best_vid_score = vs;
