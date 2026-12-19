@@ -164,54 +164,6 @@ const YTChannelInfo *YouTubeOAuthGetChannel()
     return g_oauth_channel.loaded ? &g_oauth_channel : NULL;
 }
 
-bool YouTubeOAuthFetchChannel(YTChannelInfo *out)
-{
-    const char *tok = oauth_active_token();
-    if (!tok || !tok[0])
-        return false;
-
-    char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
-    if (!resp)
-        return false;
-
-    u32 status = 0;
-    u32 n = http_get_auth(
-        "https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true",
-        "WiiTube/1.0", tok, resp, 65536, &status);
-    if (n == 0 || status != 200)
-    {
-        mem2_free(resp, MEM2_OTHER);
-        return false;
-    }
-
-    YTChannelInfo info;
-    memset(&info, 0, sizeof(info));
-    const char *end = resp + n;
-    const char *snip = strstr(resp, "\"snippet\"");
-    if (snip)
-    {
-        json_find_string(snip, end, "title", info.title, sizeof(info.title));
-        json_find_string(snip, end, "customUrl", info.customUrl, sizeof(info.customUrl));
-        json_find_string(snip, end, "description", info.description, sizeof(info.description));
-    }
-    const char *stats = strstr(resp, "\"statistics\"");
-    if (stats)
-    {
-        json_find_string(stats, end, "subscriberCount", info.subscriberCount, sizeof(info.subscriberCount));
-        json_find_string(stats, end, "viewCount", info.viewCount, sizeof(info.viewCount));
-        json_find_string(stats, end, "videoCount", info.videoCount, sizeof(info.videoCount));
-    }
-    mem2_free(resp, MEM2_OTHER);
-
-    if (!info.title[0])
-        return false;
-    info.loaded = true;
-    g_oauth_channel = info;
-    if (out)
-        *out = info;
-    return true;
-}
-
 bool IsYouTubeUri(const char *path)
 {
     return path && strncmp(path, "yt://", 5) == 0;
@@ -426,6 +378,54 @@ static const char *oauth_active_token()
     if (g_oauth_refresh_token[0] && YouTubeOAuthRefreshToken())
         return g_oauth_access_token;
     return NULL;
+}
+
+bool YouTubeOAuthFetchChannel(YTChannelInfo *out)
+{
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0])
+        return false;
+
+    char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
+    if (!resp)
+        return false;
+
+    u32 status = 0;
+    u32 n = http_get_auth(
+        "https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true",
+        "WiiTube/1.0", tok, resp, 65536, &status);
+    if (n == 0 || status != 200)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return false;
+    }
+
+    YTChannelInfo info;
+    memset(&info, 0, sizeof(info));
+    const char *end = resp + n;
+    const char *snip = strstr(resp, "\"snippet\"");
+    if (snip)
+    {
+        json_find_string(snip, end, "title", info.title, sizeof(info.title));
+        json_find_string(snip, end, "customUrl", info.customUrl, sizeof(info.customUrl));
+        json_find_string(snip, end, "description", info.description, sizeof(info.description));
+    }
+    const char *stats = strstr(resp, "\"statistics\"");
+    if (stats)
+    {
+        json_find_string(stats, end, "subscriberCount", info.subscriberCount, sizeof(info.subscriberCount));
+        json_find_string(stats, end, "viewCount", info.viewCount, sizeof(info.viewCount));
+        json_find_string(stats, end, "videoCount", info.videoCount, sizeof(info.videoCount));
+    }
+    mem2_free(resp, MEM2_OTHER);
+
+    if (!info.title[0])
+        return false;
+    info.loaded = true;
+    g_oauth_channel = info;
+    if (out)
+        *out = info;
+    return true;
 }
 
 bool YouTubeOAuthRequestDeviceCode(YTOAuthDevice *out)
