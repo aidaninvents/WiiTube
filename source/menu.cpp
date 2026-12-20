@@ -467,6 +467,8 @@ static void TriggerYouTubeSearch(void *ptr)
 		guiShutdown = true;
 	}
 }
+static void SuspendGui();
+static void ResumeGui();
 static void UpdateAccountButton()
 {
 	if(!accountBtn) return;
