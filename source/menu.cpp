@@ -6282,7 +6282,7 @@ static void MenuSettingsOnlineMedia()
 				break;
 			case 7:
 				WiiSettings.ytUseProxy += 1;
-				if(WiiSettings.ytUseProxy > 1)
+				if(WiiSettings.ytUseProxy > 2)
 					WiiSettings.ytUseProxy = 0;
 				break;
 			case 8:
@@ -6333,7 +6333,12 @@ static void MenuSettingsOnlineMedia()
 				case 3: sprintf(options.value[5], "480p (High)"); break;
 			}
 			sprintf(options.value[6], "%s", WiiSettings.ytDiskCache ? "USB/SD (3-Section)" : "Off (RAM Stream)");
-			sprintf(options.value[7], "%s", WiiSettings.ytUseProxy ? "On (Full Videos)" : "Off (Direct)");
+			switch(WiiSettings.ytUseProxy)
+			{
+				case 0: sprintf(options.value[7], "Off (Direct)"); break;
+				case 1: sprintf(options.value[7], "Auto (Proxy->Direct)"); break;
+				case 2: sprintf(options.value[7], "Proxy Only"); break;
+			}
 			snprintf(options.value[8], 59, "%s", WiiSettings.ytProxyUrl);
 			optionBrowser.TriggerUpdate();
 		}

@@ -816,7 +816,7 @@ void DefaultSettings ()
 	WiiSettings.onlineBanners = 1;
 	WiiSettings.ytQuality = 2;
 	WiiSettings.ytDiskCache = 1;
-	WiiSettings.ytUseProxy = 1;
+	WiiSettings.ytUseProxy = 0;
 	strcpy(WiiSettings.ytProxyUrl, "https://wiitube-proxy-production.up.railway.app");
 	// Network
 	for(int i=0; i<MAX_SHARES; i++)
@@ -994,8 +994,8 @@ static void FixInvalidSettings()
 	if(WiiSettings.ytDiskCache < 0 || WiiSettings.ytDiskCache > 1)
 		WiiSettings.ytDiskCache = 1;
 
-	if(WiiSettings.ytUseProxy < 0 || WiiSettings.ytUseProxy > 1)
-		WiiSettings.ytUseProxy = 1;
+	if(WiiSettings.ytUseProxy < 0 || WiiSettings.ytUseProxy > 2)
+		WiiSettings.ytUseProxy = 0;
 
 	if(!WiiSettings.ytProxyUrl[0])
 		strcpy(WiiSettings.ytProxyUrl, "https://wiitube-proxy-production.up.railway.app");
