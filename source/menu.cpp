@@ -352,6 +352,7 @@ extern bool hide240p;
 extern bool hide576p;
 
 static void UpdateMenuImages(int oldBtn, int newBtn);
+static void ChangeMenu(int menu);
 
 static GuiButton *tvBtn = NULL;
 static GuiImageData *tvIcon = NULL;
