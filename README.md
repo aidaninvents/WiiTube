@@ -19,12 +19,13 @@ A dark, YouTube TV-inspired homebrew app that lets you browse and watch YouTube 
 
 ## Getting Started
 
-1. Download **`WiiTube.zip`** from the [v1.0.4.6 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.6).
+1. Download **`WiiTube.zip`** from the [v1.0.4.7 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.7).
 2. Extract it to the root of your SD card or FAT32 USB drive (`apps/wiitube/`).
 3. Launch it from the Homebrew Channel (or Dolphin Emulator). (we’re fixing the ai stuff and rewriting the mds)
 
 ## Changelog
 
+* **v1.0.4.7:** Enabled H.264 deblock skipping automatically for `http:`/`https:` streams (defaulting `skipLoop` to on), fixed missed `https:` online-cache and restore-point checks in MPlayer, raised online stream initial prefill from `0.2%` to `10%`, fixed `low_cache_loop()` exiting early at `0%`, bumped cache read chunks to 32 KB and USB/SD background cache buffers to 32 KB / 128 KB flush, lowered `IOS_EAGAIN` retry sleeps to `2ms`, and preferred `≤30 fps` H.264+AAC MP4 streams in the proxy.
 * **v1.0.4.6:** Fixed the "No HTTP reply" bug on plain HTTP proxy requests by handling non-blocking `EAGAIN` reads and sending `:port` in the `Host:` header, and added in-app update downloading to **Settings → Check for Updates** (safely downloads and extracts `boot.dol`, `icon.png`, and `meta.xml` without touching `oauth.cfg`).
 * **v1.0.4.5:** Removed the duplicate text folder list from YouTube Home (since categories now live on the left icon rail and Device Connect is the centered TV icon), shrunk the top-bar icon hitboxes to `24×24` so they do not overlap, and removed the remaining red pixels from the grey divider line.
 * **v1.0.4.4:** Fixed the Home/Feeds crash and missing UI elements, stopped the **Check for Updates** button from hiding behind **Go back** in Settings, added a **Test Server** button for proxies, re-enabled **-10s / +10s** seeking on proxied streams, and fixed the Device Connect popup overlay.
