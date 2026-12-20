@@ -2,7 +2,7 @@
 
 A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **no computer proxy required**.
 
-- **Latest Release:** [Wii Tube 1.0.4](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4)
+- **Latest Release:** [Wii Tube 1.0.4.1](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.1)
 - **Optional Proxy Server:** `https://wiitube-proxy-production.up.railway.app` *(hosted on Railway; **Proxy Mode** defaults to `Off (Direct)` so videos never dead-end on cloud-IP `502`/`429` errors — switch to `Auto (Proxy->Direct)` or `Proxy Only` with your own self-hosted `proxy/` URL in Settings)*
 - **Homebrew Browser (OSC):** [Submission PR #238](https://github.com/OpenShopChannel/Apps/pull/238) *(pending maintainer review)*
 - **Repository:** https://github.com/aidaninvents/WiiTube
@@ -26,7 +26,7 @@ A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **
 
 ## Installation
 
-1. Download **`WiiTube.zip`** from the [v1.0.4 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4).
+1. Download **`WiiTube.zip`** from the [v1.0.4.1 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.1).
 2. Extract it to the root of your SD card or FAT32 USB drive so the files are at `apps/wiitube/boot.dol`, `icon.png`, and `meta.xml`.
 3. Launch **Wii Tube** from the Homebrew Channel (or open `apps/wiitube/boot.dol` in **Dolphin Emulator**).
 
@@ -73,6 +73,10 @@ gh workflow run build.yml --ref master
 ---
 
 ## Changelog
+
+### 1.0.4.1
+- **Real YouTube account profile picture (`pfp`):** fetches `snippet.thumbnails.default.url` from your signed-in YouTube channel and displays it in the top-right account button (restoring the default icon on Sign Out).
+- **Wii Tube Device Connect (`yt://remote`):** generates a 4-digit TV code on the Wii paired with `https://wiitube-proxy-production.up.railway.app/remote`. Open that page on any phone browser, enter the code, pick/paste a YouTube video, and your phone displays **"Playing YouTube on TV"** while Wii Tube plays it on the Wii. *(Note: the official YouTube mobile app's "Link with TV code" button is restricted by Google's private Lounge API to certified Smart TV apps.)*
 
 ### 1.0.4
 - Added public **Wii Tube Proxy Server** (`proxy/`, deployed on Railway at `https://wiitube-proxy-production.up.railway.app`) with full `206 Partial Content` byte-range streaming past 1 MB and `ffmpeg` `+faststart` remuxing.

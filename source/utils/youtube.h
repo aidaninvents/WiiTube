@@ -42,6 +42,7 @@ struct YTChannelInfo {
     char viewCount[32];
     char videoCount[32];
     char description[256];
+    char avatarUrl[256];
     bool loaded;
 };
 
@@ -60,5 +61,10 @@ bool YouTubeOAuthRefreshToken();
 bool YouTubeOAuthFetchChannel(YTChannelInfo *out);
 const YTChannelInfo *YouTubeOAuthGetChannel();
 void YouTubeOAuthSignOut();
+
+/* Wii Tube Device Connect (4-digit TV code web remote) */
+bool YouTubeRemoteCreate(char *code_out, size_t code_cap, char *url_out, size_t url_cap, char *err_out, size_t err_cap);
+/* Returns: 1 = play video, 2 = stop, 0 = idle, -1 = error/expired */
+int  YouTubeRemotePoll(const char *code, char *vid_out, size_t vid_cap, char *title_out, size_t title_cap);
 
 #endif /* _YOUTUBE_H_ */

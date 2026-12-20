@@ -357,6 +357,8 @@ void YouTubeShowHome()
                  NULL, "Gaming videos and highlights.", NULL);
     add_yt_entry("yt://feed/wii homebrew", "Tech & Wii Homebrew", TYPE_FOLDER, ICON_TECH,
                  NULL, "Wii homebrew demos and tech videos.", NULL);
+    add_yt_entry("yt://remote", "Device Connect (TV Code)", TYPE_FOLDER, ICON_TECH,
+                 NULL, "Pair your phone browser with a 4-digit TV code.", NULL);
     add_yt_entry("yt://watch/aqz-KE-bpKQ", "Big Buck Bunny (Test Stream)", TYPE_FILE, ICON_PLAY,
                  "https://i.ytimg.com/vi/aqz-KE-bpKQ/mqdefault.jpg",
                  "Quick H.264/AAC playback test (Blender Foundation).", "9:56");
@@ -410,6 +412,13 @@ bool YouTubeOAuthFetchChannel(YTChannelInfo *out)
         json_find_string(snip, end, "title", info.title, sizeof(info.title));
         json_find_string(snip, end, "customUrl", info.customUrl, sizeof(info.customUrl));
         json_find_string(snip, end, "description", info.description, sizeof(info.description));
+        const char *th = strstr(snip, "\"thumbnails\"");
+        if (th && th < end)
+        {
+            const char *def = strstr(th, "\"default\"");
+            if (def && def < end)
+                json_find_string(def, end, "url", info.avatarUrl, sizeof(info.avatarUrl));
+        }
     }
     const char *stats = strstr(resp, "\"statistics\"");
     if (stats)
@@ -1127,4 +1136,100 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
 
     mem2_free(resp, MEM2_OTHER);
     return true;
+}
+
+static void proxy_base_url(char *out, size_t cap)
+{
+    const char *src = WiiSettings.ytProxyUrl[0]
+        ? WiiSettings.ytProxyUrl
+        : "https://wiitube-proxy-production.up.railway.app";
+    strncpy(out, src, cap - 1);
+    out[cap - 1] = 0;
+    size_t len = strlen(out);
+    while (len > 0 && out[len - 1] == '/')
+        out[--len] = 0;
+}
+
+bool YouTubeRemoteCreate(char *code_out, size_t code_cap, char *url_out, size_t url_cap, char *err_out, size_t err_cap)
+{
+    if (!code_out || code_cap < 5) return false;
+    code_out[0] = 0;
+    if (url_out && url_cap > 0) url_out[0] = 0;
+    if (err_out && err_cap > 0) err_out[0] = 0;
+
+    char base[128], api[256];
+    proxy_base_url(base, sizeof(base));
+    snprintf(api, sizeof(api), "%s/api/remote/create", base);
+
+    char *resp = (char *)mem2_malloc(4096, MEM2_OTHER);
+    if (!resp)
+    {
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Out of memory.");
+        return false;
+    }
+
+    u32 status = 0;
+    u32 n = http_post_raw(api, "WiiTube/1.0.4.1", "application/json", NULL, "{}", resp, 4096, true, &status);
+    bool ok = false;
+    if (n > 0 && status == 200)
+    {
+        const char *end = resp + n;
+        json_find_string(resp, end, "code", code_out, code_cap);
+        if (url_out && url_cap > 0)
+            json_find_string(resp, end, "remoteUrl", url_out, url_cap);
+        ok = (strlen(code_out) == 4);
+    }
+    if (!ok && err_out && err_cap > 0)
+    {
+        if (n > 0) json_find_string(resp, resp + n, "error", err_out, err_cap);
+        if (!err_out[0])
+        {
+            const char *he = http_last_error();
+            snprintf(err_out, err_cap, "%s", (he && he[0]) ? he : "Could not reach Device Connect server.");
+        }
+    }
+    mem2_free(resp, MEM2_OTHER);
+    return ok;
+}
+
+int YouTubeRemotePoll(const char *code, char *vid_out, size_t vid_cap, char *title_out, size_t title_cap)
+{
+    if (!code || strlen(code) != 4) return -1;
+    if (vid_out && vid_cap > 0) vid_out[0] = 0;
+    if (title_out && title_cap > 0) title_out[0] = 0;
+
+    char base[128], api[256];
+    proxy_base_url(base, sizeof(base));
+    snprintf(api, sizeof(api), "%s/api/remote/poll?code=%s", base, code);
+
+    char *resp = (char *)mem2_malloc(4096, MEM2_OTHER);
+    if (!resp) return -1;
+
+    u32 status = 0;
+    u32 n = http_get_auth(api, "WiiTube/1.0.4.1", NULL, resp, 4096, &status);
+    int res = 0;
+    if (n > 0 && status == 200)
+    {
+        char action[24] = {0};
+        const char *end = resp + n;
+        json_find_string(resp, end, "action", action, sizeof(action));
+        if (strcmp(action, "play") == 0)
+        {
+            if (vid_out && vid_cap > 0)
+                json_find_string(resp, end, "videoId", vid_out, vid_cap);
+            if (title_out && title_cap > 0)
+                json_find_string(resp, end, "title", title_out, title_cap);
+            res = (vid_out && strlen(vid_out) == 11) ? 1 : 0;
+        }
+        else if (strcmp(action, "stop") == 0)
+        {
+            res = 2;
+        }
+        else if (strcmp(action, "expired") == 0 || strcmp(action, "error") == 0)
+        {
+            res = -1;
+        }
+    }
+    mem2_free(resp, MEM2_OTHER);
+    return res;
 }

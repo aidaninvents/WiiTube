@@ -12,6 +12,7 @@ Lightweight HTTP/HTTPS backend for Wii Tube & WiiMC-compatible clients.
 
 import html
 import os
+import random
 import re
 import subprocess
 import threading
@@ -25,6 +26,14 @@ import yt_dlp
 app = Flask(__name__)
 
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+YT_URL_ID_RE = re.compile(
+    r"(?:v=|youtu\.be/|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})"
+)
+ROOM_CODE_RE = re.compile(r"^\d{4}$")
+ROOM_TTL_SEC = 7200
+MAX_ROOMS = 500
+_rooms_lock = threading.Lock()
+_rooms: dict[str, dict] = {}
 QUALITY_MAX_HEIGHT = {
     "0": 144,
     "1": 240,
@@ -386,6 +395,215 @@ def wiimc_xml():
         lines.append(f'  <link name="{name}" addr="{addr}" image="{thumb}" />')
     lines.append("</onlinemedia>")
     return Response("\n".join(lines), mimetype="application/xml")
+
+
+# ---------------------------------------------------------------------------
+# Wii Tube Device Connect (4-digit TV Code web remote)
+# ---------------------------------------------------------------------------
+def _cleanup_rooms() -> None:
+    now = time.time()
+    stale = [c for c, r in _rooms.items() if now - r["ts"] > ROOM_TTL_SEC]
+    for c in stale:
+        _rooms.pop(c, None)
+
+
+def _extract_video_id(text: str) -> str | None:
+    text = (text or "").strip()
+    if VIDEO_ID_RE.match(text):
+        return text
+    m = YT_URL_ID_RE.search(text)
+    if m:
+        return m.group(1)
+    return None
+
+
+@app.route("/api/remote/create", methods=["GET", "POST"])
+def remote_create():
+    if _rate_limited(_client_ip()):
+        return jsonify({"error": "Rate limit exceeded."}), 429
+    with _rooms_lock:
+        _cleanup_rooms()
+        if len(_rooms) >= MAX_ROOMS:
+            oldest = min(_rooms.items(), key=lambda kv: kv[1]["ts"])[0]
+            _rooms.pop(oldest, None)
+        code = None
+        for _ in range(50):
+            cand = f"{random.randint(1000, 9999)}"
+            if cand not in _rooms:
+                code = cand
+                break
+        if not code:
+            return jsonify({"error": "No pairing codes available."}), 503
+        _rooms[code] = {"ts": time.time(), "queue": deque(maxlen=10), "now": None}
+    return jsonify({
+        "code": code,
+        "remoteUrl": f"{_base_url()}/remote",
+    })
+
+
+@app.route("/api/remote/send", methods=["POST"])
+def remote_send():
+    if _rate_limited(_client_ip()):
+        return jsonify({"error": "Rate limit exceeded."}), 429
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code") or "").strip()
+    if not ROOM_CODE_RE.match(code):
+        return jsonify({"error": "Enter the 4-digit TV code shown on Wii Tube."}), 400
+    action = str(data.get("action") or "play").strip().lower()
+
+    with _rooms_lock:
+        _cleanup_rooms()
+        room = _rooms.get(code)
+        if not room:
+            return jsonify({"error": "TV code not found or expired. Open Device Connect on Wii Tube."}), 404
+        room["ts"] = time.time()
+
+    if action == "stop":
+        with _rooms_lock:
+            if code in _rooms:
+                _rooms[code]["queue"].append({"action": "stop"})
+                _rooms[code]["now"] = None
+        return jsonify({"status": "stopped", "message": "Stopped on TV"})
+
+    raw_input = str(data.get("input") or "").strip()
+    if not raw_input:
+        return jsonify({"error": "Paste a YouTube link/ID or search query."}), 400
+
+    vid = _extract_video_id(raw_input)
+    title = str(data.get("title") or "").strip()[:120]
+    if not vid:
+        try:
+            hits = _search_videos(raw_input, 1)
+        except Exception as exc:
+            return jsonify({"error": f"Search failed: {str(exc)[:120]}"}), 502
+        if not hits:
+            return jsonify({"error": "No matching YouTube video found."}), 404
+        vid = hits[0]["id"]
+        title = hits[0]["title"]
+    elif not title:
+        title = f"Video {vid}"
+
+    thumb = f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg"
+    cmd = {"action": "play", "videoId": vid, "title": title, "thumbnail": thumb}
+    with _rooms_lock:
+        if code in _rooms:
+            _rooms[code]["queue"].append(cmd)
+            _rooms[code]["now"] = cmd
+            _rooms[code]["ts"] = time.time()
+
+    return jsonify({
+        "status": "playing",
+        "message": "Playing YouTube on TV",
+        "videoId": vid,
+        "title": title,
+        "thumbnail": thumb,
+    })
+
+
+@app.route("/api/remote/poll")
+def remote_poll():
+    code = str(request.args.get("code") or "").strip()
+    if not ROOM_CODE_RE.match(code):
+        return jsonify({"action": "error", "error": "Invalid code"}), 400
+    with _rooms_lock:
+        _cleanup_rooms()
+        room = _rooms.get(code)
+        if not room:
+            return jsonify({"action": "expired"})
+        room["ts"] = time.time()
+        if room["queue"]:
+            return jsonify(room["queue"].popleft())
+    return jsonify({"action": "none"})
+
+
+REMOTE_HTML = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wii Tube — Device Connect</title>
+<style>
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { margin: 0; background: #0f0f0f; color: #f1f1f1; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .card { width: 100%; max-width: 420px; background: #1a1a1a; border: 1px solid #2e2e2e; border-radius: 16px; padding: 24px; }
+  h1 { margin: 0 0 6px; font-size: 22px; }
+  p { margin: 0 0 16px; color: #aaa; font-size: 14px; line-height: 1.4; }
+  label { display: block; font-size: 12px; color: #bbb; margin: 12px 0 6px; text-transform: uppercase; letter-spacing: .04em; }
+  input { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid #3a3a3a; background: #0f0f0f; color: #fff; font-size: 16px; outline: none; }
+  input:focus { border-color: #fff; }
+  button { width: 100%; margin-top: 16px; padding: 13px; border: none; border-radius: 999px; background: #fff; color: #0f0f0f; font-size: 15px; font-weight: 700; cursor: pointer; }
+  button.secondary { background: #2c2c2c; color: #fff; margin-top: 10px; }
+  #now { display: none; text-align: center; }
+  #now img { width: 100%; border-radius: 10px; margin: 12px 0; }
+  .badge { display: inline-block; background: #1f3d28; color: #6ef08f; font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 999px; margin-bottom: 10px; }
+  .err { color: #ff7b7b; font-size: 13px; margin-top: 10px; min-height: 18px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div id="form-view">
+    <h1>Wii Tube Device Connect</h1>
+    <p>Enter the 4-digit TV code shown on your Wii, then paste a YouTube link or search for a video.</p>
+    <label for="code">TV Code</label>
+    <input id="code" type="text" inputmode="numeric" maxlength="4" placeholder="1234" autocomplete="off">
+    <label for="q">YouTube Link, Video ID, or Search</label>
+    <input id="q" type="text" placeholder="https://youtu.be/... or search terms">
+    <button onclick="sendPlay()">Play on TV</button>
+    <div id="err" class="err"></div>
+  </div>
+  <div id="now">
+    <div class="badge">Playing YouTube on TV</div>
+    <h1 id="now-title">Video</h1>
+    <img id="now-thumb" src="" alt="">
+    <button class="secondary" onclick="showForm()">Play Another Video</button>
+    <button class="secondary" onclick="sendStop()">Stop TV</button>
+  </div>
+</div>
+<script>
+const codeEl = document.getElementById('code');
+const qEl = document.getElementById('q');
+const errEl = document.getElementById('err');
+const formView = document.getElementById('form-view');
+const nowView = document.getElementById('now');
+codeEl.value = localStorage.getItem('wt_code') || '';
+async function sendPlay() {
+  errEl.textContent = '';
+  const code = codeEl.value.trim();
+  const input = qEl.value.trim();
+  localStorage.setItem('wt_code', code);
+  try {
+    const r = await fetch('/api/remote/send', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({code, input})
+    });
+    const d = await r.json();
+    if (!r.ok) { errEl.textContent = d.error || 'Could not send video.'; return; }
+    document.getElementById('now-title').textContent = d.title || 'YouTube Video';
+    document.getElementById('now-thumb').src = d.thumbnail || '';
+    formView.style.display = 'none';
+    nowView.style.display = 'block';
+  } catch (e) { errEl.textContent = 'Connection failed.'; }
+}
+async function sendStop() {
+  const code = codeEl.value.trim();
+  await fetch('/api/remote/send', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({code, action: 'stop'})
+  });
+  showForm();
+}
+function showForm() { nowView.style.display = 'none'; formView.style.display = 'block'; }
+</script>
+</body>
+</html>
+"""
+
+
+@app.route("/remote")
+def remote_ui():
+    return Response(REMOTE_HTML, mimetype="text/html")
 
 
 if __name__ == "__main__":

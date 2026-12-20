@@ -132,6 +132,9 @@ static GuiImageData *accountIcon = NULL;
 static GuiImageData *accountIconOver = NULL;
 static GuiImageData *accountIconIn = NULL;
 static GuiImageData *accountIconInOver = NULL;
+static GuiImageData *accountAvatarData = NULL;
+static GuiImage *accountAvatarImg = NULL;
+static char loadedAvatarUrl[256] = {0};
 
 static GuiImage *videosBtnImg = NULL;
 static GuiImage *videosBtnOnImg = NULL;
@@ -470,8 +473,48 @@ static void UpdateAccountButton()
 	if(YouTubeOAuthIsSignedIn())
 	{
 		const YTChannelInfo *ch = YouTubeOAuthGetChannel();
-		accountBtn->SetImage(accountBtnInImg);
-		accountBtn->SetImageOver(accountBtnInOverImg);
+		if(ch && ch->avatarUrl[0] && strcmp(ch->avatarUrl, loadedAvatarUrl) != 0)
+		{
+			strncpy(loadedAvatarUrl, ch->avatarUrl, sizeof(loadedAvatarUrl) - 1);
+			loadedAvatarUrl[sizeof(loadedAvatarUrl) - 1] = 0;
+			char *avbuf = (char *)mem2_malloc(65536, MEM2_OTHER);
+			if(avbuf)
+			{
+				u32 avn = http_get_fast(ch->avatarUrl, avbuf, 65536);
+				if(avn > 64)
+				{
+					GuiImageData *newData = new GuiImageData((u8 *)avbuf, (int)avn, GX_TF_RGBA8);
+					if(newData && newData->GetImage())
+					{
+						GuiImage *newImg = new GuiImage(newData);
+						newImg->SetScale(accountBtnImg->GetWidth(), accountBtnImg->GetHeight());
+						SuspendGui();
+						accountBtn->SetImage(newImg);
+						accountBtn->SetImageOver(newImg);
+						if(accountAvatarImg) delete accountAvatarImg;
+						if(accountAvatarData) delete accountAvatarData;
+						accountAvatarImg = newImg;
+						accountAvatarData = newData;
+						ResumeGui();
+					}
+					else if(newData)
+					{
+						delete newData;
+					}
+				}
+				mem2_free(avbuf, MEM2_OTHER);
+			}
+		}
+		if(accountAvatarImg)
+		{
+			accountBtn->SetImage(accountAvatarImg);
+			accountBtn->SetImageOver(accountAvatarImg);
+		}
+		else
+		{
+			accountBtn->SetImage(accountBtnInImg);
+			accountBtn->SetImageOver(accountBtnInOverImg);
+		}
 		if(accountBtnTip) accountBtnTip->SetText((ch && ch->title[0]) ? ch->title : "Account");
 		if(accountNameTxt)
 		{
@@ -481,8 +524,13 @@ static void UpdateAccountButton()
 	}
 	else
 	{
+		loadedAvatarUrl[0] = 0;
+		SuspendGui();
 		accountBtn->SetImage(accountBtnImg);
 		accountBtn->SetImageOver(accountBtnOverImg);
+		if(accountAvatarImg) { delete accountAvatarImg; accountAvatarImg = NULL; }
+		if(accountAvatarData) { delete accountAvatarData; accountAvatarData = NULL; }
+		ResumeGui();
 		if(accountBtnTip) accountBtnTip->SetText("Sign In");
 		if(accountNameTxt)
 		{
@@ -4136,6 +4184,85 @@ static void MenuBrowse(int menu)
 							ErrorPrompt((he && he[0]) ? he : "Could not load YouTube feed.");
 						}
 						fileBrowser->ResetState();
+						continue;
+					}
+					if(strcmp(ytUri, "yt://remote") == 0)
+					{
+						if(!InitializeNetwork(false))
+						{
+							ErrorPrompt("Unable to initialize network!");
+							continue;
+						}
+						char rcode[16] = {0}, rurl[160] = {0}, rerr[128] = {0};
+						mainWindow->Append(disabled);
+						mainWindow->SetState(STATE_DISABLED);
+						ShowAction("Connecting Device Connect...");
+						bool rok = YouTubeRemoteCreate(rcode, sizeof(rcode), rurl, sizeof(rurl), rerr, sizeof(rerr));
+						CancelAction();
+						if(!rok)
+						{
+							mainWindow->Remove(disabled);
+							mainWindow->SetState(STATE_DEFAULT);
+							ErrorPrompt(rerr[0] ? rerr : "Device Connect unavailable.");
+							continue;
+						}
+						char rmsg[256];
+						snprintf(rmsg, sizeof(rmsg), "TV Code: %s | Open %s (B = cancel)", rcode, rurl[0] ? rurl : "proxy/remote");
+						ShowAction(rmsg);
+						char rvid[24] = {0}, rtitle[128] = {0};
+						bool gotVideo = false;
+						for(int tick = 0; tick < 600; tick++)
+						{
+							WPAD_ScanPads();
+							PAD_ScanPads();
+							if((WPAD_ButtonsDown(0) & WPAD_BUTTON_B) || (PAD_ButtonsDown(0) & PAD_BUTTON_B) || guiShutdown)
+								break;
+							if(tick % 10 == 0)
+							{
+								int pr = YouTubeRemotePoll(rcode, rvid, sizeof(rvid), rtitle, sizeof(rtitle));
+								if(pr == 1 && rvid[0])
+								{
+									gotVideo = true;
+									break;
+								}
+								if(pr < 0) break;
+							}
+							usleep(200000);
+						}
+						CancelAction();
+						if(gotVideo)
+						{
+							char rwatch[64];
+							snprintf(rwatch, sizeof(rwatch), "yt://watch/%s", rvid);
+							ShowAction("Loading video from phone...");
+							http_set_status_cb(ShowAction);
+							YTStreamInfo yt;
+							bool ok = YouTubeResolveStream(rwatch, &yt);
+							http_set_status_cb(NULL);
+							CancelAction();
+							if(ok)
+							{
+								snprintf(loadedFileDisplay, 128, "%s", yt.title[0] ? yt.title : (rtitle[0] ? rtitle : "YouTube Video"));
+								wiiSetUserAgent(yt.userAgent);
+								wiiSetAudioStream(yt.audioUrl[0] ? yt.audioUrl : NULL);
+								strncpy(loadedFile, yt.videoUrl, 2047);
+								loadedFile[2047] = 0;
+								strcpy(loadedDevice, "internet");
+								int res = LoadNewFile();
+								mainWindow->Remove(disabled);
+								mainWindow->SetState(STATE_DEFAULT);
+								if(res == 1) goto done;
+							}
+							else
+							{
+								mainWindow->Remove(disabled);
+								mainWindow->SetState(STATE_DEFAULT);
+								ErrorPrompt(yt.error[0] ? yt.error : "Error loading video from phone.");
+							}
+							continue;
+						}
+						mainWindow->Remove(disabled);
+						mainWindow->SetState(STATE_DEFAULT);
 						continue;
 					}
 					if(strncmp(ytUri, "yt://watch/", 11) == 0)
