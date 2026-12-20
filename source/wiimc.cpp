@@ -449,7 +449,7 @@ extern "C" bool FindNextFile(bool load)
 			char ext[7];
 			GetExt(loadedFile, ext);
 
-			if(WiiSettings.skipLoop == 1 || strcasecmp(ext, "dash") == 0)
+			if(WiiSettings.skipLoop == 1 || strcasecmp(ext, "dash") == 0 || strncmp(loadedFile, "http:", 5) == 0 || strncmp(loadedFile, "https:", 6) == 0)
 				wiiDash();
 			else
 				wiiElse();
@@ -746,7 +746,7 @@ void LoadMPlayerFile()
 		partitionlabel = GetPartitionLabel(loadedFile);
 	}
 
-	if(WiiSettings.skipLoop == 1 || strcasecmp(ext, "dash") == 0)
+	if(WiiSettings.skipLoop == 1 || strcasecmp(ext, "dash") == 0 || strncmp(loadedFile, "http:", 5) == 0 || strncmp(loadedFile, "https:", 6) == 0)
 		wiiDash();
 	else
 		wiiElse();

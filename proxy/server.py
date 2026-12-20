@@ -190,12 +190,15 @@ def _ensure_cached_mp4(video_id: str, quality: str) -> tuple[Path | None, dict, 
             os.utime(out_path, None)
             return out_path, {"id": video_id, "height": max_h}, None
 
-        # Try format candidates in order (adaptive H.264+AAC merged to MP4 first,
-        # then combined progressive MP4 fallbacks).
+        # Try format candidates in order: prefer <=30fps H.264+AAC MP4 for smooth
+        # Wii decoding, then fall back to unconstrained FPS / progressive MP4.
         format_candidates = [
+            f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}][fps<=30]+bestaudio[ext=m4a]",
+            f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}][fps<=30]",
             f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}]+bestaudio[ext=m4a]",
             f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}]",
             f"best[ext=mp4][height<={max_h}]",
+            "bestvideo[ext=mp4][height<=360][fps<=30]+bestaudio[ext=m4a]",
             "bestvideo[ext=mp4][height<=360]+bestaudio[ext=m4a]",
             "best[ext=mp4]",
         ]

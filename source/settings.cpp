@@ -797,7 +797,7 @@ void DefaultSettings ()
 	WiiSettings.audioNorm = 0;
 	WiiSettings.videoDf = 0;
 	WiiSettings.viWidth = 0;
-	WiiSettings.skipLoop = 0;
+	WiiSettings.skipLoop = 1;
 	WiiSettings.interlaceHandle = 1; //let TV handle it
 	// Music
 	WiiSettings.playOrder = PLAY_SINGLE;
