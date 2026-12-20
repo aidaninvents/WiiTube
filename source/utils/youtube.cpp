@@ -1312,7 +1312,7 @@ bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest
 
     u32 status = 0;
     u32 n = http_get_auth("https://api.github.com/repos/aidaninvents/WiiTube/releases/latest",
-                          "WiiTube/1.0.4.6", NULL, resp, 65536, &status);
+                          "WiiTube/" APPVERSION, NULL, resp, 65536, &status);
     if (n == 0 || status != 200)
     {
         mem2_free(resp, MEM2_OTHER);
@@ -1457,8 +1457,15 @@ bool YouTubeDownloadUpdate(const char *zip_url, char *err_out, size_t err_cap)
 
     if (dl_bytes < 512 * 1024)
     {
+        const char *he = http_last_error();
         unlink(zip_path);
-        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Update download failed (%u B).", (unsigned)dl_bytes);
+        if (err_out && err_cap > 0)
+        {
+            if (he && he[0])
+                snprintf(err_out, err_cap, "Download failed (%u B): %.72s", (unsigned)dl_bytes, he);
+            else
+                snprintf(err_out, err_cap, "Update download failed (%u B).", (unsigned)dl_bytes);
+        }
         return false;
     }
 

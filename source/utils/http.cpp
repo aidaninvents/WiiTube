@@ -340,32 +340,45 @@ static int tcp_readln(const s32 s, char *buf, const u16 max_length)
 	s32 ret;
 	u64 start_time = gettime();
 	u16 c = 0;
+	char prev = 0;
+	char ch = 0;
+	bool truncated = false;
 
-	while (c < max_length)
+	while (1)
 	{
 		if (ticks_to_millisecs(diff_ticks(start_time, gettime())) > HTTP_TIMEOUT)
 			break;
 
-		ret = tls_recv(s, &buf[c], 1, 0);
+		ret = tls_recv(s, &ch, 1, 0);
 
-		if (ret == -EAGAIN)
+		if (ret == -EAGAIN || ret == -56 || ret == -11)
 		{
-			usleep(20 * 1000);
+			usleep(5 * 1000);
 			continue;
 		}
 
 		if (ret <= 0)
 			break;
 
-		if (c > 0 && buf[c - 1] == '\r' && buf[c] == '\n')
+		if (prev == '\r' && ch == '\n')
 		{
 			res = 0;
-			buf[c-1] = 0;
+			if (!truncated && c > 0)
+				buf[c - 1] = 0;
+			else if (c < max_length)
+				buf[c] = 0;
+			else if (max_length > 0)
+				buf[max_length - 1] = 0;
 			break;
 		}
-		c++;
+
+		if (c + 1 < max_length)
+			buf[c++] = ch;
+		else
+			truncated = true;
+
+		prev = ch;
 		start_time = gettime();
-		usleep(100);
 	}
 	return res;
 }
@@ -484,6 +497,7 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 	u32 sizeread = 0, content_length = 0;
 
 	int linecount;
+	g_http_last_error[0] = 0;
 
 	if(maxsize > MAX_SIZE)
 		return 0;
@@ -496,13 +510,14 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 	if (tmpurl == NULL)
 		return 0;
 
-	if(strlen(tmpurl->hostname) >= 1024 || strlen(tmpurl->file) >= 1024)
+	if(strlen(tmpurl->hostname) >= 1024 || strlen(tmpurl->file) >= 2048)
 	{
+		snprintf(g_http_last_error, sizeof(g_http_last_error), "URL too long");
 		url_free(tmpurl);
 		return 0;
 	}
 	http_host = (char*) malloc(1024);
-	http_path = (char*) malloc(1024);
+	http_path = (char*) malloc(2048);
 
 	strcpy(http_host, tmpurl->hostname);
 	strcpy(http_path, tmpurl->file);
@@ -529,18 +544,18 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 		free(http_host);
 		return 0;
 	}
-	char *request = NULL;
-	char *r;
+	char *request = (char*) malloc(4096);
+	int req_len;
+	if ((is_https && http_port == 443) || (!is_https && http_port == 80))
+		req_len = snprintf(request, 4096,
+			"GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s/%s (IOS%d)\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+			http_path, http_host, APPNAME, APPVERSION, IOS_GetVersion());
+	else
+		req_len = snprintf(request, 4096,
+			"GET %s HTTP/1.1\r\nHost: %s:%u\r\nUser-Agent: %s/%s (IOS%d)\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+			http_path, http_host, (unsigned)http_port, APPNAME, APPVERSION, IOS_GetVersion());
 
-	request = (char*) malloc(1024);
-	r = request;
-
-	r += sprintf(r, "GET %s HTTP/1.1\r\n", http_path);
-	r += sprintf(r, "Host: %s\r\n", http_host);
-	r += sprintf(r, "User-Agent: %s/%s (IOS%d)\r\n", APPNAME, APPVERSION, IOS_GetVersion());
-	r += sprintf(r, "Cache-Control: no-cache\r\n\r\n");
-
-	res = tcp_write(s, (u8 *) request, strlen(request));
+	res = (req_len > 0 && req_len < 4096) ? tcp_write(s, (u8 *) request, (u32)req_len) : 0;
 
 	free(request);
 	free(http_path);
@@ -558,11 +573,12 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 	bool chunked = false;
 	redirect = (char*) malloc(2048);
 	line = (char*) malloc(2055);
-	for (linecount = 0; linecount < 32; linecount++)
+	for (linecount = 0; linecount < 64; linecount++)
 	{
 		memset(line,0,2055);
 		if (tcp_readln(s, line, 2054) != 0)
 		{
+			snprintf(g_http_last_error, sizeof(g_http_last_error), "Header read failed");
 			http_status = 404;
 			break;
 		}
@@ -570,8 +586,9 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 			break;
 
 		sscanf(line, "HTTP/1.%*u %u", &http_status);
-		sscanf(line, "Content-Length: %u", &content_length);
-		if (strncasecmp(line, "Location:", 9) == 0)
+		if (strncasecmp(line, "Content-Length:", 15) == 0)
+			content_length = (u32)strtoul(line + 15, NULL, 10);
+		else if (strncasecmp(line, "Location:", 9) == 0)
 			sscanf(line + 9, " %2047s", redirect);
 		else if (strncasecmp(line, "Transfer-Encoding:", 18) == 0)
 			sscanf(line + 18, " %127s", encoding);
@@ -588,6 +605,8 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 			free(redirect);
 			return ret; 
 		}
+		if (g_http_last_error[0] == 0)
+			snprintf(g_http_last_error, sizeof(g_http_last_error), "HTTP %u", (unsigned)http_status);
 		free(redirect);
 		return 0;
 	}
