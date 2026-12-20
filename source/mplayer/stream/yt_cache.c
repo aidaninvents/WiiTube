@@ -37,8 +37,8 @@ extern int controlledbygui;
 
 #define YT_CACHE_MAX_SLOTS     4
 #define YT_CACHE_STACK_SIZE    (32 * 1024)
-#define YT_CACHE_IO_BUF_SIZE   (16 * 1024)
-#define YT_CACHE_FLUSH_BYTES   (64 * 1024)
+#define YT_CACHE_IO_BUF_SIZE   (32 * 1024)
+#define YT_CACHE_FLUSH_BYTES   (128 * 1024)
 #define YT_CACHE_WAIT_MS       15000
 #define YT_CACHE_SECTIONS      3
 

@@ -22,7 +22,7 @@
 // Note it runs in 2 processes (using fork()), but doesn't require locking!!
 // TODO: seeking, data consistency checking
 
-#define READ_USLEEP_TIME 10000
+#define READ_USLEEP_TIME 5000
 #define FILL_USLEEP_TIME 50000
 #define PREFILL_SLEEP_TIME 200
 #define CONTROL_SLEEP_TIME 200
@@ -267,7 +267,7 @@ static int cache_fill(cache_vars_t *s)
 
   // limit one-time block size
   read_chunk = s->stream->read_chunk;
-  if (!read_chunk) read_chunk = 4*s->sector_size;
+  if (!read_chunk) read_chunk = 16*s->sector_size;
   space = FFMIN(space, read_chunk);
 
 #if 1

@@ -365,7 +365,7 @@ static int sock_read_cb(void *ctx, unsigned char *buf, size_t len)
                     tls_status("3b/5 TLS recv timeout");
                 return -1;
             }
-            usleep(10 * 1000);
+            usleep(2 * 1000);
             continue;
         }
         if (!slot->handshake_done) {
@@ -402,7 +402,7 @@ static int sock_write_cb(void *ctx, const unsigned char *buf, size_t len)
                 }
                 return -1;
             }
-            usleep(10 * 1000);
+            usleep(2 * 1000);
             continue;
         }
         if (!slot->handshake_done) {
@@ -532,7 +532,7 @@ int tls_recv(int fd, void *buf, int len, int flags)
             if (r == IOS_EAGAIN || r == -11) {
                 if (ticks_to_millisecs(gettime() - start) > g_tls_recv_timeout_ms)
                     return -1;
-                usleep(10 * 1000);
+                usleep(2 * 1000);
                 continue;
             }
             return r;

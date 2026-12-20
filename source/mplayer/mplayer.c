@@ -3911,7 +3911,14 @@ goto_enable_cache:
         int res;
         current_module = "enable_cache";
 #ifdef GEKKO
-stream_cache_min_percent=0.2;
+if (filename && (strncmp(filename, "http:", 5) == 0 || strncmp(filename, "https:", 6) == 0 || strncmp(filename, "mms:", 4) == 0)) {
+    float prefill = online_stream_cache_min_percent * 0.5f;
+    if (prefill < 5.0f) prefill = 5.0f;
+    if (prefill > 25.0f) prefill = 25.0f;
+    stream_cache_min_percent = prefill;
+} else {
+    stream_cache_min_percent = 0.2;
+}
 #endif
         res = stream_enable_cache(mpctx->stream, stream_cache_size * 1024,
                                   stream_cache_size * 1024 * (stream_cache_min_percent / 100.0),
@@ -5295,7 +5302,9 @@ static void low_cache_loop(void)
 
 		progress = (int)(cache_fill_status*100.0/percent);
 
-		if(progress >= 100 || progress <= 0)
+		if(progress < 0)
+			progress = 0;
+		if(progress >= 100 || cache_fill_status < 0)
 			break; // let's get out of here!
 
 		SetBufferingStatus(progress);
