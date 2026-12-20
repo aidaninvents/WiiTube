@@ -3670,132 +3670,15 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 
 	while(!guiShutdown)
 	{
-		GuiWindow gridWin(screenwidth, screenheight);
-
-		/* Solid matte dark background (full screen on profile, below top bar on feeds) */
-		GuiImage bgFill(screenwidth, screenheight, (GXColor){15, 15, 15, 255});
-		gridWin.Append(&bgFill);
-
-		int topY = chHeader ? 18 : 94;
-		int gridStartY = chHeader ? 148 : 132;
-		int cardH = chHeader ? 136 : 144;
-		int rowGap = chHeader ? 8 : 10;
-
-		/* Header bar */
-		GuiImage *profAvImg = NULL;
-		if(chHeader)
-		{
-			if(accountAvatarData && accountAvatarData->GetImage())
-			{
-				profAvImg = new GuiImage(accountAvatarData);
-				profAvImg->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-				profAvImg->SetPosition(28, 22);
-				profAvImg->SetScale(64, 64);
-				gridWin.Append(profAvImg);
-			}
-			char subLine[160];
-			snprintf(subLine, sizeof(subLine), "%s  |  %s subs  |  %s views  |  %s videos",
-				chHeader->customUrl[0] ? chHeader->customUrl : chHeader->title,
-				chHeader->subscriberCount[0] ? chHeader->subscriberCount : "0",
-				chHeader->viewCount[0] ? chHeader->viewCount : "0",
-				chHeader->videoCount[0] ? chHeader->videoCount : "0");
-			GuiText chName(chHeader->title, 26, (GXColor){255, 255, 255, 255});
-			chName.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			chName.SetPosition(108, 24);
-			chName.SetMaxWidth(screenwidth - 140);
-			gridWin.Append(&chName);
-
-			GuiText chStats(subLine, 13, (GXColor){190, 190, 190, 255});
-			chStats.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			chStats.SetPosition(108, 56);
-			chStats.SetMaxWidth(screenwidth - 140);
-			gridWin.Append(&chStats);
-
-			char bioBuf[120];
-			snprintf(bioBuf, sizeof(bioBuf), "%.110s", chHeader->description[0] ? chHeader->description : "Channel Uploads");
-			GuiText chBio(bioBuf, 12, (GXColor){150, 150, 150, 255});
-			chBio.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			chBio.SetPosition(108, 78);
-			chBio.SetMaxWidth(screenwidth - 140);
-			gridWin.Append(&chBio);
-
-			GuiImage hdrLine(screenwidth - 48, 2, (GXColor){96, 96, 96, 255});
-			hdrLine.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			hdrLine.SetPosition(24, 114);
-			gridWin.Append(&hdrLine);
-
-			GuiText secLbl("Videos", 16, (GXColor){230, 230, 230, 255});
-			secLbl.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			secLbl.SetPosition(28, 122);
-			gridWin.Append(&secLbl);
-		}
-		else
-		{
-			GuiImage topLine(screenwidth, 2, (GXColor){96, 96, 96, 255});
-			topLine.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			topLine.SetPosition(0, 86);
-			gridWin.Append(&topLine);
-
-			GuiText titleTxt(heading, 22, (GXColor){255, 255, 255, 255});
-			titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			titleTxt.SetPosition(68, topY);
-			gridWin.Append(&titleTxt);
-
-			char pgTxt[32];
-			snprintf(pgTxt, sizeof(pgTxt), "Page %d / %d", page + 1, totalPages);
-			GuiText pageLbl(pgTxt, 13, (GXColor){170, 170, 170, 255});
-			pageLbl.SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-			pageLbl.SetPosition(-24, topY + 6);
-			gridWin.Append(&pageLbl);
-		}
-
-		/* Card geometry */
-		int availX = chHeader ? 24 : 66;
-		int availW = screenwidth - availX - 18;
-		int colGap = 12;
-		int cardW = (availW - colGap * 2) / 3;
-		int thumbW = cardW - 6;
-		int thumbH = (thumbW * 9) / 16;
-		if(thumbH > cardH - 44) thumbH = cardH - 44;
-
-		GuiButton *cardBtn[6] = {NULL};
-		GuiImage *cardBg[6] = {NULL};
-		GuiImage *cardBgOver[6] = {NULL};
-		GuiText *cardTitle[6] = {NULL};
-		GuiText *cardMeta[6] = {NULL};
-
+		/* Pre-fetch thumbnails BEFORE attaching GUI elements (prevents render-loop crashes). */
 		int startIdx = page * perPage;
 		int onPage = count - startIdx;
 		if(onPage > perPage) onPage = perPage;
 		if(onPage < 0) onPage = 0;
 
-		GuiText emptyTxt("No videos found.", 18, (GXColor){170, 170, 170, 255});
-		if(onPage == 0)
-		{
-			emptyTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-			gridWin.Append(&emptyTxt);
-		}
-
 		for(int k = 0; k < onPage; k++)
 		{
 			int ci = startIdx + k;
-			int col = k % 3;
-			int row = k / 3;
-			int cx = availX + col * (cardW + colGap);
-			int cy = gridStartY + row * (cardH + rowGap);
-
-			cardBg[k] = new GuiImage(cardW, cardH, (GXColor){28, 28, 28, 255});
-			cardBgOver[k] = new GuiImage(cardW, cardH, (GXColor){235, 235, 235, 255});
-
-			cardBtn[k] = new GuiButton(cardW, cardH);
-			cardBtn[k]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			cardBtn[k]->SetPosition(cx, cy);
-			cardBtn[k]->SetImage(cardBg[k]);
-			cardBtn[k]->SetImageOver(cardBgOver[k]);
-			cardBtn[k]->SetTrigger(trigA);
-			gridWin.Append(cardBtn[k]);
-
-			/* Fetch card thumbnail once per URL on this page */
 			if(cards[ci].thumbUrl[0] && strcmp(fetchedUrl[k], cards[ci].thumbUrl) != 0)
 			{
 				strncpy(fetchedUrl[k], cards[ci].thumbUrl, sizeof(fetchedUrl[k]) - 1);
@@ -3819,6 +3702,127 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 					mem2_free(tbuf, MEM2_OTHER);
 				}
 			}
+		}
+
+		/* Keep top bar & left icon rail 100% visible when browsing feeds!
+		 * Only full-screen cover the mainWindow for Channel Profile. */
+		int paneX = chHeader ? 0 : 62;
+		int paneY = chHeader ? 0 : 89;
+		int paneW = screenwidth - paneX;
+		int paneH = screenheight - paneY;
+
+		GuiWindow gridWin(paneW, paneH);
+		gridWin.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+		gridWin.SetPosition(paneX, paneY);
+
+		GuiImage bgFill(paneW, paneH, (GXColor){15, 15, 15, 255});
+		gridWin.Append(&bgFill);
+
+		int titleY = chHeader ? 18 : 8;
+		int gridStartY = chHeader ? 140 : 38;
+		int cardH = chHeader ? 132 : 148;
+		int rowGap = 8;
+
+		GuiImage *profAvImg = NULL;
+		if(chHeader)
+		{
+			if(accountAvatarData && accountAvatarData->GetImage())
+			{
+				profAvImg = new GuiImage(accountAvatarData);
+				profAvImg->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+				profAvImg->SetPosition(28, 20);
+				profAvImg->SetScale(64, 64);
+				gridWin.Append(profAvImg);
+			}
+			char subLine[160];
+			snprintf(subLine, sizeof(subLine), "%s  |  %s subs  |  %s views  |  %s videos",
+				chHeader->customUrl[0] ? chHeader->customUrl : chHeader->title,
+				chHeader->subscriberCount[0] ? chHeader->subscriberCount : "0",
+				chHeader->viewCount[0] ? chHeader->viewCount : "0",
+				chHeader->videoCount[0] ? chHeader->videoCount : "0");
+			GuiText chName(chHeader->title, 26, (GXColor){255, 255, 255, 255});
+			chName.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			chName.SetPosition(108, 22);
+			chName.SetMaxWidth(paneW - 140);
+			gridWin.Append(&chName);
+
+			GuiText chStats(subLine, 13, (GXColor){190, 190, 190, 255});
+			chStats.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			chStats.SetPosition(108, 54);
+			chStats.SetMaxWidth(paneW - 140);
+			gridWin.Append(&chStats);
+
+			char bioBuf[120];
+			snprintf(bioBuf, sizeof(bioBuf), "%.110s", chHeader->description[0] ? chHeader->description : "Channel Uploads");
+			GuiText chBio(bioBuf, 12, (GXColor){150, 150, 150, 255});
+			chBio.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			chBio.SetPosition(108, 76);
+			chBio.SetMaxWidth(paneW - 140);
+			gridWin.Append(&chBio);
+
+			GuiImage hdrLine(paneW - 48, 2, (GXColor){96, 96, 96, 255});
+			hdrLine.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			hdrLine.SetPosition(24, 110);
+			gridWin.Append(&hdrLine);
+
+			GuiText secLbl("Videos", 15, (GXColor){230, 230, 230, 255});
+			secLbl.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			secLbl.SetPosition(26, 116);
+			gridWin.Append(&secLbl);
+		}
+		else
+		{
+			GuiText titleTxt(heading, 20, (GXColor){255, 255, 255, 255});
+			titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			titleTxt.SetPosition(12, titleY);
+			gridWin.Append(&titleTxt);
+
+			char pgTxt[32];
+			snprintf(pgTxt, sizeof(pgTxt), "Page %d / %d", page + 1, totalPages);
+			GuiText pageLbl(pgTxt, 13, (GXColor){175, 175, 175, 255});
+			pageLbl.SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+			pageLbl.SetPosition(-16, titleY + 4);
+			gridWin.Append(&pageLbl);
+		}
+
+		int marginX = chHeader ? 24 : 10;
+		int colGap = 10;
+		int cardW = (paneW - marginX * 2 - colGap * 2) / 3;
+		int thumbW = cardW - 6;
+		int thumbH = (thumbW * 9) / 16;
+		if(thumbH > cardH - 42) thumbH = cardH - 42;
+
+		GuiButton *cardBtn[6] = {NULL};
+		GuiImage *cardBg[6] = {NULL};
+		GuiImage *cardBgOver[6] = {NULL};
+		GuiText *cardTitle[6] = {NULL};
+		GuiText *cardMeta[6] = {NULL};
+
+		GuiText emptyTxt("No videos found.", 18, (GXColor){170, 170, 170, 255});
+		if(onPage == 0)
+		{
+			emptyTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+			gridWin.Append(&emptyTxt);
+		}
+
+		for(int k = 0; k < onPage; k++)
+		{
+			int ci = startIdx + k;
+			int col = k % 3;
+			int row = k / 3;
+			int cx = marginX + col * (cardW + colGap);
+			int cy = gridStartY + row * (cardH + rowGap);
+
+			cardBg[k] = new GuiImage(cardW, cardH, (GXColor){28, 28, 28, 255});
+			cardBgOver[k] = new GuiImage(cardW, cardH, (GXColor){220, 220, 220, 255});
+
+			cardBtn[k] = new GuiButton(cardW, cardH);
+			cardBtn[k]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			cardBtn[k]->SetPosition(cx, cy);
+			cardBtn[k]->SetImage(cardBg[k]);
+			cardBtn[k]->SetImageOver(cardBgOver[k]);
+			cardBtn[k]->SetTrigger(trigA);
+			gridWin.Append(cardBtn[k]);
 
 			if(cardThumbImg[k])
 			{
@@ -3830,36 +3834,36 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 
 			cardTitle[k] = new GuiText(cards[ci].title, 12, (GXColor){245, 245, 245, 255});
 			cardTitle[k]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			cardTitle[k]->SetPosition(cx + 5, cy + thumbH + 7);
-			cardTitle[k]->SetMaxWidth(cardW - 10);
+			cardTitle[k]->SetPosition(cx + 4, cy + thumbH + 6);
+			cardTitle[k]->SetMaxWidth(cardW - 8);
 			gridWin.Append(cardTitle[k]);
 
 			cardMeta[k] = new GuiText(cards[ci].meta, 11, (GXColor){175, 175, 175, 255});
 			cardMeta[k]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			cardMeta[k]->SetPosition(cx + 5, cy + thumbH + 25);
-			cardMeta[k]->SetMaxWidth(cardW - 10);
+			cardMeta[k]->SetPosition(cx + 4, cy + thumbH + 24);
+			cardMeta[k]->SetMaxWidth(cardW - 8);
 			gridWin.Append(cardMeta[k]);
 		}
 
-		/* Bottom controls: Prev / Back / Next */
-		GuiImage prevBg(110, 32, (GXColor){45, 45, 45, 255});
-		GuiImage prevBgO(110, 32, (GXColor){255, 255, 255, 255});
+		/* Bottom controls inside pane */
+		GuiImage prevBg(104, 30, (GXColor){45, 45, 45, 255});
+		GuiImage prevBgO(104, 30, (GXColor){230, 230, 230, 255});
 		GuiText prevTxt("Prev", 14, (GXColor){240, 240, 240, 255});
-		GuiButton prevBtn(110, 32);
+		GuiButton prevBtn(104, 30);
 		prevBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
-		prevBtn.SetPosition(availX, -10);
+		prevBtn.SetPosition(marginX, -8);
 		prevBtn.SetImage(&prevBg);
 		prevBtn.SetImageOver(&prevBgO);
 		prevBtn.SetLabel(&prevTxt);
 		prevBtn.SetTrigger(trigA);
 		if(page > 0) gridWin.Append(&prevBtn);
 
-		GuiImage backBg(130, 32, (GXColor){60, 60, 60, 255});
-		GuiImage backBgO(130, 32, (GXColor){255, 255, 255, 255});
+		GuiImage backBg(124, 30, (GXColor){64, 64, 64, 255});
+		GuiImage backBgO(124, 30, (GXColor){230, 230, 230, 255});
 		GuiText backTxt("Back (B)", 14, (GXColor){255, 255, 255, 255});
-		GuiButton backBtn(130, 32);
+		GuiButton backBtn(124, 30);
 		backBtn.SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
-		backBtn.SetPosition(0, -10);
+		backBtn.SetPosition(0, -8);
 		backBtn.SetImage(&backBg);
 		backBtn.SetImageOver(&backBgO);
 		backBtn.SetLabel(&backTxt);
@@ -3867,30 +3871,34 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		backBtn.SetTrigger(trigB);
 		gridWin.Append(&backBtn);
 
-		GuiImage nextBg(110, 32, (GXColor){45, 45, 45, 255});
-		GuiImage nextBgO(110, 32, (GXColor){255, 255, 255, 255});
+		GuiImage nextBg(104, 30, (GXColor){45, 45, 45, 255});
+		GuiImage nextBgO(104, 30, (GXColor){230, 230, 230, 255});
 		GuiText nextTxt("Next", 14, (GXColor){240, 240, 240, 255});
-		GuiButton nextBtn(110, 32);
+		GuiButton nextBtn(104, 30);
 		nextBtn.SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
-		nextBtn.SetPosition(-18, -10);
+		nextBtn.SetPosition(-marginX, -8);
 		nextBtn.SetImage(&nextBg);
 		nextBtn.SetImageOver(&nextBgO);
 		nextBtn.SetLabel(&nextTxt);
 		nextBtn.SetTrigger(trigA);
 		if(page + 1 < totalPages) gridWin.Append(&nextBtn);
 
+		/* Append on TOP of mainWindow (never swap mainWindow pointer -> zero crash!) */
 		SuspendGui();
-		GuiWindow *savedMain = mainWindow;
-		mainWindow = &gridWin;
+		mainWindow->Append(&gridWin);
 		ResumeGui();
 
-		int action = 0; /* 0=wait, 1=back, 2=prev, 3=next, 10+k=pick */
+		int action = 0;
 		while(action == 0 && !guiShutdown)
 		{
 			usleep(THREAD_SLEEP);
 			if(backBtn.GetState() == STATE_CLICKED) action = 1;
 			else if(page > 0 && prevBtn.GetState() == STATE_CLICKED) action = 2;
 			else if(page + 1 < totalPages && nextBtn.GetState() == STATE_CLICKED) action = 3;
+			else if(ytTvRequested || ytRailFeedQuery[0] || ytAccountRequested || ytSearchRequested)
+			{
+				action = 1; /* let top-bar / rail click take over immediately! */
+			}
 			else
 			{
 				for(int k = 0; k < onPage; k++)
@@ -3905,7 +3913,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		}
 
 		SuspendGui();
-		mainWindow = savedMain;
+		mainWindow->Remove(&gridWin);
 		ResumeGui();
 
 		for(int k = 0; k < onPage; k++)
@@ -4005,8 +4013,7 @@ static bool ShowDeviceConnectDialog(const char *code, const char *remoteUrl,
 	dlg.Append(&cancelBtn);
 
 	SuspendGui();
-	GuiWindow *savedMain = mainWindow;
-	mainWindow = &dlg;
+	mainWindow->Append(&dlg);
 	ResumeGui();
 
 	bool gotVideo = false;
@@ -4029,7 +4036,7 @@ static bool ShowDeviceConnectDialog(const char *code, const char *remoteUrl,
 	}
 
 	SuspendGui();
-	mainWindow = savedMain;
+	mainWindow->Remove(&dlg);
 	ResumeGui();
 	return gotVideo;
 }
@@ -6868,6 +6875,7 @@ static void MenuSettingsOnlineMedia()
 	sprintf(options.name[i++], "Temp Video Cache");
 	sprintf(options.name[i++], "Proxy Mode");
 	sprintf(options.name[i++], "Proxy Server");
+	sprintf(options.name[i++], "Test Server");
 
 	options.length = i;
 
@@ -6996,6 +7004,21 @@ static void MenuSettingsOnlineMedia()
 			case 8:
 				OnScreenKeyboard(WiiSettings.ytProxyUrl, sizeof(WiiSettings.ytProxyUrl));
 				break;
+			case 9:
+			{
+				if(!InitializeNetwork(false)) { ErrorPrompt("Unable to initialize network!"); break; }
+				char hp[192], hbuf[1024];
+				snprintf(hp, sizeof(hp), "%s/health", WiiSettings.ytProxyUrl);
+				ShowAction("Testing proxy server...");
+				u32 hst = 0;
+				u32 hn = http_get_auth(hp, "WiiTube/1.0.4.4", NULL, hbuf, sizeof(hbuf), &hst);
+				CancelAction();
+				if(hn > 0 && hst == 200)
+					InfoPrompt("Server Online", "Proxy server is online! Full-length MP4 streaming ready.");
+				else
+					ErrorPrompt("Proxy server unreachable (will use Direct fallback).");
+				break;
+			}
 		}
 
 		if(ret >= 0 || firstRun)
@@ -7048,6 +7071,7 @@ static void MenuSettingsOnlineMedia()
 				case 2: sprintf(options.value[7], "Proxy Only"); break;
 			}
 			snprintf(options.value[8], 59, "%s", WiiSettings.ytProxyUrl);
+			sprintf(options.value[9], "Ping /health");
 			optionBrowser.TriggerUpdate();
 		}
 
@@ -7993,12 +8017,12 @@ static void MenuSettings()
 	sprintf(options.value[7], "%s", APPVERSION);
 	sprintf(options.value[8], "GitHub");
 
-	GuiText titleTxt("Settings", 28, (GXColor){255, 255, 255, 255});
+	GuiText titleTxt("Settings", 24, (GXColor){255, 255, 255, 255});
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	titleTxt.SetPosition(112, 100);
-	GuiText forkTxt("Forked off of WiiMC", 14, (GXColor){160, 160, 160, 255});
+	titleTxt.SetPosition(112, 92);
+	GuiText forkTxt("Forked off of WiiMC", 13, (GXColor){160, 160, 160, 255});
 	forkTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	forkTxt.SetPosition(112, 130);
+	forkTxt.SetPosition(226, 99);
 
 	GuiText backBtnTxt("Go back", 18, (GXColor){255, 255, 255, 255});
 	backBtnTxt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
@@ -8023,7 +8047,7 @@ static void MenuSettings()
 	backBtn.SetTrigger(trigB);
 
 	GuiOptionBrowser optionBrowser(screenwidth-68, 9, &options);
-	optionBrowser.SetPosition(68, 150);
+	optionBrowser.SetPosition(68, 122);
 	optionBrowser.TriggerUpdate();
 
 	SuspendGui();
@@ -9755,7 +9779,7 @@ void MPlayerMenu()
 
 	HideVideoVolumeLevelBar();
 	
-	if(strncmp(loadedFile, "http:", 5) == 0)
+	if(strncmp(loadedFile, "http:", 5) == 0 && strstr(loadedFile, "/stream/") == NULL)
 	{
 		videobar->Remove(videobarBackwardBtn);
 		videobar->Remove(videobarForwardBtn);

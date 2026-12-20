@@ -2,7 +2,7 @@
 
 A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **no computer proxy required**.
 
-- **Latest Release:** [Wii Tube 1.0.4.3](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.3)
+- **Latest Release:** [Wii Tube 1.0.4.4](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.4)
 - **Local PC Server:** Run `proxy\Start-WiiTube-Server.bat` on your PC for **full-length, uninterrupted H.264/AAC MP4 streaming** (plain HTTP, zero 1 MB cap, zero cloud-IP bot blocks!)
 - **Optional Proxy Server:** `https://wiitube-proxy-production.up.railway.app` *(hosted on Railway; **Proxy Mode** defaults to `Off (Direct)` so videos never dead-end on cloud-IP `502`/`429` errors — switch to `Auto (Proxy->Direct)` or `Proxy Only` with your own self-hosted `proxy/` URL in Settings)*
 - **Homebrew Browser (OSC):** [Submission PR #238](https://github.com/OpenShopChannel/Apps/pull/238) *(pending maintainer review)*
@@ -27,7 +27,7 @@ A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **
 
 ## Installation
 
-1. Download **`WiiTube.zip`** from the [v1.0.4.3 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.3).
+1. Download **`WiiTube.zip`** from the [v1.0.4.4 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.4).
 2. Extract it to the root of your SD card or FAT32 USB drive so the files are at `apps/wiitube/boot.dol`, `icon.png`, and `meta.xml`.
 3. Launch **Wii Tube** from the Homebrew Channel (or open `apps/wiitube/boot.dol` in **Dolphin Emulator**).
 
@@ -74,6 +74,14 @@ gh workflow run build.yml --ref master
 ---
 
 ## Changelog
+
+### 1.0.4.4
+- **Fixed `1.0.4.2` crash & missing UI on Home/Feeds:** `ShowYouTubeCardGrid()` now renders inside the main content area (`x=64, y=88`) keeping the entire top bar, Wii Tube logo, Search, Device Connect TV icon, Account `pfp`, grey line, and left icon-only rail **100% visible** — and pre-fetches thumbnails safely before attaching to `mainWindow` (never swapping `mainWindow`!).
+- **Fixed `Check for Updates` hidden behind `Go back`:** repositioned `MenuSettings()` (`titleTxt` at `y=92`, `forkTxt` beside title, `optionBrowser` at `y=124` showing all 9 rows cleanly above `Go back`!).
+- **Added `Test Server` button** in **Settings → Online Media** to ping the configured proxy `/health` endpoint and confirm full-length playback readiness.
+- **Re-enabled `-10s` / `+10s` seek buttons** during playback of `/stream/` proxy MP4s (which support full `206 Partial Content` byte ranges).
+- **Verified combined H.264 + 44.1 kHz stereo AAC-LC audio** on the local PC proxy server (`http://192.168.1.11:8080`, full 30.4 MB *Big Buck Bunny*).
+- **Fixed `ShowDeviceConnectDialog`** to overlay safely on `mainWindow` without swapping `mainWindow`.
 
 ### 1.0.4.3
 - Added **one-click local PC proxy server launcher** (`proxy/Start-WiiTube-Server.bat`) with automatic `ffmpeg` detection (`imageio-ffmpeg` fallback), 1 GB temp cache, 2-hour max duration, and threaded HTTP/1.1 keep-alive connections for **full-length, smooth WiiMC-SS-style playback** over your residential IP (no 1 MB cap, no cloud-IP bot blocks, no BearSSL overhead on LAN).
