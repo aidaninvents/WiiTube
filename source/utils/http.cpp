@@ -885,7 +885,7 @@ static u32 http_do_request(const char *method, const char *url, const char *user
 						chunked = true;
 				}
 				if (out_status) *out_status = http_status;
-				if (http_status != 200 && !(out_status && http_status == 400))
+				if (http_status != 200 && !(out_status && (http_status == 400 || http_status == 429 || http_status == 502 || http_status == 503)))
 					break;
 			}
 		}
@@ -922,7 +922,7 @@ static u32 http_do_request(const char *method, const char *url, const char *user
 	tls_close(s);
 
 	if (out_status) *out_status = http_status;
-	bool allow_status = (http_status == 200) || (out_status && http_status == 400);
+	bool allow_status = (http_status == 200) || (out_status && (http_status == 400 || http_status == 429 || http_status == 502 || http_status == 503));
 	if (!headers_parsed || !allow_status)
 	{
 		if (raw_len == 0)

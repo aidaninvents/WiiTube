@@ -993,8 +993,8 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
     memcpy(id11, vid, 11);
     id11[11] = 0;
 
-    /* If Proxy Mode is enabled, resolve a full-length progressive MP4 via the configured proxy server. */
-    if (WiiSettings.ytUseProxy && WiiSettings.ytProxyUrl[0])
+    /* ytUseProxy: 0 = Off (Direct), 1 = Auto (Proxy -> Direct fallback), 2 = Proxy Only */
+    if (WiiSettings.ytUseProxy > 0 && WiiSettings.ytProxyUrl[0])
     {
         char base[128];
         strncpy(base, WiiSettings.ytProxyUrl, sizeof(base) - 1);
@@ -1034,13 +1034,20 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
                 json_find_string(presp, pend, "error", out->error, sizeof(out->error));
             }
             mem2_free(presp, MEM2_OTHER);
-            if (!out->error[0])
+
+            /* Only abort on Proxy Only mode (2); Auto mode (1) falls back cleanly to Direct! */
+            if (WiiSettings.ytUseProxy == 2)
             {
-                const char *he = http_last_error();
-                snprintf(out->error, sizeof(out->error), "Proxy error: %s",
-                         (he && he[0]) ? he : "Try another quality or switch to Direct mode.");
+                if (!out->error[0])
+                {
+                    const char *he = http_last_error();
+                    snprintf(out->error, sizeof(out->error), "Proxy error (%u): %s",
+                             (unsigned)pstatus,
+                             (he && he[0]) ? he : "Try Direct mode or self-host proxy/.");
+                }
+                return false;
             }
-            return false;
+            out->error[0] = 0;
         }
     }
 

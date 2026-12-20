@@ -3,7 +3,7 @@
 A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **no computer proxy required**.
 
 - **Latest Release:** [Wii Tube 1.0.4](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4)
-- **Public Proxy Server:** `https://wiitube-proxy-production.up.railway.app` *(hosted on Railway; configurable or toggleable to Direct mode in Settings)*
+- **Optional Proxy Server:** `https://wiitube-proxy-production.up.railway.app` *(hosted on Railway; **Proxy Mode** defaults to `Off (Direct)` so videos never dead-end on cloud-IP `502`/`429` errors — switch to `Auto (Proxy->Direct)` or `Proxy Only` with your own self-hosted `proxy/` URL in Settings)*
 - **Homebrew Browser (OSC):** [Submission PR #238](https://github.com/OpenShopChannel/Apps/pull/238) *(pending maintainer review)*
 - **Repository:** https://github.com/aidaninvents/WiiTube
 - **License:** GPL

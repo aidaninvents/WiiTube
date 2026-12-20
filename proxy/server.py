@@ -316,6 +316,11 @@ def api_stream():
 
     path, meta, err = _ensure_cached_mp4(video_id, quality)
     if err or not path:
+        low = (err or "").lower()
+        if "not a bot" in low or "sign in to confirm" in low:
+            return jsonify({
+                "error": "Proxy IP flagged by YouTube. Switch to Direct mode or self-host proxy/."
+            }), 429
         return jsonify({"error": err or "Stream unavailable."}), 502
 
     size = path.stat().st_size
