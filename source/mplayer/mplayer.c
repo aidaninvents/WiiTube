@@ -3912,9 +3912,10 @@ goto_enable_cache:
         current_module = "enable_cache";
 #ifdef GEKKO
 if (filename && (strncmp(filename, "http:", 5) == 0 || strncmp(filename, "https:", 6) == 0 || strncmp(filename, "mms:", 4) == 0)) {
-    float prefill = online_stream_cache_min_percent * 0.5f;
-    if (prefill < 5.0f) prefill = 5.0f;
-    if (prefill > 25.0f) prefill = 25.0f;
+    /* Fast start (~240 KB on 8 MB cache) without instant underrun */
+    float prefill = online_stream_cache_min_percent * 0.15f;
+    if (prefill < 2.0f) prefill = 2.0f;
+    if (prefill > 8.0f) prefill = 8.0f;
     stream_cache_min_percent = prefill;
 } else {
     stream_cache_min_percent = 0.2;

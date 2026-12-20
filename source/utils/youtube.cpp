@@ -1005,7 +1005,13 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
     id11[11] = 0;
 
     /* ytUseProxy: 0 = Off (Direct), 1 = Auto (Proxy -> Direct fallback), 2 = Proxy Only */
-    if (WiiSettings.ytUseProxy > 0 && WiiSettings.ytProxyUrl[0])
+    static u64 g_proxy_cooldown_until_ms = 0;
+    u64 now_ms = ticks_to_millisecs(gettime());
+    bool try_proxy = (WiiSettings.ytUseProxy > 0 && WiiSettings.ytProxyUrl[0]);
+    if (try_proxy && WiiSettings.ytUseProxy == 1 && now_ms < g_proxy_cooldown_until_ms)
+        try_proxy = false;
+
+    if (try_proxy)
     {
         char base[128];
         strncpy(base, WiiSettings.ytProxyUrl, sizeof(base) - 1);
@@ -1022,8 +1028,8 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
         if (presp)
         {
             u32 pstatus = 0;
-            http_set_read_timeout_ms(60000);
-            u32 pn = http_get_auth(proxy_api, "WiiTube/1.0.4", NULL, presp, 16384, &pstatus);
+            http_set_read_timeout_ms(20000);
+            u32 pn = http_get_auth(proxy_api, "WiiTube/" APPVERSION, NULL, presp, 16384, &pstatus);
             http_set_read_timeout_ms(15000);
 
             if (pn > 0 && pstatus == 200)
@@ -1033,12 +1039,16 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
                 json_find_string(presp, pend, "title", out->title, sizeof(out->title));
                 if (out->videoUrl[0])
                 {
-                    strncpy(out->userAgent, "WiiTube/1.0.4", sizeof(out->userAgent) - 1);
-                    out->audioUrl[0] = 0; /* combined H.264+AAC MP4 from proxy */
+                    g_proxy_cooldown_until_ms = 0;
+                    strncpy(out->userAgent, "WiiTube/" APPVERSION, sizeof(out->userAgent) - 1);
+                    out->audioUrl[0] = 0; /* combined H.264+AAC stream from proxy */
                     mem2_free(presp, MEM2_OTHER);
                     return true;
                 }
             }
+            /* Skip blocked/offline proxy for 60s in Auto mode so next videos load fast */
+            if (WiiSettings.ytUseProxy == 1)
+                g_proxy_cooldown_until_ms = ticks_to_millisecs(gettime()) + 60000ULL;
             if (pn > 0)
             {
                 const char *pend = presp + pn;
@@ -1140,16 +1150,15 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
     return true;
 }
 
-static void proxy_base_url(char *out, size_t cap)
+#define YT_PUBLIC_REMOTE_URL "https://wiitube-proxy-production.up.railway.app"
+
+/* Device Connect always uses the public HTTPS relay so phones on any network
+ * (cellular or another Wi-Fi) can pair and control the Wii even when video
+ * streaming uses a local LAN proxy. */
+static void remote_base_url(char *out, size_t cap)
 {
-    const char *src = WiiSettings.ytProxyUrl[0]
-        ? WiiSettings.ytProxyUrl
-        : "http://192.168.1.11:8080";
-    strncpy(out, src, cap - 1);
+    strncpy(out, YT_PUBLIC_REMOTE_URL, cap - 1);
     out[cap - 1] = 0;
-    size_t len = strlen(out);
-    while (len > 0 && out[len - 1] == '/')
-        out[--len] = 0;
 }
 
 bool YouTubeRemoteCreate(char *code_out, size_t code_cap, char *url_out, size_t url_cap, char *err_out, size_t err_cap)
@@ -1160,7 +1169,7 @@ bool YouTubeRemoteCreate(char *code_out, size_t code_cap, char *url_out, size_t 
     if (err_out && err_cap > 0) err_out[0] = 0;
 
     char base[128], api[256];
-    proxy_base_url(base, sizeof(base));
+    remote_base_url(base, sizeof(base));
     snprintf(api, sizeof(api), "%s/api/remote/create", base);
 
     char *resp = (char *)mem2_malloc(4096, MEM2_OTHER);
@@ -1201,7 +1210,7 @@ int YouTubeRemotePoll(const char *code, char *vid_out, size_t vid_cap, char *tit
     if (title_out && title_cap > 0) title_out[0] = 0;
 
     char base[128], api[256];
-    proxy_base_url(base, sizeof(base));
+    remote_base_url(base, sizeof(base));
     snprintf(api, sizeof(api), "%s/api/remote/poll?code=%s", base, code);
 
     char *resp = (char *)mem2_malloc(4096, MEM2_OTHER);
@@ -1272,7 +1281,7 @@ bool YouTubeRemoteReportState(const char *code, const char *state, const char *t
         return false;
 
     char base[128], api[256], body[512];
-    proxy_base_url(base, sizeof(base));
+    remote_base_url(base, sizeof(base));
     snprintf(api, sizeof(api), "%s/api/remote/state", base);
 
     char safe_title[128] = {0};

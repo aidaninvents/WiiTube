@@ -64,6 +64,9 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 _cache_lock = threading.Lock()
 _download_locks: dict[str, threading.Lock] = {}
+_live_cache_lock = threading.Lock()
+_live_info_cache: dict[str, dict] = {}
+LIVE_INFO_TTL_SEC = 600
 _rate_lock = threading.Lock()
 _rate_hits: dict[str, deque[float]] = defaultdict(deque)
 
@@ -329,6 +332,82 @@ def api_search():
     return jsonify({"query": query, "results": results})
 
 
+def _extract_live_streams(video_id: str, quality: str) -> tuple[dict | None, str | None]:
+    max_h = QUALITY_MAX_HEIGHT.get(quality, 360)
+    key = f"{video_id}_{max_h}"
+    now = time.time()
+    with _live_cache_lock:
+        cached = _live_info_cache.get(key)
+        if cached and (now - cached["ts"]) < LIVE_INFO_TTL_SEC:
+            return cached, None
+
+    format_candidates = (
+        f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}][fps<=30]+bestaudio[ext=m4a]/"
+        f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}][fps<=30]/"
+        f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}]+bestaudio[ext=m4a]/"
+        f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}]/"
+        f"best[ext=mp4][height<={max_h}]/"
+        f"bestvideo[ext=mp4][height<=360]+bestaudio[ext=m4a]/best[ext=mp4]"
+    )
+    ydl_opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "format": format_candidates,
+        "skip_download": True,
+        "socket_timeout": 15,
+    }
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+    except Exception as exc:
+        return None, f"Failed to fetch video info: {str(exc)[:180]}"
+
+    dur = info.get("duration") or 0
+    if MAX_VIDEO_DURATION_SEC > 0 and dur > MAX_VIDEO_DURATION_SEC:
+        return None, f"Video exceeds {MAX_VIDEO_DURATION_SEC // 60} min proxy limit."
+
+    rf = info.get("requested_formats") or []
+    if len(rf) == 2 and rf[0].get("url") and rf[1].get("url"):
+        v_url, a_url = rf[0]["url"], rf[1]["url"]
+        v_hdr = rf[0].get("http_headers") or {}
+        a_hdr = rf[1].get("http_headers") or {}
+    elif info.get("url"):
+        v_url, a_url = info["url"], ""
+        v_hdr = info.get("http_headers") or {}
+        a_hdr = {}
+    else:
+        return None, "No playable stream URL found."
+
+    entry = {
+        "ts": now,
+        "id": video_id,
+        "title": (info.get("title") or "Untitled")[:128],
+        "author": (info.get("uploader") or info.get("channel") or "YouTube")[:60],
+        "duration": _format_duration(dur),
+        "height": max_h,
+        "video_url": v_url,
+        "audio_url": a_url,
+        "video_headers": v_hdr,
+        "audio_headers": a_hdr,
+    }
+    with _live_cache_lock:
+        if len(_live_info_cache) > 128:
+            oldest = sorted(_live_info_cache.items(), key=lambda kv: kv[1]["ts"])[:32]
+            for k, _ in oldest:
+                _live_info_cache.pop(k, None)
+        _live_info_cache[key] = entry
+    return entry, None
+
+
+def _build_ffmpeg_header_args(headers: dict) -> list[str]:
+    if not headers:
+        return []
+    ua = headers.get("User-Agent")
+    if ua:
+        return ["-user_agent", ua]
+    return []
+
+
 @app.route("/api/stream")
 def api_stream():
     if _rate_limited(_client_ip()):
@@ -341,6 +420,45 @@ def api_stream():
     if not VIDEO_ID_RE.match(video_id):
         return jsonify({"error": "Invalid 11-character video ID."}), 400
 
+    # Fast path 1: already cached on disk (instant + full HTTP Range seeking)
+    max_h = QUALITY_MAX_HEIGHT[quality]
+    cached_path = CACHE_DIR / f"{video_id}_{max_h}.mp4"
+    if cached_path.exists() and cached_path.stat().st_size > 1024:
+        os.utime(cached_path, None)
+        return jsonify({
+            "id": video_id,
+            "title": "",
+            "author": "",
+            "duration": "",
+            "height": max_h,
+            "contentLength": cached_path.stat().st_size,
+            "rangeSupported": True,
+            "streamUrl": f"{_base_url()}/stream/{video_id}?q={quality}",
+        })
+
+    # Fast path 2: extract stream URLs ONCE (~3s) and let /stream/ pipe live
+    # via ffmpeg -c copy -f matroska (starts playback in ~4-5s instead of 25-35s!)
+    if FFMPEG_EXE:
+        entry, err = _extract_live_streams(video_id, quality)
+        if entry and not err:
+            return jsonify({
+                "id": video_id,
+                "title": entry["title"],
+                "author": entry["author"],
+                "duration": entry["duration"],
+                "height": max_h,
+                "contentLength": 0,
+                "rangeSupported": False,
+                "liveStream": True,
+                "streamUrl": f"{_base_url()}/stream/{video_id}?q={quality}",
+            })
+        low = (err or "").lower()
+        if "not a bot" in low or "sign in to confirm" in low:
+            return jsonify({
+                "error": "Proxy IP flagged by YouTube. Switch to Direct mode or self-host proxy/."
+            }), 429
+
+    # Fallback: full cached download
     path, meta, err = _ensure_cached_mp4(video_id, quality)
     if err or not path:
         low = (err or "").lower()
@@ -356,7 +474,7 @@ def api_stream():
         "title": meta.get("title", ""),
         "author": meta.get("author", ""),
         "duration": meta.get("duration", ""),
-        "height": QUALITY_MAX_HEIGHT[quality],
+        "height": max_h,
         "contentLength": size,
         "rangeSupported": True,
         "streamUrl": f"{_base_url()}/stream/{video_id}?q={quality}",
@@ -374,11 +492,59 @@ def stream_video(video_id: str):
     if not VIDEO_ID_RE.match(video_id):
         return Response("Invalid video ID", status=400)
 
+    max_h = QUALITY_MAX_HEIGHT[quality]
+    cached_path = CACHE_DIR / f"{video_id}_{max_h}.mp4"
+    if cached_path.exists() and cached_path.stat().st_size > 1024:
+        os.utime(cached_path, None)
+        resp = send_file(
+            cached_path,
+            mimetype="video/mp4",
+            as_attachment=False,
+            conditional=True,
+        )
+        resp.headers["Accept-Ranges"] = "bytes"
+        resp.headers["Cache-Control"] = "public, max-age=300"
+        return resp
+
+    if FFMPEG_EXE:
+        entry, err = _extract_live_streams(video_id, quality)
+        if entry and not err:
+            cmd = [FFMPEG_EXE, "-loglevel", "error", "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "2"]
+            cmd += _build_ffmpeg_header_args(entry.get("video_headers") or {})
+            cmd += ["-i", entry["video_url"]]
+            if entry.get("audio_url"):
+                cmd += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "2"]
+                cmd += _build_ffmpeg_header_args(entry.get("audio_headers") or {})
+                cmd += ["-i", entry["audio_url"]]
+            cmd += ["-c", "copy", "-f", "matroska", "pipe:1"]
+
+            def generate():
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=65536)
+                try:
+                    while True:
+                        chunk = proc.stdout.read(32768)
+                        if not chunk:
+                            break
+                        yield chunk
+                finally:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                    try:
+                        proc.wait(timeout=2)
+                    except Exception:
+                        pass
+
+            return Response(generate(), mimetype="video/x-matroska", headers={
+                "Cache-Control": "no-store",
+                "X-Accel-Buffering": "no",
+            })
+
     path, _, err = _ensure_cached_mp4(video_id, quality)
     if err or not path:
         return Response(err or "Stream unavailable", status=502)
 
-    # send_file with conditional=True provides full RFC 9110 Range / 206 support
     resp = send_file(
         path,
         mimetype="video/mp4",

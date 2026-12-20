@@ -619,7 +619,7 @@ int stream_enable_cache(stream_t *stream,int size,int min,int seek_limit){
 	
 #ifdef GEKKO
 	if(s->stream->type == STREAMTYPE_STREAM && cntReconnect == 0)
-		ShowProgress("Buffering...", (int)(100.0*(float)(s->max_filepos)/(float)(min)), 100);
+		ShowProgress("Loading...", (int)(100.0*(float)(s->max_filepos)/(float)(min)), 100);
 #endif
 	if(s->eof) break; // file is smaller than prefill size
 	if(stream_check_interrupt(PREFILL_SLEEP_TIME)) {

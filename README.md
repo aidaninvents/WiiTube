@@ -19,12 +19,13 @@ A dark, YouTube TV-inspired homebrew app that lets you browse and watch YouTube 
 
 ## Getting Started
 
-1. Download **`WiiTube.zip`** from the [v1.0.4.8 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.8).
+1. Download **`WiiTube.zip`** from the [v1.0.4.9 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.9).
 2. Extract it to the root of your SD card or FAT32 USB drive (`apps/wiitube/`).
 3. Launch it from the Homebrew Channel (or Dolphin Emulator). (we’re fixing the ai stuff and rewriting the mds)
 
 ## Changelog
 
+* **v1.0.4.9:** Added instant live proxy streaming (`ffmpeg -c copy -f matroska` piping after a single `extract_info()` call instead of downloading the whole MP4 first), tuned online initial prefill to `3%` (~240 KB) with a 60s `Auto` proxy cooldown, auto-loaded the **Recommended** feed on startup, routed **Device Connect** through the public HTTPS Railway relay (`https://wiitube-proxy-production.up.railway.app`) so phones can connect from any network, and added a full-screen pure black **`Loading...`** + percentage screen.
 * **v1.0.4.8:** Fixed in-app update downloads failing on GitHub's 4,203-byte `Content-Security-Policy` redirect header (`tcp_readln()` now drains oversized header lines cleanly instead of aborting as 404), widened `http_request()` path/request buffers (`2048`/`4096`) and header limit (`64`), added case-insensitive `Content-Length:` and `:port` `Host:` handling, and surfaced `http_last_error()` on download errors.
 * **v1.0.4.7:** Enabled H.264 deblock skipping automatically for `http:`/`https:` streams (defaulting `skipLoop` to on), fixed missed `https:` online-cache and restore-point checks in MPlayer, raised online stream initial prefill from `0.2%` to `10%`, fixed `low_cache_loop()` exiting early at `0%`, bumped cache read chunks to 32 KB and USB/SD background cache buffers to 32 KB / 128 KB flush, lowered `IOS_EAGAIN` retry sleeps to `2ms`, and preferred `≤30 fps` H.264+AAC MP4 streams in the proxy.
 * **v1.0.4.6:** Fixed the "No HTTP reply" bug on plain HTTP proxy requests by handling non-blocking `EAGAIN` reads and sending `:port` in the `Host:` header, and added in-app update downloading to **Settings → Check for Updates** (safely downloads and extracts `boot.dol`, `icon.png`, and `meta.xml` without touching `oauth.cfg`).
