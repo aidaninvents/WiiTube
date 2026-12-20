@@ -2,7 +2,8 @@
 
 A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **no computer proxy required**.
 
-- **Latest Release:** [Wii Tube 1.0.4.2](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.2)
+- **Latest Release:** [Wii Tube 1.0.4.3](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.3)
+- **Local PC Server:** Run `proxy\Start-WiiTube-Server.bat` on your PC for **full-length, uninterrupted H.264/AAC MP4 streaming** (plain HTTP, zero 1 MB cap, zero cloud-IP bot blocks!)
 - **Optional Proxy Server:** `https://wiitube-proxy-production.up.railway.app` *(hosted on Railway; **Proxy Mode** defaults to `Off (Direct)` so videos never dead-end on cloud-IP `502`/`429` errors — switch to `Auto (Proxy->Direct)` or `Proxy Only` with your own self-hosted `proxy/` URL in Settings)*
 - **Homebrew Browser (OSC):** [Submission PR #238](https://github.com/OpenShopChannel/Apps/pull/238) *(pending maintainer review)*
 - **Repository:** https://github.com/aidaninvents/WiiTube
@@ -26,7 +27,7 @@ A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **
 
 ## Installation
 
-1. Download **`WiiTube.zip`** from the [v1.0.4.2 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.2).
+1. Download **`WiiTube.zip`** from the [v1.0.4.3 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.3).
 2. Extract it to the root of your SD card or FAT32 USB drive so the files are at `apps/wiitube/boot.dol`, `icon.png`, and `meta.xml`.
 3. Launch **Wii Tube** from the Homebrew Channel (or open `apps/wiitube/boot.dol` in **Dolphin Emulator**).
 
@@ -73,6 +74,10 @@ gh workflow run build.yml --ref master
 ---
 
 ## Changelog
+
+### 1.0.4.3
+- Added **one-click local PC proxy server launcher** (`proxy/Start-WiiTube-Server.bat`) with automatic `ffmpeg` detection (`imageio-ffmpeg` fallback), 1 GB temp cache, 2-hour max duration, and threaded HTTP/1.1 keep-alive connections for **full-length, smooth WiiMC-SS-style playback** over your residential IP (no 1 MB cap, no cloud-IP bot blocks, no BearSSL overhead on LAN).
+- Defaulted **Proxy Mode** to `Auto (Proxy->Direct)` with default server `http://192.168.1.11:8080` (configurable in **Settings → Online Media → Proxy Server**; automatically falls back to Direct if the PC server is offline).
 
 ### 1.0.4.2
 - **GitHub Updater** (**Settings → Check for Updates**): checks GitHub Releases API for the latest Wii Tube version and compares against installed version (also fixed inline `Version` display in Settings).

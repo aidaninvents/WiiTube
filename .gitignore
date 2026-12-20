@@ -9,3 +9,5 @@ wiimc.elf
 
 __pycache__/
 *.pyc
+proxy/.venv/
+proxy/cache/

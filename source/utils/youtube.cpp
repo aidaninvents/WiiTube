@@ -1158,7 +1158,7 @@ static void proxy_base_url(char *out, size_t cap)
 {
     const char *src = WiiSettings.ytProxyUrl[0]
         ? WiiSettings.ytProxyUrl
-        : "https://wiitube-proxy-production.up.railway.app";
+        : "http://192.168.1.11:8080";
     strncpy(out, src, cap - 1);
     out[cap - 1] = 0;
     size_t len = strlen(out);

@@ -816,8 +816,8 @@ void DefaultSettings ()
 	WiiSettings.onlineBanners = 1;
 	WiiSettings.ytQuality = 2;
 	WiiSettings.ytDiskCache = 1;
-	WiiSettings.ytUseProxy = 0;
-	strcpy(WiiSettings.ytProxyUrl, "https://wiitube-proxy-production.up.railway.app");
+	WiiSettings.ytUseProxy = 1;
+	strcpy(WiiSettings.ytProxyUrl, "http://192.168.1.11:8080");
 	// Network
 	for(int i=0; i<MAX_SHARES; i++)
 	{
@@ -995,10 +995,10 @@ static void FixInvalidSettings()
 		WiiSettings.ytDiskCache = 1;
 
 	if(WiiSettings.ytUseProxy < 0 || WiiSettings.ytUseProxy > 2)
-		WiiSettings.ytUseProxy = 0;
+		WiiSettings.ytUseProxy = 1;
 
 	if(!WiiSettings.ytProxyUrl[0])
-		strcpy(WiiSettings.ytProxyUrl, "https://wiitube-proxy-production.up.railway.app");
+		strcpy(WiiSettings.ytProxyUrl, "http://192.168.1.11:8080");
 
 	// Network
 	for(int i=0; i<MAX_SHARES; i++)

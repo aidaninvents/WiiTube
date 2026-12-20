@@ -14,6 +14,7 @@ import html
 import os
 import random
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -22,6 +23,18 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_file
 import yt_dlp
+
+def _find_ffmpeg() -> str | None:
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+FFMPEG_EXE = _find_ffmpeg()
 
 app = Flask(__name__)
 
@@ -42,10 +55,10 @@ QUALITY_MAX_HEIGHT = {
 }
 
 CACHE_DIR = Path(os.environ.get("CACHE_DIR", "/tmp/wiitube_cache"))
-MAX_CACHE_BYTES = int(os.environ.get("MAX_CACHE_MB", "300")) * 1024 * 1024
-CACHE_TTL_SEC = int(os.environ.get("CACHE_TTL_SEC", "900"))
-MAX_VIDEO_DURATION_SEC = int(os.environ.get("MAX_VIDEO_DURATION_SEC", "1800"))
-RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "30"))
+MAX_CACHE_BYTES = int(os.environ.get("MAX_CACHE_MB", "1024")) * 1024 * 1024
+CACHE_TTL_SEC = int(os.environ.get("CACHE_TTL_SEC", "1800"))
+MAX_VIDEO_DURATION_SEC = int(os.environ.get("MAX_VIDEO_DURATION_SEC", "7200"))
+RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "60"))
 
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -213,10 +226,12 @@ def _ensure_cached_mp4(video_id: str, quality: str) -> tuple[Path | None, dict, 
                 "outtmpl": str(tmp_path),
                 "merge_output_format": "mp4",
                 "overwrites": True,
-                "socket_timeout": 20,
-                "retries": 2,
+                "socket_timeout": 30,
+                "retries": 3,
                 "postprocessor_args": {"ffmpeg": ["-movflags", "+faststart"]},
             }
+            if FFMPEG_EXE:
+                dl_opts["ffmpeg_location"] = FFMPEG_EXE
             try:
                 if tmp_path.exists():
                     tmp_path.unlink()
@@ -243,10 +258,10 @@ def _ensure_cached_mp4(video_id: str, quality: str) -> tuple[Path | None, dict, 
         fast_path = CACHE_DIR / f"{key}.fast.mp4"
         try:
             proc = subprocess.run(
-                ["ffmpeg", "-y", "-i", str(tmp_path), "-c", "copy", "-movflags", "+faststart", str(fast_path)],
+                [FFMPEG_EXE or "ffmpeg", "-y", "-i", str(tmp_path), "-c", "copy", "-movflags", "+faststart", str(fast_path)],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=30,
+                timeout=60,
             )
             if proc.returncode == 0 and fast_path.exists() and fast_path.stat().st_size > 0:
                 tmp_path.unlink(missing_ok=True)
@@ -732,4 +747,5 @@ def remote_ui():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8080"))
-    app.run(host="0.0.0.0", port=port)
+    print(f"Wii Tube Proxy Server running on http://0.0.0.0:{port} (ffmpeg={FFMPEG_EXE or 'missing'})")
+    app.run(host="0.0.0.0", port=port, threaded=True)
