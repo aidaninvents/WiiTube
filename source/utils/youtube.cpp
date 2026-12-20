@@ -16,11 +16,11 @@
 
 #include "http.h"
 #include "filebrowser.h"
+#include "unzip/unzip.h"
 #include "mem2_manager.h"
 #include "menu.h"
 #include "settings.h"
 #include "wiimc.h"
-#include "unzip/unzip.h"
 
 #define YT_SEARCH_URL       "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
 #define YT_PLAYER_URL       "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
