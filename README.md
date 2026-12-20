@@ -2,7 +2,7 @@
 
 A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **no computer proxy required**.
 
-- **Latest Release:** [Wii Tube 1.0.4.1](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.1)
+- **Latest Release:** [Wii Tube 1.0.4.2](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.2)
 - **Optional Proxy Server:** `https://wiitube-proxy-production.up.railway.app` *(hosted on Railway; **Proxy Mode** defaults to `Off (Direct)` so videos never dead-end on cloud-IP `502`/`429` errors — switch to `Auto (Proxy->Direct)` or `Proxy Only` with your own self-hosted `proxy/` URL in Settings)*
 - **Homebrew Browser (OSC):** [Submission PR #238](https://github.com/OpenShopChannel/Apps/pull/238) *(pending maintainer review)*
 - **Repository:** https://github.com/aidaninvents/WiiTube
@@ -26,7 +26,7 @@ A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **
 
 ## Installation
 
-1. Download **`WiiTube.zip`** from the [v1.0.4.1 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.1).
+1. Download **`WiiTube.zip`** from the [v1.0.4.2 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.2).
 2. Extract it to the root of your SD card or FAT32 USB drive so the files are at `apps/wiitube/boot.dol`, `icon.png`, and `meta.xml`.
 3. Launch **Wii Tube** from the Homebrew Channel (or open `apps/wiitube/boot.dol` in **Dolphin Emulator**).
 
@@ -73,6 +73,13 @@ gh workflow run build.yml --ref master
 ---
 
 ## Changelog
+
+### 1.0.4.2
+- **GitHub Updater** (**Settings → Check for Updates**): checks GitHub Releases API for the latest Wii Tube version and compares against installed version (also fixed inline `Version` display in Settings).
+- **Device Connect Remote upgrades** (`https://wiitube-proxy-production.up.railway.app/remote`): added **Pause / Play**, **-10s**, **+10s** buttons and a live status badge (`Loading onto Wii...` → `Playing video` → `Buffering...` → `Playing video` → `Video complete`).
+- **Fixed Device Connect dialog overflow:** replaced overflowing single-line action text with a clean centered multi-line dialog (`TV Code: XXXX`).
+- **Full-screen Channel Profile:** clicking **Profile** opens a full-screen channel page with your avatar, stats, bio, and clickable uploaded video cards (16:9 thumbnail sitting on top of title).
+- **Navigation redesign & grey theme:** moved Media/Videos/Music/DVD/Settings compact icons next to the Wii Tube logo, placed the **Device Connect TV icon** at middle top, replaced the left rail with icon-only **Home**, **Fire**, **8th Note**, and **Controller** buttons that open card grids with thumbnails on top + view count + section heading, and replaced the red divider line and rail highlight with grey.
 
 ### 1.0.4.1
 - **Real YouTube account profile picture (`pfp`):** fetches `snippet.thumbnails.default.url` from your signed-in YouTube channel and displays it in the top-right account button (restoring the default icon on Sign Out).

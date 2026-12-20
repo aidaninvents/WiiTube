@@ -62,9 +62,28 @@ bool YouTubeOAuthFetchChannel(YTChannelInfo *out);
 const YTChannelInfo *YouTubeOAuthGetChannel();
 void YouTubeOAuthSignOut();
 
+struct YTVideoCard {
+    char videoId[16];
+    char title[128];
+    char meta[96];
+    char thumbUrl[128];
+};
+
+/* Fetch the signed-in user's uploaded videos via YouTube Data API v3. */
+int YouTubeGetChannelVideos(YTVideoCard *out, int max_out);
+
+/* Search YouTube and return video cards (with view count & thumbnail URL). */
+int YouTubeSearchCards(const char *query, YTVideoCard *out, int max_out);
+
+/* Check GitHub Releases API for the latest Wii Tube version. */
+bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest_cap, bool *update_avail);
+
 /* Wii Tube Device Connect (4-digit TV code web remote) */
 bool YouTubeRemoteCreate(char *code_out, size_t code_cap, char *url_out, size_t url_cap, char *err_out, size_t err_cap);
-/* Returns: 1 = play video, 2 = stop, 0 = idle, -1 = error/expired */
+/* Returns: 1=play, 2=stop, 3=pause, 4=seek_back(-10s), 5=seek_fwd(+10s), 0=idle, -1=error/expired */
 int  YouTubeRemotePoll(const char *code, char *vid_out, size_t vid_cap, char *title_out, size_t title_cap);
+bool YouTubeRemoteReportState(const char *code, const char *state, const char *title, const char *videoId);
+void YouTubeSetActiveRemoteCode(const char *code);
+const char *YouTubeGetActiveRemoteCode();
 
 #endif /* _YOUTUBE_H_ */

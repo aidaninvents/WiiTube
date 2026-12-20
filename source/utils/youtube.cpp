@@ -791,13 +791,29 @@ int YouTubeSearch(const char *query)
         if (dsec && dsec < block_end)
             json_find_string(dsec, block_end, "simpleText", dur, sizeof(dur));
 
+        char views[48] = {0};
+        const char *vsec = strstr(scan, "\"viewCountText\":");
+        if (vsec && vsec < block_end)
+        {
+            if (!json_find_string(vsec, block_end, "simpleText", views, sizeof(views)))
+                json_find_string(vsec, block_end, "text", views, sizeof(views));
+        }
+
+        char subline[180];
+        if (author[0] && views[0])
+            snprintf(subline, sizeof(subline), "%s • %s", author, views);
+        else if (views[0])
+            snprintf(subline, sizeof(subline), "%s", views);
+        else
+            snprintf(subline, sizeof(subline), "%s", author[0] ? author : "YouTube");
+
         char uri[64];
         snprintf(uri, sizeof(uri), "yt://watch/%s", vid);
         char thumb[96];
         snprintf(thumb, sizeof(thumb), "https://i.ytimg.com/vi/%s/mqdefault.jpg", vid);
 
         add_yt_entry(uri, title, TYPE_FILE, ICON_PLAY, thumb,
-                     author[0] ? author : "YouTube", dur[0] ? dur : NULL);
+                     subline, dur[0] ? dur : NULL);
         added++;
     }
 
@@ -1225,6 +1241,18 @@ int YouTubeRemotePoll(const char *code, char *vid_out, size_t vid_cap, char *tit
         {
             res = 2;
         }
+        else if (strcmp(action, "pause") == 0)
+        {
+            res = 3;
+        }
+        else if (strcmp(action, "seek_back") == 0)
+        {
+            res = 4;
+        }
+        else if (strcmp(action, "seek_fwd") == 0)
+        {
+            res = 5;
+        }
         else if (strcmp(action, "expired") == 0 || strcmp(action, "error") == 0)
         {
             res = -1;
@@ -1232,4 +1260,257 @@ int YouTubeRemotePoll(const char *code, char *vid_out, size_t vid_cap, char *tit
     }
     mem2_free(resp, MEM2_OTHER);
     return res;
+}
+
+static char g_active_remote_code[8] = {0};
+
+void YouTubeSetActiveRemoteCode(const char *code)
+{
+    if (!code || strlen(code) != 4)
+        g_active_remote_code[0] = 0;
+    else
+    {
+        memcpy(g_active_remote_code, code, 4);
+        g_active_remote_code[4] = 0;
+    }
+}
+
+const char *YouTubeGetActiveRemoteCode()
+{
+    return g_active_remote_code[0] ? g_active_remote_code : NULL;
+}
+
+bool YouTubeRemoteReportState(const char *code, const char *state, const char *title, const char *videoId)
+{
+    if (!code || strlen(code) != 4 || !state || !state[0])
+        return false;
+
+    char base[128], api[256], body[512];
+    proxy_base_url(base, sizeof(base));
+    snprintf(api, sizeof(api), "%s/api/remote/state", base);
+
+    char safe_title[128] = {0};
+    if (title)
+    {
+        size_t j = 0;
+        for (size_t i = 0; title[i] && j < sizeof(safe_title) - 1; i++)
+        {
+            char c = title[i];
+            if (c == '"' || c == '\\') safe_title[j++] = ' ';
+            else if ((unsigned char)c >= 32) safe_title[j++] = c;
+        }
+        safe_title[j] = 0;
+    }
+
+    snprintf(body, sizeof(body),
+             "{\"code\":\"%s\",\"state\":\"%s\",\"title\":\"%s\",\"videoId\":\"%s\"}",
+             code, state, safe_title, videoId ? videoId : "");
+
+    char *resp = (char *)mem2_malloc(2048, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    u32 n = http_post_raw(api, "WiiTube/1.0.4.2", "application/json", NULL, body, resp, 2048, true, &status);
+    mem2_free(resp, MEM2_OTHER);
+    return (n > 0 && status == 200);
+}
+
+bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest_cap, bool *update_avail)
+{
+    if (latest_out && latest_cap > 0) latest_out[0] = 0;
+    if (update_avail) *update_avail = false;
+
+    char *resp = (char *)mem2_malloc(32768, MEM2_OTHER);
+    if (!resp) return false;
+
+    u32 status = 0;
+    u32 n = http_get_auth("https://api.github.com/repos/aidaninvents/WiiTube/releases/latest",
+                          "WiiTube/1.0.4.2", NULL, resp, 32768, &status);
+    if (n == 0 || status != 200)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return false;
+    }
+
+    char tag[48] = {0};
+    json_find_string(resp, resp + n, "tag_name", tag, sizeof(tag));
+    mem2_free(resp, MEM2_OTHER);
+
+    if (!tag[0]) return false;
+    const char *ver = (tag[0] == 'v' || tag[0] == 'V') ? tag + 1 : tag;
+    if (latest_out && latest_cap > 0)
+        snprintf(latest_out, latest_cap, "%s", ver);
+
+    if (update_avail && current_ver)
+    {
+        /* Compare dotted numeric versions (e.g. 1.0.4.2 vs 1.0.5) */
+        int a[4] = {0}, b[4] = {0};
+        sscanf(current_ver, "%d.%d.%d.%d", &a[0], &a[1], &a[2], &a[3]);
+        sscanf(ver, "%d.%d.%d.%d", &b[0], &b[1], &b[2], &b[3]);
+        for (int i = 0; i < 4; i++)
+        {
+            if (b[i] > a[i]) { *update_avail = true; break; }
+            if (b[i] < a[i]) { *update_avail = false; break; }
+        }
+    }
+    return true;
+}
+
+int YouTubeGetChannelVideos(YTVideoCard *out, int max_out)
+{
+    if (!out || max_out <= 0) return 0;
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0]) return 0;
+
+    char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
+    if (!resp) return 0;
+
+    u32 status = 0;
+    u32 n = http_get_auth(
+        "https://www.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true",
+        "WiiTube/1.0.4.2", tok, resp, 65536, &status);
+    if (n == 0 || status != 200)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return 0;
+    }
+
+    char uploads[64] = {0};
+    const char *rp = strstr(resp, "\"relatedPlaylists\"");
+    if (rp)
+        json_find_string(rp, resp + n, "uploads", uploads, sizeof(uploads));
+    if (!uploads[0])
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return 0;
+    }
+
+    char url[256];
+    snprintf(url, sizeof(url),
+        "https://www.googleapis.com/youtube/v3/playlistItems?part=snippet,contentDetails&maxResults=%d&playlistId=%s",
+        max_out > 20 ? 20 : max_out, uploads);
+    status = 0;
+    n = http_get_auth(url, "WiiTube/1.0.4.2", tok, resp, 65536, &status);
+    if (n == 0 || status != 200)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return 0;
+    }
+
+    int count = 0;
+    const char *scan = resp;
+    const char *end = resp + n;
+    while (count < max_out && scan < end)
+    {
+        const char *snip = strstr(scan, "\"snippet\"");
+        if (!snip) break;
+        const char *next_snip = strstr(snip + 9, "\"snippet\"");
+        const char *bend = next_snip ? next_snip : end;
+        scan = bend;
+
+        char vid[24] = {0};
+        const char *rid = strstr(snip, "\"resourceId\"");
+        if (rid && rid < bend)
+            json_find_string(rid, bend, "videoId", vid, sizeof(vid));
+        if (strlen(vid) != 11) continue;
+
+        memset(&out[count], 0, sizeof(out[count]));
+        strcpy(out[count].videoId, vid);
+        json_find_string(snip, bend, "title", out[count].title, sizeof(out[count].title));
+        if (!out[count].title[0])
+            snprintf(out[count].title, sizeof(out[count].title), "Video %s", vid);
+
+        char pub[32] = {0};
+        json_find_string(snip, bend, "publishedAt", pub, sizeof(pub));
+        if (strlen(pub) >= 10) pub[10] = 0;
+        snprintf(out[count].meta, sizeof(out[count].meta), "%s", pub[0] ? pub : "Uploaded");
+        snprintf(out[count].thumbUrl, sizeof(out[count].thumbUrl),
+                 "https://i.ytimg.com/vi/%s/mqdefault.jpg", vid);
+        count++;
+    }
+
+    mem2_free(resp, MEM2_OTHER);
+    return count;
+}
+
+int YouTubeSearchCards(const char *query, YTVideoCard *out, int max_out)
+{
+    if (!query || !query[0] || !out || max_out <= 0)
+        return 0;
+
+    char body[512];
+    snprintf(body, sizeof(body),
+        "{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20250101.00.00\","
+        "\"hl\":\"en\",\"gl\":\"US\"}},\"query\":\"%s\"}", query);
+
+    char *resp = (char *)mem2_malloc(YT_MAX_RESPONSE, MEM2_OTHER);
+    if (!resp) return 0;
+
+    u32 n = http_post_json(YT_SEARCH_URL, YT_WEB_UA, body, resp, YT_MAX_RESPONSE, true);
+    if (n == 0)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return 0;
+    }
+
+    int count = 0;
+    const char *scan = resp;
+    const char *resp_end = resp + n;
+    while (count < max_out && scan < resp_end)
+    {
+        const char *vr = strstr(scan, "\"videoRenderer\":");
+        if (!vr) break;
+        scan = vr + 16;
+        const char *next_vr = strstr(scan, "\"videoRenderer\":");
+        const char *block_end = next_vr ? next_vr : resp_end;
+        if (block_end - scan > 16384) block_end = scan + 16384;
+
+        char vid[24] = {0};
+        if (!json_find_string(scan, block_end, "videoId", vid, sizeof(vid)) || strlen(vid) != 11)
+            continue;
+
+        bool dup = false;
+        for (int i = 0; i < count; i++)
+            if (strcmp(out[i].videoId, vid) == 0) { dup = true; break; }
+        if (dup) continue;
+
+        memset(&out[count], 0, sizeof(out[count]));
+        strcpy(out[count].videoId, vid);
+
+        const char *tsec = strstr(scan, "\"title\":");
+        if (tsec && tsec < block_end)
+        {
+            if (!json_find_string(tsec, block_end, "text", out[count].title, sizeof(out[count].title)))
+                json_find_string(tsec, block_end, "simpleText", out[count].title, sizeof(out[count].title));
+        }
+        if (!out[count].title[0])
+            snprintf(out[count].title, sizeof(out[count].title), "Video %s", vid);
+
+        char views[48] = {0};
+        const char *vsec = strstr(scan, "\"viewCountText\":");
+        if (vsec && vsec < block_end)
+        {
+            if (!json_find_string(vsec, block_end, "simpleText", views, sizeof(views)))
+                json_find_string(vsec, block_end, "text", views, sizeof(views));
+        }
+        char dur[24] = {0};
+        const char *dsec = strstr(scan, "\"lengthText\":");
+        if (dsec && dsec < block_end)
+            json_find_string(dsec, block_end, "simpleText", dur, sizeof(dur));
+
+        if (views[0] && dur[0])
+            snprintf(out[count].meta, sizeof(out[count].meta), "%s  (%s)", views, dur);
+        else if (views[0])
+            snprintf(out[count].meta, sizeof(out[count].meta), "%s", views);
+        else if (dur[0])
+            snprintf(out[count].meta, sizeof(out[count].meta), "%s", dur);
+        else
+            snprintf(out[count].meta, sizeof(out[count].meta), "YouTube");
+
+        snprintf(out[count].thumbUrl, sizeof(out[count].thumbUrl),
+                 "https://i.ytimg.com/vi/%s/mqdefault.jpg", vid);
+        count++;
+    }
+
+    mem2_free(resp, MEM2_OTHER);
+    return count;
 }

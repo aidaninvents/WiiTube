@@ -131,6 +131,8 @@
 #include "nav_account_over_png.h"
 #include "nav_account_in_png.h"
 #include "nav_account_in_over_png.h"
+#include "nav_tv_png.h"
+#include "nav_tv_over_png.h"
 #include "nav_settings_png.h"
 #include "nav_settings_over_png.h"
 #include "nav_settings_on_png.h"

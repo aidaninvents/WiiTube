@@ -417,6 +417,17 @@ def _extract_video_id(text: str) -> str | None:
     return None
 
 
+STATE_LABELS = {
+    "idle": "Waiting for video...",
+    "loading": "Loading onto Wii...",
+    "playing": "Playing video",
+    "buffering": "Buffering...",
+    "paused": "Paused",
+    "complete": "Video complete",
+    "stopped": "Stopped",
+}
+
+
 @app.route("/api/remote/create", methods=["GET", "POST"])
 def remote_create():
     if _rate_limited(_client_ip()):
@@ -434,7 +445,12 @@ def remote_create():
                 break
         if not code:
             return jsonify({"error": "No pairing codes available."}), 503
-        _rooms[code] = {"ts": time.time(), "queue": deque(maxlen=10), "now": None}
+        _rooms[code] = {
+            "ts": time.time(),
+            "queue": deque(maxlen=20),
+            "now": None,
+            "status": "idle",
+        }
     return jsonify({
         "code": code,
         "remoteUrl": f"{_base_url()}/remote",
@@ -458,12 +474,18 @@ def remote_send():
             return jsonify({"error": "TV code not found or expired. Open Device Connect on Wii Tube."}), 404
         room["ts"] = time.time()
 
-    if action == "stop":
+    if action in ("stop", "pause", "seek_back", "seek_fwd"):
         with _rooms_lock:
             if code in _rooms:
-                _rooms[code]["queue"].append({"action": "stop"})
-                _rooms[code]["now"] = None
-        return jsonify({"status": "stopped", "message": "Stopped on TV"})
+                _rooms[code]["queue"].append({"action": action})
+                if action == "stop":
+                    _rooms[code]["status"] = "stopped"
+                    _rooms[code]["now"] = None
+                elif action == "pause":
+                    cur = _rooms[code].get("status", "playing")
+                    _rooms[code]["status"] = "playing" if cur == "paused" else "paused"
+                st = _rooms[code]["status"]
+        return jsonify({"status": st, "label": STATE_LABELS.get(st, st)})
 
     raw_input = str(data.get("input") or "").strip()
     if not raw_input:
@@ -489,14 +511,63 @@ def remote_send():
         if code in _rooms:
             _rooms[code]["queue"].append(cmd)
             _rooms[code]["now"] = cmd
+            _rooms[code]["status"] = "loading"
             _rooms[code]["ts"] = time.time()
 
     return jsonify({
-        "status": "playing",
+        "status": "loading",
+        "label": STATE_LABELS["loading"],
         "message": "Playing YouTube on TV",
         "videoId": vid,
         "title": title,
         "thumbnail": thumb,
+    })
+
+
+@app.route("/api/remote/state", methods=["POST"])
+def remote_state():
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code") or "").strip()
+    state = str(data.get("state") or "").strip().lower()
+    if not ROOM_CODE_RE.match(code) or state not in STATE_LABELS:
+        return jsonify({"error": "Invalid code or state"}), 400
+    with _rooms_lock:
+        room = _rooms.get(code)
+        if not room:
+            return jsonify({"error": "Room not found"}), 404
+        room["status"] = state
+        room["ts"] = time.time()
+        title = str(data.get("title") or "").strip()[:120]
+        vid = str(data.get("videoId") or "").strip()
+        if title and room.get("now") is not None:
+            room["now"]["title"] = title
+        elif title and VIDEO_ID_RE.match(vid):
+            room["now"] = {
+                "videoId": vid,
+                "title": title,
+                "thumbnail": f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg",
+            }
+    return jsonify({"ok": True, "status": state, "label": STATE_LABELS[state]})
+
+
+@app.route("/api/remote/status")
+def remote_status():
+    code = str(request.args.get("code") or "").strip()
+    if not ROOM_CODE_RE.match(code):
+        return jsonify({"error": "Invalid code"}), 400
+    with _rooms_lock:
+        _cleanup_rooms()
+        room = _rooms.get(code)
+        if not room:
+            return jsonify({"status": "expired", "label": "TV code expired"})
+        st = room.get("status", "idle")
+        now = room.get("now") or {}
+    return jsonify({
+        "status": st,
+        "label": STATE_LABELS.get(st, st),
+        "title": now.get("title", ""),
+        "thumbnail": now.get("thumbnail", ""),
+        "videoId": now.get("videoId", ""),
     })
 
 
@@ -525,17 +596,24 @@ REMOTE_HTML = """<!doctype html>
 <style>
   * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { margin: 0; background: #0f0f0f; color: #f1f1f1; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
-  .card { width: 100%; max-width: 420px; background: #1a1a1a; border: 1px solid #2e2e2e; border-radius: 16px; padding: 24px; }
-  h1 { margin: 0 0 6px; font-size: 22px; }
+  .card { width: 100%; max-width: 420px; background: #1a1a1a; border: 1px solid #303030; border-radius: 16px; padding: 24px; }
+  h1 { margin: 0 0 6px; font-size: 21px; }
   p { margin: 0 0 16px; color: #aaa; font-size: 14px; line-height: 1.4; }
   label { display: block; font-size: 12px; color: #bbb; margin: 12px 0 6px; text-transform: uppercase; letter-spacing: .04em; }
   input { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid #3a3a3a; background: #0f0f0f; color: #fff; font-size: 16px; outline: none; }
-  input:focus { border-color: #fff; }
-  button { width: 100%; margin-top: 16px; padding: 13px; border: none; border-radius: 999px; background: #fff; color: #0f0f0f; font-size: 15px; font-weight: 700; cursor: pointer; }
+  input:focus { border-color: #9e9e9e; }
+  button { width: 100%; margin-top: 14px; padding: 13px; border: none; border-radius: 999px; background: #fff; color: #0f0f0f; font-size: 15px; font-weight: 700; cursor: pointer; }
   button.secondary { background: #2c2c2c; color: #fff; margin-top: 10px; }
+  .controls { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 8px; margin-top: 12px; }
+  .controls button { margin-top: 0; padding: 12px 6px; font-size: 14px; border-radius: 12px; background: #2e2e2e; color: #fff; }
+  .controls button.main { background: #fff; color: #0f0f0f; }
   #now { display: none; text-align: center; }
-  #now img { width: 100%; border-radius: 10px; margin: 12px 0; }
-  .badge { display: inline-block; background: #1f3d28; color: #6ef08f; font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 999px; margin-bottom: 10px; }
+  #now img { width: 100%; border-radius: 10px; margin: 12px 0 6px; background: #111; }
+  .badge { display: inline-block; background: #262626; color: #d8d8d8; border: 1px solid #444; font-size: 12px; font-weight: 600; padding: 6px 14px; border-radius: 999px; margin-bottom: 10px; }
+  .badge.playing { background: #1f3d28; color: #6ef08f; border-color: #2f6b41; }
+  .badge.loading, .badge.buffering { background: #3b321b; color: #ffd479; border-color: #6b592c; }
+  .badge.complete { background: #243347; color: #8fc3ff; border-color: #3a5578; }
+  .sub { font-size: 12px; color: #888; margin-bottom: 8px; }
   .err { color: #ff7b7b; font-size: 13px; margin-top: 10px; min-height: 18px; }
 </style>
 </head>
@@ -552,11 +630,17 @@ REMOTE_HTML = """<!doctype html>
     <div id="err" class="err"></div>
   </div>
   <div id="now">
-    <div class="badge">Playing YouTube on TV</div>
+    <div id="status-badge" class="badge loading">Loading onto Wii...</div>
+    <div class="sub">Playing YouTube on TV</div>
     <h1 id="now-title">Video</h1>
     <img id="now-thumb" src="" alt="">
+    <div class="controls">
+      <button onclick="sendCmd('seek_back')">&#9194; -10s</button>
+      <button class="main" id="pp-btn" onclick="sendCmd('pause')">Pause / Play</button>
+      <button onclick="sendCmd('seek_fwd')">+10s &#9193;</button>
+    </div>
     <button class="secondary" onclick="showForm()">Play Another Video</button>
-    <button class="secondary" onclick="sendStop()">Stop TV</button>
+    <button class="secondary" onclick="sendCmd('stop')">Stop TV</button>
   </div>
 </div>
 <script>
@@ -565,7 +649,39 @@ const qEl = document.getElementById('q');
 const errEl = document.getElementById('err');
 const formView = document.getElementById('form-view');
 const nowView = document.getElementById('now');
+const badgeEl = document.getElementById('status-badge');
+const ppBtn = document.getElementById('pp-btn');
+let pollTimer = null;
+
 codeEl.value = localStorage.getItem('wt_code') || '';
+
+function setBadge(status, label) {
+  badgeEl.className = 'badge ' + (status || 'idle');
+  badgeEl.textContent = label || status || 'Waiting...';
+  if (status === 'paused') ppBtn.textContent = 'Play';
+  else if (status === 'playing') ppBtn.textContent = 'Pause';
+  else ppBtn.textContent = 'Pause / Play';
+}
+
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(async () => {
+    const code = codeEl.value.trim();
+    if (code.length !== 4) return;
+    try {
+      const r = await fetch('/api/remote/status?code=' + encodeURIComponent(code));
+      const d = await r.json();
+      setBadge(d.status, d.label);
+      if (d.title) document.getElementById('now-title').textContent = d.title;
+      if (d.thumbnail) document.getElementById('now-thumb').src = d.thumbnail;
+    } catch (e) {}
+  }, 1500);
+}
+
+function stopPolling() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
+
 async function sendPlay() {
   errEl.textContent = '';
   const code = codeEl.value.trim();
@@ -581,20 +697,28 @@ async function sendPlay() {
     if (!r.ok) { errEl.textContent = d.error || 'Could not send video.'; return; }
     document.getElementById('now-title').textContent = d.title || 'YouTube Video';
     document.getElementById('now-thumb').src = d.thumbnail || '';
+    setBadge('loading', 'Loading onto Wii...');
     formView.style.display = 'none';
     nowView.style.display = 'block';
+    startPolling();
   } catch (e) { errEl.textContent = 'Connection failed.'; }
 }
-async function sendStop() {
+
+async function sendCmd(action) {
   const code = codeEl.value.trim();
-  await fetch('/api/remote/send', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({code, action: 'stop'})
-  });
-  showForm();
+  try {
+    const r = await fetch('/api/remote/send', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({code, action})
+    });
+    const d = await r.json();
+    if (d.status) setBadge(d.status, d.label);
+    if (action === 'stop') { stopPolling(); showForm(); }
+  } catch (e) {}
 }
-function showForm() { nowView.style.display = 'none'; formView.style.display = 'block'; }
+
+function showForm() { stopPolling(); nowView.style.display = 'none'; formView.style.display = 'block'; }
 </script>
 </body>
 </html>
