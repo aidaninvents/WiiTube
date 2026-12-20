@@ -53,6 +53,13 @@ extern "C" {
 
 static char g_http_last_error[128] = {0};
 static void (*g_http_status_cb)(const char *) = NULL;
+static u32 g_http_read_timeout_ms = 15000;
+
+void http_set_read_timeout_ms(u32 ms)
+{
+	g_http_read_timeout_ms = (ms >= 5000 && ms <= 120000) ? ms : 15000;
+	tls_set_recv_timeout_ms((int)g_http_read_timeout_ms);
+}
 
 const char *http_last_error()
 {
@@ -848,7 +855,7 @@ static u32 http_do_request(const char *method, const char *url, const char *user
 
 	while (raw_len < raw_cap - 1)
 	{
-		if (ticks_to_millisecs(gettime() - read_start) > 15000)
+		if (ticks_to_millisecs(gettime() - read_start) > g_http_read_timeout_ms)
 			break;
 
 		u32 want = raw_cap - 1 - raw_len;

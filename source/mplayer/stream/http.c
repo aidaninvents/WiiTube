@@ -1006,7 +1006,8 @@ static int fixup_open(stream_t *stream,int seekable) {
 	int is_mp4_cacheable = (!is_icy && !is_ultravox && seekable && stream->end_pos > 0 &&
 	                        stream->streaming_ctrl->url && stream->streaming_ctrl->url->file &&
 	                        (strstr(stream->streaming_ctrl->url->file, ".mp4") != NULL ||
-	                         strstr(stream->streaming_ctrl->url->file, ".m4a") != NULL));
+	                         strstr(stream->streaming_ctrl->url->file, ".m4a") != NULL ||
+	                         strstr(stream->streaming_ctrl->url->file, "/stream/") != NULL));
 	if (is_gv || is_mp4_cacheable) {
 		if (!yt_cache_attach(stream) && is_gv) {
 			stream->streaming_ctrl->streaming_read = NULL;

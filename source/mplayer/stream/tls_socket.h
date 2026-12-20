@@ -24,6 +24,9 @@ int tls_last_error(void);
 /* Optional live status callback for handshake/IO progress. */
 void tls_set_status_cb(void (*cb)(const char *));
 
+/* Adjust recv timeout in milliseconds (default 10000 ms). */
+void tls_set_recv_timeout_ms(int ms);
+
 /* Non-blocking UDP DNS A-record resolver (8.8.8.8 / 1.1.1.1).
  * Writes IPv4 address in network byte order to *out_ip. Returns 1 on success, 0 on failure. */
 int tls_dns_resolve(const char *host, unsigned int *out_ip);

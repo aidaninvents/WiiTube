@@ -6,3 +6,6 @@ wiimc.dol
 wiimc.elf
 .project
 /executables/
+
+__pycache__/
+*.pyc

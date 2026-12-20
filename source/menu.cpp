@@ -6158,6 +6158,8 @@ static void MenuSettingsOnlineMedia()
 	sprintf(options.name[i++], "Banner Screensaver");
 	sprintf(options.name[i++], "Video Quality");
 	sprintf(options.name[i++], "Temp Video Cache");
+	sprintf(options.name[i++], "Proxy Mode");
+	sprintf(options.name[i++], "Proxy Server");
 
 	options.length = i;
 
@@ -6278,6 +6280,14 @@ static void MenuSettingsOnlineMedia()
 				if(WiiSettings.ytDiskCache > 1)
 					WiiSettings.ytDiskCache = 0;
 				break;
+			case 7:
+				WiiSettings.ytUseProxy += 1;
+				if(WiiSettings.ytUseProxy > 1)
+					WiiSettings.ytUseProxy = 0;
+				break;
+			case 8:
+				OnScreenKeyboard(WiiSettings.ytProxyUrl, sizeof(WiiSettings.ytProxyUrl));
+				break;
 		}
 
 		if(ret >= 0 || firstRun)
@@ -6323,6 +6333,8 @@ static void MenuSettingsOnlineMedia()
 				case 3: sprintf(options.value[5], "480p (High)"); break;
 			}
 			sprintf(options.value[6], "%s", WiiSettings.ytDiskCache ? "USB/SD (3-Section)" : "Off (RAM Stream)");
+			sprintf(options.value[7], "%s", WiiSettings.ytUseProxy ? "On (Full Videos)" : "Off (Direct)");
+			snprintf(options.value[8], 59, "%s", WiiSettings.ytProxyUrl);
 			optionBrowser.TriggerUpdate();
 		}
 

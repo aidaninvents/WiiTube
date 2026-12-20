@@ -22,5 +22,6 @@ u32 http_get_auth (const char *url, const char *user_agent, const char *auth_bea
 u32 http_get_fast (const char *url, char *out_buf, u32 maxsize);
 const char *http_last_error();
 void http_set_status_cb(void (*cb)(const char *));
+void http_set_read_timeout_ms(u32 ms);
 
 #endif

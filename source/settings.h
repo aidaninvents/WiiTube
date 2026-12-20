@@ -191,6 +191,8 @@ struct SWiiSettings {
 	int 	onlineBanners;
 	int 	ytQuality;
 	int 	ytDiskCache;
+	int 	ytUseProxy;
+	char	ytProxyUrl[128];
 	// Network
 	SMBSettings smbConf[MAX_SHARES];
 	FTPSettings ftpConf[MAX_SHARES];

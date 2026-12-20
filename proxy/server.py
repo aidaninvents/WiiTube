@@ -168,13 +168,15 @@ def _ensure_cached_mp4(video_id: str, quality: str) -> tuple[Path | None, dict, 
             os.utime(out_path, None)
             return out_path, {"id": video_id, "height": max_h}, None
 
-        # Prefer combined progressive H.264/AAC MP4, otherwise merge video+audio MP4.
-        fmt = (
-            f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}]/"
-            f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}]+bestaudio[ext=m4a]/"
-            f"best[ext=mp4][height<={max_h}]/"
-            f"worst[ext=mp4]"
-        )
+        # Try format candidates in order (adaptive H.264+AAC merged to MP4 first,
+        # then combined progressive MP4 fallbacks).
+        format_candidates = [
+            f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}]+bestaudio[ext=m4a]",
+            f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}]",
+            f"best[ext=mp4][height<={max_h}]",
+            "bestvideo[ext=mp4][height<=360]+bestaudio[ext=m4a]",
+            "best[ext=mp4]",
+        ]
 
         # Quick metadata check to avoid excessively long downloads filling disk
         meta_opts = {
@@ -193,29 +195,37 @@ def _ensure_cached_mp4(video_id: str, quality: str) -> tuple[Path | None, dict, 
         if MAX_VIDEO_DURATION_SEC > 0 and dur > MAX_VIDEO_DURATION_SEC:
             return None, {}, f"Video exceeds {MAX_VIDEO_DURATION_SEC // 60} min proxy limit."
 
-        dl_opts = {
-            "quiet": True,
-            "no_warnings": True,
-            "format": fmt,
-            "outtmpl": str(tmp_path),
-            "merge_output_format": "mp4",
-            "overwrites": True,
-            "socket_timeout": 20,
-            "retries": 2,
-            "postprocessor_args": {"ffmpeg": ["-movflags", "+faststart"]},
-        }
-        try:
-            if tmp_path.exists():
-                tmp_path.unlink()
-            with yt_dlp.YoutubeDL(dl_opts) as ydl:
-                ydl.download([f"https://www.youtube.com/watch?v={video_id}"])
-        except Exception as exc:
+        last_err = None
+        for fmt in format_candidates:
+            dl_opts = {
+                "quiet": True,
+                "no_warnings": True,
+                "format": fmt,
+                "outtmpl": str(tmp_path),
+                "merge_output_format": "mp4",
+                "overwrites": True,
+                "socket_timeout": 20,
+                "retries": 2,
+                "postprocessor_args": {"ffmpeg": ["-movflags", "+faststart"]},
+            }
             try:
                 if tmp_path.exists():
                     tmp_path.unlink()
-            except OSError:
-                pass
-            return None, {}, f"Failed to download stream: {str(exc)[:180]}"
+                with yt_dlp.YoutubeDL(dl_opts) as ydl:
+                    ydl.download([f"https://www.youtube.com/watch?v={video_id}"])
+                if tmp_path.exists() and tmp_path.stat().st_size > 1024:
+                    last_err = None
+                    break
+            except Exception as exc:
+                last_err = str(exc)[:180]
+                try:
+                    if tmp_path.exists():
+                        tmp_path.unlink()
+                except OSError:
+                    pass
+
+        if last_err is not None:
+            return None, {}, f"Failed to download stream: {last_err}"
 
         if not tmp_path.exists() or tmp_path.stat().st_size == 0:
             return None, {}, "Downloaded file was empty."

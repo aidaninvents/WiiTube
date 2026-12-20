@@ -993,6 +993,57 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
     memcpy(id11, vid, 11);
     id11[11] = 0;
 
+    /* If Proxy Mode is enabled, resolve a full-length progressive MP4 via the configured proxy server. */
+    if (WiiSettings.ytUseProxy && WiiSettings.ytProxyUrl[0])
+    {
+        char base[128];
+        strncpy(base, WiiSettings.ytProxyUrl, sizeof(base) - 1);
+        base[sizeof(base) - 1] = 0;
+        size_t blen = strlen(base);
+        while (blen > 0 && base[blen - 1] == '/')
+            base[--blen] = 0;
+
+        char proxy_api[256];
+        int q = (WiiSettings.ytQuality >= 0 && WiiSettings.ytQuality <= 3) ? WiiSettings.ytQuality : 2;
+        snprintf(proxy_api, sizeof(proxy_api), "%s/api/stream?id=%s&q=%d", base, id11, q);
+
+        char *presp = (char *)mem2_malloc(16384, MEM2_OTHER);
+        if (presp)
+        {
+            u32 pstatus = 0;
+            http_set_read_timeout_ms(60000);
+            u32 pn = http_get_auth(proxy_api, "WiiTube/1.0.4", NULL, presp, 16384, &pstatus);
+            http_set_read_timeout_ms(15000);
+
+            if (pn > 0 && pstatus == 200)
+            {
+                const char *pend = presp + pn;
+                json_find_string(presp, pend, "streamUrl", out->videoUrl, sizeof(out->videoUrl));
+                json_find_string(presp, pend, "title", out->title, sizeof(out->title));
+                if (out->videoUrl[0])
+                {
+                    strncpy(out->userAgent, "WiiTube/1.0.4", sizeof(out->userAgent) - 1);
+                    out->audioUrl[0] = 0; /* combined H.264+AAC MP4 from proxy */
+                    mem2_free(presp, MEM2_OTHER);
+                    return true;
+                }
+            }
+            if (pn > 0)
+            {
+                const char *pend = presp + pn;
+                json_find_string(presp, pend, "error", out->error, sizeof(out->error));
+            }
+            mem2_free(presp, MEM2_OTHER);
+            if (!out->error[0])
+            {
+                const char *he = http_last_error();
+                snprintf(out->error, sizeof(out->error), "Proxy error: %s",
+                         (he && he[0]) ? he : "Try another quality or switch to Direct mode.");
+            }
+            return false;
+        }
+    }
+
     char body[512];
     snprintf(body, sizeof(body),
         "{\"context\":{\"client\":{\"clientName\":\"ANDROID\",\"clientVersion\":\"20.10.38\","

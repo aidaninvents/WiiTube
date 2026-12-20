@@ -2,7 +2,8 @@
 
 A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **no computer proxy required**.
 
-- **Latest Release:** [Wii Tube 1.0.3](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.3)
+- **Latest Release:** [Wii Tube 1.0.4](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4)
+- **Public Proxy Server:** `https://wiitube-proxy-production.up.railway.app` *(hosted on Railway; configurable or toggleable to Direct mode in Settings)*
 - **Homebrew Browser (OSC):** [Submission PR #238](https://github.com/OpenShopChannel/Apps/pull/238) *(pending maintainer review)*
 - **Repository:** https://github.com/aidaninvents/WiiTube
 - **License:** GPL
@@ -25,7 +26,7 @@ A dark, `www.youtube.com/tv`-inspired YouTube player for the Nintendo Wii — **
 
 ## Installation
 
-1. Download **`WiiTube.zip`** from the [v1.0.3 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.3).
+1. Download **`WiiTube.zip`** from the [v1.0.4 Release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4).
 2. Extract it to the root of your SD card or FAT32 USB drive so the files are at `apps/wiitube/boot.dol`, `icon.png`, and `meta.xml`.
 3. Launch **Wii Tube** from the Homebrew Channel (or open `apps/wiitube/boot.dol` in **Dolphin Emulator**).
 
@@ -72,6 +73,12 @@ gh workflow run build.yml --ref master
 ---
 
 ## Changelog
+
+### 1.0.4
+- Added public **Wii Tube Proxy Server** (`proxy/`, deployed on Railway at `https://wiitube-proxy-production.up.railway.app`) with full `206 Partial Content` byte-range streaming past 1 MB and `ffmpeg` `+faststart` remuxing.
+- Added **Proxy Mode** (`On (Full Videos)` / `Off (Direct)`) and **Proxy Server** URL editor in **Settings → Online Media**.
+- Extended the **3-section USB/SD temp video cache** to cache `/stream/` MP4 URLs from the proxy while watching.
+- Added configurable read timeout (`http_set_read_timeout_ms`) so uncached videos can finish preparing on the proxy without timing out prematurely.
 
 ### 1.0.3
 - Added **Video Quality** setting in **Settings → Online Media** (`144p (Longest)`, `240p (Low)`, `360p (Balanced)`, `480p (High)`) to pick lower resolutions for smoother Wii decode and longer playback per MB.

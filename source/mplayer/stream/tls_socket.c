@@ -21,6 +21,12 @@
 #define TLS_CHUNK_MAX     2048
 #define IOS_EAGAIN        (-56)
 #define TLS_IO_TIMEOUT_MS 10000
+static int g_tls_recv_timeout_ms = TLS_IO_TIMEOUT_MS;
+
+void tls_set_recv_timeout_ms(int ms)
+{
+    g_tls_recv_timeout_ms = (ms >= 5000 && ms <= 120000) ? ms : TLS_IO_TIMEOUT_MS;
+}
 
 /*
  * Minimal X.509 "accept-leaf-pubkey" verifier.
@@ -354,7 +360,7 @@ static int sock_read_cb(void *ctx, unsigned char *buf, size_t len)
             return -1;
         }
         if (r == IOS_EAGAIN || r == -11) {
-            if (ticks_to_millisecs(gettime() - start) > TLS_IO_TIMEOUT_MS) {
+            if (ticks_to_millisecs(gettime() - start) > g_tls_recv_timeout_ms) {
                 if (!slot->handshake_done)
                     tls_status("3b/5 TLS recv timeout");
                 return -1;
@@ -389,7 +395,7 @@ static int sock_write_cb(void *ctx, const unsigned char *buf, size_t len)
         if (w > 0)
             return w;
         if (w == 0 || w == IOS_EAGAIN || w == -11) {
-            if (ticks_to_millisecs(gettime() - start) > TLS_IO_TIMEOUT_MS) {
+            if (ticks_to_millisecs(gettime() - start) > g_tls_recv_timeout_ms) {
                 if (!slot->handshake_done) {
                     snprintf(msg, sizeof(msg), "3a/5 TLS send timeout (%d)", w);
                     tls_status(msg);

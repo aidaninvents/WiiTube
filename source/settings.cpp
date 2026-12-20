@@ -393,6 +393,8 @@ prepareSettingsData ()
 	createXMLSetting("onlineBanners", "Online Screensaver", toStr(WiiSettings.onlineBanners));
 	createXMLSetting("ytQuality", "Video Quality", toStr(WiiSettings.ytQuality));
 	createXMLSetting("ytDiskCache", "USB/SD Temp Video Cache", toStr(WiiSettings.ytDiskCache));
+	createXMLSetting("ytUseProxy", "Use Proxy Server", toStr(WiiSettings.ytUseProxy));
+	createXMLSetting("ytProxyUrl", "Proxy Server URL", WiiSettings.ytProxyUrl);
 	// Network
 	createXMLSection("Network", "Network Settings");
 	for(int i=0; i<MAX_SHARES; i++)
@@ -814,6 +816,8 @@ void DefaultSettings ()
 	WiiSettings.onlineBanners = 1;
 	WiiSettings.ytQuality = 2;
 	WiiSettings.ytDiskCache = 1;
+	WiiSettings.ytUseProxy = 1;
+	strcpy(WiiSettings.ytProxyUrl, "https://wiitube-proxy-production.up.railway.app");
 	// Network
 	for(int i=0; i<MAX_SHARES; i++)
 	{
@@ -989,6 +993,12 @@ static void FixInvalidSettings()
 
 	if(WiiSettings.ytDiskCache < 0 || WiiSettings.ytDiskCache > 1)
 		WiiSettings.ytDiskCache = 1;
+
+	if(WiiSettings.ytUseProxy < 0 || WiiSettings.ytUseProxy > 1)
+		WiiSettings.ytUseProxy = 1;
+
+	if(!WiiSettings.ytProxyUrl[0])
+		strcpy(WiiSettings.ytProxyUrl, "https://wiitube-proxy-production.up.railway.app");
 
 	// Network
 	for(int i=0; i<MAX_SHARES; i++)
@@ -1328,6 +1338,8 @@ static bool LoadSettingsFile(char * filepath)
 				loadXMLSetting(&WiiSettings.onlineBanners, "onlineBanners");
 				loadXMLSetting(&WiiSettings.ytQuality, "ytQuality");
 				loadXMLSetting(&WiiSettings.ytDiskCache, "ytDiskCache");
+				loadXMLSetting(&WiiSettings.ytUseProxy, "ytUseProxy");
+				loadXMLSetting(WiiSettings.ytProxyUrl, "ytProxyUrl", sizeof(WiiSettings.ytProxyUrl));
 				// Network
 				
 				for(int i=0; i<MAX_SHARES; i++)
