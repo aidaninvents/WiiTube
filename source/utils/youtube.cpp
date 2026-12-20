@@ -7,6 +7,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <malloc.h>
 #include <string.h>
 #include <ctype.h>
 #include <unistd.h>
@@ -14,13 +15,13 @@
 #include <gccore.h>
 #include <ogc/lwp_watchdog.h>
 
+#include "wiimc.h"
 #include "http.h"
 #include "filebrowser.h"
 #include "unzip/unzip.h"
-#include "mem2_manager.h"
 #include "menu.h"
 #include "settings.h"
-#include "wiimc.h"
+#include "mem2_manager.h"
 
 #define YT_SEARCH_URL       "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
 #define YT_PLAYER_URL       "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
