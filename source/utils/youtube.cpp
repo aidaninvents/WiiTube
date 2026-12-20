@@ -11,6 +11,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <unistd.h>
+#include <dirent.h>
 #include <sys/stat.h>
 #include <gccore.h>
 #include <ogc/lwp_watchdog.h>
@@ -1421,6 +1422,104 @@ static bool extract_one_to_file(unzFile uf, const char *dst_path, u32 *out_bytes
     return ok;
 }
 
+static void strip_trailing_slashes(char *path)
+{
+    if (!path) return;
+    size_t len = strlen(path);
+    while (len > 1 && (path[len - 1] == '/' || path[len - 1] == '\\'))
+        path[--len] = 0;
+}
+
+static bool get_parent_dir(const char *path, char *out, size_t cap)
+{
+    if (!path || !out || cap == 0) return false;
+    snprintf(out, cap, "%s", path);
+    strip_trailing_slashes(out);
+    char *slash = strrchr(out, '/');
+    if (!slash) return false;
+    *slash = 0;
+    return out[0] != 0;
+}
+
+static bool copy_file_checked(const char *src, const char *dst)
+{
+    struct stat st;
+    if (stat(src, &st) != 0 || st.st_size < 0)
+        return false;
+
+    FILE *in = fopen(src, "rb");
+    if (!in) return false;
+    FILE *out = fopen(dst, "wb");
+    if (!out) { fclose(in); return false; }
+
+    u8 *buf = (u8 *)mem2_malloc(32768, MEM2_OTHER);
+    if (!buf) { fclose(in); fclose(out); unlink(dst); return false; }
+
+    size_t got, total = 0;
+    bool ok = true;
+    while ((got = fread(buf, 1, 32768, in)) > 0)
+    {
+        if (fwrite(buf, 1, got, out) != got) { ok = false; break; }
+        total += got;
+    }
+    if (ferror(in)) ok = false;
+    mem2_free(buf, MEM2_OTHER);
+    fclose(in);
+    if (fflush(out) != 0) ok = false;
+    if (fclose(out) != 0) ok = false;
+
+    if (!ok || (off_t)total != st.st_size)
+    {
+        unlink(dst);
+        return false;
+    }
+    return true;
+}
+
+static void remove_dir_flat(const char *dir_path)
+{
+    DIR *dp = opendir(dir_path);
+    if (!dp) return;
+    struct dirent *de;
+    char child[320];
+    while ((de = readdir(dp)) != NULL)
+    {
+        if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0)
+            continue;
+        snprintf(child, sizeof(child), "%s/%s", dir_path, de->d_name);
+        unlink(child);
+    }
+    closedir(dp);
+    rmdir(dir_path);
+}
+
+void YouTubeCleanupOldUpdate()
+{
+    const char *roots[5] = {
+        appPath[0] ? appPath : NULL,
+        "sd1:/apps/wiitube",
+        "usb1:/apps/wiitube",
+        "sd:/apps/wiitube",
+        "usb:/apps/wiitube"
+    };
+    for (int i = 0; i < 5; i++)
+    {
+        if (!roots[i] || !roots[i][0]) continue;
+        char cur[180], parent[180], old_dir[220], new_dir[220], zip_path[220];
+        snprintf(cur, sizeof(cur), "%s", roots[i]);
+        strip_trailing_slashes(cur);
+        snprintf(zip_path, sizeof(zip_path), "%s/update.zip", cur);
+        unlink(zip_path);
+        if (get_parent_dir(cur, parent, sizeof(parent)))
+        {
+            snprintf(old_dir, sizeof(old_dir), "%s/wiitube_old", parent);
+            snprintf(new_dir, sizeof(new_dir), "%s/wiitube_new", parent);
+            remove_dir_flat(old_dir);
+            remove_dir_flat(new_dir);
+        }
+    }
+}
+
 bool YouTubeDownloadUpdate(const char *zip_url, char *err_out, size_t err_cap)
 {
     if (err_out && err_cap > 0) err_out[0] = 0;
@@ -1444,11 +1543,14 @@ bool YouTubeDownloadUpdate(const char *zip_url, char *err_out, size_t err_cap)
     for (int i = 0; i < 5; i++)
     {
         if (!dirs[i] || !dirs[i][0]) continue;
-        snprintf(zip_path, sizeof(zip_path), "%s/update.zip", dirs[i]);
+        char clean[160];
+        snprintf(clean, sizeof(clean), "%s", dirs[i]);
+        strip_trailing_slashes(clean);
+        snprintf(zip_path, sizeof(zip_path), "%s/update.zip", clean);
         zfp = fopen(zip_path, "wb");
         if (zfp)
         {
-            snprintf(target_dir, sizeof(target_dir), "%s", dirs[i]);
+            snprintf(target_dir, sizeof(target_dir), "%s", clean);
             break;
         }
     }
@@ -1458,7 +1560,7 @@ bool YouTubeDownloadUpdate(const char *zip_url, char *err_out, size_t err_cap)
         return false;
     }
 
-    char url_copy[512];
+    char url_copy[1024];
     snprintf(url_copy, sizeof(url_copy), "%s", zip_url);
     u32 dl_bytes = http_request(url_copy, zfp, NULL, 15 * 1024 * 1024, false);
     fflush(zfp);
@@ -1478,18 +1580,37 @@ bool YouTubeDownloadUpdate(const char *zip_url, char *err_out, size_t err_cap)
         return false;
     }
 
+    /* Stage new build in sibling folder <apps>/wiitube_new */
+    char apps_dir[160] = {0};
+    if (!get_parent_dir(target_dir, apps_dir, sizeof(apps_dir)))
+    {
+        unlink(zip_path);
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Invalid app directory path.");
+        return false;
+    }
+
+    char new_dir[200], old_dir[200];
+    snprintf(new_dir, sizeof(new_dir), "%s/wiitube_new", apps_dir);
+    snprintf(old_dir, sizeof(old_dir), "%s/wiitube_old", apps_dir);
+    remove_dir_flat(new_dir);
+    mkdir(new_dir, 0777);
+
+    ShowAction("Extracting update...");
     unzFile uf = unzOpen(zip_path);
     if (!uf)
     {
         unlink(zip_path);
+        remove_dir_flat(new_dir);
+        CancelAction();
         if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Downloaded zip could not be opened.");
         return false;
     }
 
-    char dol_new[220], icon_new[220], meta_new[220];
-    snprintf(dol_new, sizeof(dol_new), "%s/boot.dol.new", target_dir);
-    snprintf(icon_new, sizeof(icon_new), "%s/icon.png.new", target_dir);
-    snprintf(meta_new, sizeof(meta_new), "%s/meta.xml.new", target_dir);
+    char dol_new[240], icon_new[240], meta_new[240], cfgex_new[240];
+    snprintf(dol_new, sizeof(dol_new), "%s/boot.dol", new_dir);
+    snprintf(icon_new, sizeof(icon_new), "%s/icon.png", new_dir);
+    snprintf(meta_new, sizeof(meta_new), "%s/meta.xml", new_dir);
+    snprintf(cfgex_new, sizeof(cfgex_new), "%s/oauth.cfg.example", new_dir);
 
     u32 dol_size = 0;
     bool got_dol = false, got_icon = false, got_meta = false;
@@ -1503,16 +1624,21 @@ bool YouTubeDownloadUpdate(const char *zip_url, char *err_out, size_t err_cap)
             if (unzGetCurrentFileInfo(uf, &info, name, sizeof(name) - 1, NULL, 0, NULL, 0) != UNZ_OK)
                 break;
 
-            /* Normalize any backslash paths just in case */
             for (char *p = name; *p; p++)
                 if (*p == '\\') *p = '/';
 
-            if (strstr(name, "boot.dol") != NULL && name[strlen(name) - 1] != '/')
+            size_t nlen = strlen(name);
+            if (nlen == 0 || name[nlen - 1] == '/')
+                continue;
+
+            if (strstr(name, "boot.dol") != NULL)
                 got_dol = extract_one_to_file(uf, dol_new, &dol_size);
-            else if (strstr(name, "icon.png") != NULL && name[strlen(name) - 1] != '/')
+            else if (strstr(name, "icon.png") != NULL)
                 got_icon = extract_one_to_file(uf, icon_new, NULL);
-            else if (strstr(name, "meta.xml") != NULL && name[strlen(name) - 1] != '/')
+            else if (strstr(name, "meta.xml") != NULL)
                 got_meta = extract_one_to_file(uf, meta_new, NULL);
+            else if (strstr(name, "oauth.cfg.example") != NULL)
+                extract_one_to_file(uf, cfgex_new, NULL);
         } while (unzGoToNextFile(uf) == UNZ_OK);
     }
     unzClose(uf);
@@ -1520,22 +1646,89 @@ bool YouTubeDownloadUpdate(const char *zip_url, char *err_out, size_t err_cap)
 
     if (!got_dol || dol_size < 1024 * 1024)
     {
-        unlink(dol_new);
-        unlink(icon_new);
-        unlink(meta_new);
-        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Invalid boot.dol in update zip.");
+        remove_dir_flat(new_dir);
+        CancelAction();
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Invalid boot.dol in update zip (%u B).", (unsigned)dol_size);
         return false;
     }
 
-    char dol_dst[220], icon_dst[220], meta_dst[220];
-    snprintf(dol_dst, sizeof(dol_dst), "%s/boot.dol", target_dir);
-    snprintf(icon_dst, sizeof(icon_dst), "%s/icon.png", target_dir);
-    snprintf(meta_dst, sizeof(meta_dst), "%s/meta.xml", target_dir);
+    /* Copy user config & settings into wiitube_new before swapping */
+    const char *keep_files[] = {
+        "oauth.cfg",
+        "settings.xml",
+        "onlinemedia.xml",
+        "restore_points",
+        NULL
+    };
+    for (int i = 0; keep_files[i] != NULL; i++)
+    {
+        char src[240], dst[240];
+        struct stat st;
+        snprintf(src, sizeof(src), "%s/%s", target_dir, keep_files[i]);
+        snprintf(dst, sizeof(dst), "%s/%s", new_dir, keep_files[i]);
+        if (stat(src, &st) == 0)
+        {
+            if (!copy_file_checked(src, dst) && strcmp(keep_files[i], "oauth.cfg") == 0)
+            {
+                remove_dir_flat(new_dir);
+                CancelAction();
+                if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Failed to copy oauth.cfg to new folder.");
+                return false;
+            }
+        }
+    }
 
-    unlink(dol_dst);
-    rename(dol_new, dol_dst);
-    if (got_icon) { unlink(icon_dst); rename(icon_new, icon_dst); }
-    if (got_meta) { unlink(meta_dst); rename(meta_new, meta_dst); }
+    /* Try atomic folder swap: target -> wiitube_old, wiitube_new -> target.
+     * wiitube_old is deleted automatically on the next launch. */
+    remove_dir_flat(old_dir);
+    bool installed = false;
+    if (rename(target_dir, old_dir) == 0)
+    {
+        if (rename(new_dir, target_dir) == 0)
+        {
+            installed = true;
+        }
+        else
+        {
+            /* Roll back immediately so the app is never left missing */
+            rename(old_dir, target_dir);
+        }
+    }
+
+    /* Fallback if FAT32/USB refuses renaming the active folder: verified file copy */
+    if (!installed)
+    {
+        char dol_dst[240], icon_dst[240], meta_dst[240];
+        snprintf(dol_dst, sizeof(dol_dst), "%s/boot.dol", target_dir);
+        snprintf(icon_dst, sizeof(icon_dst), "%s/icon.png", target_dir);
+        snprintf(meta_dst, sizeof(meta_dst), "%s/meta.xml", target_dir);
+
+        if (copy_file_checked(dol_new, dol_dst))
+        {
+            if (got_icon) copy_file_checked(icon_new, icon_dst);
+            if (got_meta) copy_file_checked(meta_new, meta_dst);
+            installed = true;
+        }
+        remove_dir_flat(new_dir);
+    }
+
+    CancelAction();
+
+    if (!installed)
+    {
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Could not replace boot.dol on disk.");
+        return false;
+    }
+
+    /* Final verification on disk before reporting success */
+    char final_dol[240];
+    struct stat fst;
+    snprintf(final_dol, sizeof(final_dol), "%s/boot.dol", target_dir);
+    if (stat(final_dol, &fst) != 0 || (u32)fst.st_size != dol_size)
+    {
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Update verification failed after install.");
+        return false;
+    }
     return true;
 }
 

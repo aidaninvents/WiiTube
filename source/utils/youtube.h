@@ -79,8 +79,10 @@ int YouTubeSearchCards(const char *query, YTVideoCard *out, int max_out);
 bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest_cap,
                         char *dl_url_out, size_t dl_url_cap, bool *update_avail);
 
-/* Download WiiTube.zip and safely extract boot.dol/icon.png/meta.xml in place. */
+/* Download WiiTube.zip into a sibling wiitube_new folder, copy oauth.cfg and
+ * settings.xml, verify boot.dol, and swap into place (wiitube_old cleaned on next launch). */
 bool YouTubeDownloadUpdate(const char *zip_url, char *err_out, size_t err_cap);
+void YouTubeCleanupOldUpdate();
 
 /* Wii Tube Device Connect (4-digit TV code web remote) */
 bool YouTubeRemoteCreate(char *code_out, size_t code_cap, char *url_out, size_t url_cap, char *err_out, size_t err_cap);

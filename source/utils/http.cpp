@@ -685,6 +685,7 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 		u8 * fbuffer = (u8 *) http_malloc(bufSize);
 		if(fbuffer)
 		{
+			int last_pct = -1;
 			while (bytesLeft > 0)
 			{
 				if (bytesLeft < bufSize)
@@ -703,8 +704,15 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 				if (!res)
 					break;
 
-				if(!silent)
-					ShowProgress("Downloading...", (content_length - bytesLeft), content_length);
+				if(!silent && content_length > 0)
+				{
+					int pct = (int)((u64)(content_length - bytesLeft) * 100ULL / (u64)content_length);
+					if (pct != last_pct)
+					{
+						last_pct = pct;
+						ShowProgress("Downloading...", (content_length - bytesLeft), content_length);
+					}
+				}
 			}
 			http_free(fbuffer);
 		}

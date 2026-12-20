@@ -12,7 +12,7 @@
 #include "network.h"
 
 #define APPNAME			"Wii Tube"
-#define APPVERSION		"1.0.4.9"
+#define APPVERSION		"1.0.4.10"
 #define APPFOLDER		"wiitube"
 
 enum {

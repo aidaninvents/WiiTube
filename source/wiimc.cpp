@@ -1130,6 +1130,7 @@ int main(int argc, char *argv[])
 
 	FindAppPath(); // Initialize SD and USB devices and look for apps/wiimc
 	yt_cache_cleanup_all(); // Delete any leftover temp cache files from previous run
+	YouTubeCleanupOldUpdate(); // Delete leftover wiitube_old/wiitube_new from previous update
 	
 	StartNetworkThread(); //to set net heap aside MEM2 area
 	usleep(100); //force network thread execution
