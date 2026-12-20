@@ -346,25 +346,6 @@ void YouTubeShowHome()
 {
     ResetFiles();
     strcpy(browser.dir, "yt://home");
-
-    add_yt_entry("yt://feed/popular trending videos 2026", "Recommended", TYPE_FOLDER, ICON_HOME,
-                 NULL, "Recommended videos from YouTube.", NULL);
-    add_yt_entry("yt://feed/trending music videos", "Trending & Popular", TYPE_FOLDER, ICON_TRENDING,
-                 NULL, "Popular videos on YouTube.", NULL);
-    add_yt_entry("yt://feed/official music video", "Music", TYPE_FOLDER, ICON_MUSIC,
-                 NULL, "Music videos and live performances.", NULL);
-    add_yt_entry("yt://feed/nintendo gaming", "Gaming", TYPE_FOLDER, ICON_GAMING,
-                 NULL, "Gaming videos and highlights.", NULL);
-    add_yt_entry("yt://feed/wii homebrew", "Tech & Wii Homebrew", TYPE_FOLDER, ICON_TECH,
-                 NULL, "Wii homebrew demos and tech videos.", NULL);
-    add_yt_entry("yt://remote", "Device Connect (TV Code)", TYPE_FOLDER, ICON_TECH,
-                 NULL, "Pair your phone browser with a 4-digit TV code.", NULL);
-    add_yt_entry("yt://watch/aqz-KE-bpKQ", "Big Buck Bunny (Test Stream)", TYPE_FILE, ICON_PLAY,
-                 "https://i.ytimg.com/vi/aqz-KE-bpKQ/mqdefault.jpg",
-                 "Quick H.264/AAC playback test (Blender Foundation).", "9:56");
-    add_yt_entry("yt://watch/jNQXAC9IVRw", "Me at the zoo (Test Stream)", TYPE_FILE, ICON_PLAY,
-                 "https://i.ytimg.com/vi/jNQXAC9IVRw/mqdefault.jpg",
-                 "Short H.264/AAC playback test.", "0:19");
     browser.selIndex = browser.first;
     browser.pageIndex = 0;
 }
