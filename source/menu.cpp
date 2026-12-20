@@ -2962,7 +2962,7 @@ static void *ThumbThread (void *arg)
 						int read = 0;
 						yggNoUpdate = false;
 						
-						read = browser.selIndex->tunein != NULL ?
+						read = (browser.selIndex && browser.selIndex->tunein != NULL) ?
 							http_request(browser.selIndex->tunein, NULL, upArt, 1024*8, SILENT) : 0;
 							//http_request("https://yggdrasilradio.net/api/", NULL, upArt, 1024*8, SILENT) : 0;
 						char *pCh = NULL;
@@ -3151,7 +3151,7 @@ static void *ThumbThread (void *arg)
 						//printf("give me info: %s", finalArt);
 						//artFailed = false;
 						if(artFailed) {
-							if(browser.selIndex->image)
+							if(browser.selIndex && browser.selIndex->image)
 								sprintf(finalArt, "%s", browser.selIndex->image);
 							//else
 								//finalArt[0] = '\0';
@@ -3715,7 +3715,8 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		gridWin.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 		gridWin.SetPosition(paneX, paneY);
 
-		GuiImage bgFill(paneW, paneH, (GXColor){15, 15, 15, 255});
+		GuiImage bgFill(4, 4, (GXColor){15, 15, 15, 255});
+		bgFill.SetScale(paneW, paneH);
 		gridWin.Append(&bgFill);
 
 		int titleY = chHeader ? 18 : 8;
@@ -3760,7 +3761,8 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			chBio.SetMaxWidth(paneW - 140);
 			gridWin.Append(&chBio);
 
-			GuiImage hdrLine(paneW - 48, 2, (GXColor){96, 96, 96, 255});
+			GuiImage hdrLine(4, 4, (GXColor){96, 96, 96, 255});
+			hdrLine.SetScale(paneW - 48, 2);
 			hdrLine.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 			hdrLine.SetPosition(24, 110);
 			gridWin.Append(&hdrLine);
@@ -3813,8 +3815,10 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			int cx = marginX + col * (cardW + colGap);
 			int cy = gridStartY + row * (cardH + rowGap);
 
-			cardBg[k] = new GuiImage(cardW, cardH, (GXColor){28, 28, 28, 255});
-			cardBgOver[k] = new GuiImage(cardW, cardH, (GXColor){220, 220, 220, 255});
+			cardBg[k] = new GuiImage(4, 4, (GXColor){28, 28, 28, 255});
+			cardBg[k]->SetScale(cardW, cardH);
+			cardBgOver[k] = new GuiImage(4, 4, (GXColor){220, 220, 220, 255});
+			cardBgOver[k]->SetScale(cardW, cardH);
 
 			cardBtn[k] = new GuiButton(cardW, cardH);
 			cardBtn[k]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
@@ -3846,8 +3850,10 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		}
 
 		/* Bottom controls inside pane */
-		GuiImage prevBg(104, 30, (GXColor){45, 45, 45, 255});
-		GuiImage prevBgO(104, 30, (GXColor){230, 230, 230, 255});
+		GuiImage prevBg(4, 4, (GXColor){45, 45, 45, 255});
+		prevBg.SetScale(104, 30);
+		GuiImage prevBgO(4, 4, (GXColor){230, 230, 230, 255});
+		prevBgO.SetScale(104, 30);
 		GuiText prevTxt("Prev", 14, (GXColor){240, 240, 240, 255});
 		GuiButton prevBtn(104, 30);
 		prevBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
@@ -3858,8 +3864,10 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		prevBtn.SetTrigger(trigA);
 		if(page > 0) gridWin.Append(&prevBtn);
 
-		GuiImage backBg(124, 30, (GXColor){64, 64, 64, 255});
-		GuiImage backBgO(124, 30, (GXColor){230, 230, 230, 255});
+		GuiImage backBg(4, 4, (GXColor){64, 64, 64, 255});
+		backBg.SetScale(124, 30);
+		GuiImage backBgO(4, 4, (GXColor){230, 230, 230, 255});
+		backBgO.SetScale(124, 30);
 		GuiText backTxt("Back (B)", 14, (GXColor){255, 255, 255, 255});
 		GuiButton backBtn(124, 30);
 		backBtn.SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
@@ -3871,8 +3879,10 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		backBtn.SetTrigger(trigB);
 		gridWin.Append(&backBtn);
 
-		GuiImage nextBg(104, 30, (GXColor){45, 45, 45, 255});
-		GuiImage nextBgO(104, 30, (GXColor){230, 230, 230, 255});
+		GuiImage nextBg(4, 4, (GXColor){45, 45, 45, 255});
+		nextBg.SetScale(104, 30);
+		GuiImage nextBgO(4, 4, (GXColor){230, 230, 230, 255});
+		nextBgO.SetScale(104, 30);
 		GuiText nextTxt("Next", 14, (GXColor){240, 240, 240, 255});
 		GuiButton nextBtn(104, 30);
 		nextBtn.SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
@@ -3957,14 +3967,17 @@ static bool ShowDeviceConnectDialog(const char *code, const char *remoteUrl,
 	outTitle[0] = 0;
 
 	GuiWindow dlg(screenwidth, screenheight);
-	GuiImage dim(screenwidth, screenheight, (GXColor){0, 0, 0, 195});
+	GuiImage dim(4, 4, (GXColor){0, 0, 0, 195});
+	dim.SetScale(screenwidth, screenheight);
 	dlg.Append(&dim);
 
-	GuiImage panel(492, 260, (GXColor){26, 26, 26, 255});
+	GuiImage panel(4, 4, (GXColor){26, 26, 26, 255});
+	panel.SetScale(492, 260);
 	panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
 	dlg.Append(&panel);
 
-	GuiImage borderTop(492, 2, (GXColor){110, 110, 110, 255});
+	GuiImage borderTop(4, 4, (GXColor){110, 110, 110, 255});
+	borderTop.SetScale(492, 2);
 	borderTop.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
 	borderTop.SetPosition(0, -129);
 	dlg.Append(&borderTop);
@@ -3999,8 +4012,10 @@ static bool ShowDeviceConnectDialog(const char *code, const char *remoteUrl,
 	waitTxt.SetPosition(0, 60);
 	dlg.Append(&waitTxt);
 
-	GuiImage cBg(150, 34, (GXColor){64, 64, 64, 255});
-	GuiImage cBgO(150, 34, (GXColor){255, 255, 255, 255});
+	GuiImage cBg(4, 4, (GXColor){64, 64, 64, 255});
+	cBg.SetScale(150, 34);
+	GuiImage cBgO(4, 4, (GXColor){255, 255, 255, 255});
+	cBgO.SetScale(150, 34);
 	GuiText cTxt("Cancel (B)", 15, (GXColor){255, 255, 255, 255});
 	GuiButton cancelBtn(150, 34);
 	cancelBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);

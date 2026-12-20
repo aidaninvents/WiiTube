@@ -64,7 +64,11 @@ GuiImage::GuiImage(u8 * img, int w, int h)
 
 GuiImage::GuiImage(int w, int h, GXColor c)
 {
-	image = (u8 *)gui_memalign (32, w * h << 2);
+	int alloc_w = (w + 3) & ~3;
+	int alloc_h = (h + 3) & ~3;
+	if(alloc_w < 4) alloc_w = 4;
+	if(alloc_h < 4) alloc_h = 4;
+	image = (u8 *)gui_memalign (32, alloc_w * alloc_h << 2);
 	width = w;
 	height = h;
 	imageangle = 0;
@@ -77,6 +81,8 @@ GuiImage::GuiImage(int w, int h, GXColor c)
 	if(!image)
 		return;
 
+	memset(image, 0, alloc_w * alloc_h << 2);
+
 	int x, y;
 
 	for(y=0; y < h; ++y)
@@ -86,7 +92,7 @@ GuiImage::GuiImage(int w, int h, GXColor c)
 			this->SetPixel(x, y, c);
 		}
 	}
-	int len = w * h << 2;
+	int len = alloc_w * alloc_h << 2;
 	if(len%32) len += (32-len%32);
 	DCFlushRange(image, len);
 }
