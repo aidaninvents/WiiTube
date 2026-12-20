@@ -525,8 +525,19 @@ int tls_recv(int fd, void *buf, int len, int flags)
     slot = find_slot_locked(fd);
     tls_unlock();
 
-    if (!slot)
-        return net_recv(fd, buf, len, flags);
+    if (!slot) {
+        u64 start = gettime();
+        for (;;) {
+            r = net_recv(fd, buf, len, flags);
+            if (r == IOS_EAGAIN || r == -11) {
+                if (ticks_to_millisecs(gettime() - start) > g_tls_recv_timeout_ms)
+                    return -1;
+                usleep(10 * 1000);
+                continue;
+            }
+            return r;
+        }
+    }
 
     r = br_sslio_read(&slot->ioc, buf, (size_t)len);
     if (r < 0) {

@@ -8105,9 +8105,9 @@ static void MenuSettings()
 					break;
 				}
 				ShowAction("Checking GitHub for updates...");
-				char latest[48] = {0};
+				char latest[48] = {0}, dlUrl[512] = {0};
 				bool hasUpd = false;
-				bool ok = YouTubeCheckUpdate(APPVERSION, latest, sizeof(latest), &hasUpd);
+				bool ok = YouTubeCheckUpdate(APPVERSION, latest, sizeof(latest), dlUrl, sizeof(dlUrl), &hasUpd);
 				CancelAction();
 				if(!ok)
 				{
@@ -8116,8 +8116,15 @@ static void MenuSettings()
 				else if(hasUpd)
 				{
 					char umsg[256];
-					snprintf(umsg, sizeof(umsg), "Update available!\nCurrent: v%s\nLatest: v%s\nGet WiiTube.zip on GitHub Releases.", APPVERSION, latest);
-					InfoPrompt("Update Available", umsg);
+					snprintf(umsg, sizeof(umsg), "Update available!\nCurrent: v%s\nLatest: v%s\nDownload and install now?", APPVERSION, latest);
+					if(dlUrl[0] && WindowPrompt("Update Available", umsg, "Download", "Cancel") == 1)
+					{
+						char uerr[128] = {0};
+						if(YouTubeDownloadUpdate(dlUrl, uerr, sizeof(uerr)))
+							InfoPrompt("Update Installed", "Update complete! Restart Wii Tube from Homebrew Channel.");
+						else
+							ErrorPrompt(uerr[0] ? uerr : "Update download failed.");
+					}
 				}
 				else
 				{

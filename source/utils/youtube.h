@@ -75,8 +75,12 @@ int YouTubeGetChannelVideos(YTVideoCard *out, int max_out);
 /* Search YouTube and return video cards (with view count & thumbnail URL). */
 int YouTubeSearchCards(const char *query, YTVideoCard *out, int max_out);
 
-/* Check GitHub Releases API for the latest Wii Tube version. */
-bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest_cap, bool *update_avail);
+/* Check GitHub Releases API for the latest Wii Tube version and download URL. */
+bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest_cap,
+                        char *dl_url_out, size_t dl_url_cap, bool *update_avail);
+
+/* Download WiiTube.zip and safely extract boot.dol/icon.png/meta.xml in place. */
+bool YouTubeDownloadUpdate(const char *zip_url, char *err_out, size_t err_cap);
 
 /* Wii Tube Device Connect (4-digit TV code web remote) */
 bool YouTubeRemoteCreate(char *code_out, size_t code_cap, char *url_out, size_t url_cap, char *err_out, size_t err_cap);

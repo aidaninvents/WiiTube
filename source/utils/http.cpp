@@ -556,12 +556,12 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 	char *redirect = NULL;
 	char encoding[128] = { 0 };
 	bool chunked = false;
-	redirect = (char*) malloc(1024);
-	line = (char*) malloc(1055);
+	redirect = (char*) malloc(2048);
+	line = (char*) malloc(2055);
 	for (linecount = 0; linecount < 32; linecount++)
 	{
-		memset(line,0,1055);
-		if (tcp_readln(s, line, 1054) != 0)
+		memset(line,0,2055);
+		if (tcp_readln(s, line, 2054) != 0)
 		{
 			http_status = 404;
 			break;
@@ -571,8 +571,10 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 
 		sscanf(line, "HTTP/1.%*u %u", &http_status);
 		sscanf(line, "Content-Length: %u", &content_length);
-		sscanf(line, "Location: %s", redirect);
-		sscanf(line, "Transfer-Encoding: %s", encoding);		
+		if (strncasecmp(line, "Location:", 9) == 0)
+			sscanf(line + 9, " %2047s", redirect);
+		else if (strncasecmp(line, "Transfer-Encoding:", 18) == 0)
+			sscanf(line + 18, " %127s", encoding);
 	}
 
 	if (http_status != 200)
@@ -580,12 +582,13 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 		free(line);
 		tls_close(s);
 
-		if((http_status == 301 || http_status == 302) && redirect[0] != 0 && total_redirects < 5)  //only 5 redirects allowed
+		if((http_status == 301 || http_status == 302 || http_status == 303 || http_status == 307 || http_status == 308) && redirect[0] != 0 && total_redirects < 6)
 		{
 			u32 ret = http_request(redirect, hfile, buffer, maxsize, silent, total_redirects+1);
 			free(redirect);
 			return ret; 
 		}
+		free(redirect);
 		return 0;
 	}
 	free(redirect);
@@ -767,6 +770,12 @@ static u32 http_do_request(const char *method, const char *url, const char *user
 		return 0;
 	}
 
+	char host_hdr[540];
+	if ((is_https && http_port != 443) || (!is_https && http_port != 80))
+		snprintf(host_hdr, sizeof(host_hdr), "%s:%u", http_host, (unsigned)http_port);
+	else
+		snprintf(host_hdr, sizeof(host_hdr), "%s", http_host);
+
 	const char *ua = (user_agent && user_agent[0]) ? user_agent : "WiiTube/0.1";
 	const char *ct = (content_type && content_type[0]) ? content_type : "application/json";
 	bool has_body = (body != NULL && strcasecmp(method, "GET") != 0);
@@ -782,7 +791,7 @@ static u32 http_do_request(const char *method, const char *url, const char *user
 			"Accept-Encoding: identity\r\n"
 			"Content-Length: %u\r\n"
 			"Connection: close\r\n\r\n%s",
-			method, http_path, http_host, ua, auth_bearer, ct, (unsigned)body_len, body);
+			method, http_path, host_hdr, ua, auth_bearer, ct, (unsigned)body_len, body);
 	}
 	else if (has_body)
 	{
@@ -794,7 +803,7 @@ static u32 http_do_request(const char *method, const char *url, const char *user
 			"Accept-Encoding: identity\r\n"
 			"Content-Length: %u\r\n"
 			"Connection: close\r\n\r\n%s",
-			method, http_path, http_host, ua, ct, (unsigned)body_len, body);
+			method, http_path, host_hdr, ua, ct, (unsigned)body_len, body);
 	}
 	else if (auth_bearer && auth_bearer[0])
 	{
@@ -805,7 +814,7 @@ static u32 http_do_request(const char *method, const char *url, const char *user
 			"Authorization: Bearer %s\r\n"
 			"Accept-Encoding: identity\r\n"
 			"Connection: close\r\n\r\n",
-			method, http_path, http_host, ua, auth_bearer);
+			method, http_path, host_hdr, ua, auth_bearer);
 	}
 	else
 	{
@@ -815,10 +824,10 @@ static u32 http_do_request(const char *method, const char *url, const char *user
 			"User-Agent: %s\r\n"
 			"Accept-Encoding: identity\r\n"
 			"Connection: close\r\n\r\n",
-			method, http_path, http_host, ua);
+			method, http_path, host_hdr, ua);
 	}
 
-	http_status_msg("3/5 TLS handshake...");
+	http_status_msg(is_https ? "3/5 TLS handshake..." : "3/5 Sending request...");
 	u32 ok = (req_len > 0 && (u32)req_len < req_cap)
 		? tcp_write(s, (u8 *)req, (u32)req_len)
 		: 0;
@@ -861,6 +870,11 @@ static u32 http_do_request(const char *method, const char *url, const char *user
 		u32 want = raw_cap - 1 - raw_len;
 		if (want > 4096) want = 4096;
 		s32 got = tls_recv(s, raw + raw_len, (int)want, 0);
+		if (got == -56 || got == -11)
+		{
+			usleep(10000);
+			continue;
+		}
 		if (got <= 0)
 			break;
 

@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <unistd.h>
+#include <sys/stat.h>
 #include <gccore.h>
 #include <ogc/lwp_watchdog.h>
 
@@ -17,6 +19,8 @@
 #include "mem2_manager.h"
 #include "menu.h"
 #include "settings.h"
+#include "wiimc.h"
+#include "unzip/unzip.h"
 
 #define YT_SEARCH_URL       "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
 #define YT_PLAYER_URL       "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
@@ -1295,17 +1299,19 @@ bool YouTubeRemoteReportState(const char *code, const char *state, const char *t
     return (n > 0 && status == 200);
 }
 
-bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest_cap, bool *update_avail)
+bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest_cap,
+                        char *dl_url_out, size_t dl_url_cap, bool *update_avail)
 {
     if (latest_out && latest_cap > 0) latest_out[0] = 0;
+    if (dl_url_out && dl_url_cap > 0) dl_url_out[0] = 0;
     if (update_avail) *update_avail = false;
 
-    char *resp = (char *)mem2_malloc(32768, MEM2_OTHER);
+    char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
     if (!resp) return false;
 
     u32 status = 0;
     u32 n = http_get_auth("https://api.github.com/repos/aidaninvents/WiiTube/releases/latest",
-                          "WiiTube/1.0.4.2", NULL, resp, 32768, &status);
+                          "WiiTube/1.0.4.6", NULL, resp, 65536, &status);
     if (n == 0 || status != 200)
     {
         mem2_free(resp, MEM2_OTHER);
@@ -1313,7 +1319,29 @@ bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest
     }
 
     char tag[48] = {0};
-    json_find_string(resp, resp + n, "tag_name", tag, sizeof(tag));
+    const char *end = resp + n;
+    json_find_string(resp, end, "tag_name", tag, sizeof(tag));
+
+    if (dl_url_out && dl_url_cap > 0)
+    {
+        /* Find browser_download_url for WiiTube.zip */
+        const char *scan = resp;
+        while (scan && scan < end)
+        {
+            const char *bd = strstr(scan, "\"browser_download_url\"");
+            if (!bd || bd >= end) break;
+            char cand[512] = {0};
+            if (json_find_string(bd, end, "browser_download_url", cand, sizeof(cand)))
+            {
+                if (strstr(cand, "WiiTube.zip") != NULL)
+                {
+                    snprintf(dl_url_out, dl_url_cap, "%s", cand);
+                    break;
+                }
+            }
+            scan = bd + 22;
+        }
+    }
     mem2_free(resp, MEM2_OTHER);
 
     if (!tag[0]) return false;
@@ -1323,7 +1351,7 @@ bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest
 
     if (update_avail && current_ver)
     {
-        /* Compare dotted numeric versions (e.g. 1.0.4.2 vs 1.0.5) */
+        /* Compare dotted numeric versions (e.g. 1.0.4.6 vs 1.0.5) */
         int a[4] = {0}, b[4] = {0};
         sscanf(current_ver, "%d.%d.%d.%d", &a[0], &a[1], &a[2], &a[3]);
         sscanf(ver, "%d.%d.%d.%d", &b[0], &b[1], &b[2], &b[3]);
@@ -1333,6 +1361,164 @@ bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest
             if (b[i] < a[i]) { *update_avail = false; break; }
         }
     }
+    return true;
+}
+
+static bool extract_one_to_file(unzFile uf, const char *dst_path, u32 *out_bytes)
+{
+    if (out_bytes) *out_bytes = 0;
+    if (unzOpenCurrentFile(uf) != UNZ_OK)
+        return false;
+
+    FILE *fp = fopen(dst_path, "wb");
+    if (!fp)
+    {
+        unzCloseCurrentFile(uf);
+        return false;
+    }
+
+    u8 *buf = (u8 *)mem2_malloc(32768, MEM2_OTHER);
+    if (!buf)
+    {
+        fclose(fp);
+        unzCloseCurrentFile(uf);
+        return false;
+    }
+
+    u32 total = 0;
+    bool ok = true;
+    int got;
+    while ((got = unzReadCurrentFile(uf, buf, 32768)) > 0)
+    {
+        if (fwrite(buf, 1, (size_t)got, fp) != (size_t)got)
+        {
+            ok = false;
+            break;
+        }
+        total += (u32)got;
+    }
+    if (got < 0) ok = false;
+
+    mem2_free(buf, MEM2_OTHER);
+    fflush(fp);
+    fclose(fp);
+    unzCloseCurrentFile(uf);
+
+    if (!ok)
+        unlink(dst_path);
+    else if (out_bytes)
+        *out_bytes = total;
+    return ok;
+}
+
+bool YouTubeDownloadUpdate(const char *zip_url, char *err_out, size_t err_cap)
+{
+    if (err_out && err_cap > 0) err_out[0] = 0;
+    if (!zip_url || !zip_url[0])
+    {
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Missing download URL.");
+        return false;
+    }
+
+    const char *dirs[5] = {
+        appPath[0] ? appPath : NULL,
+        "sd1:/apps/wiitube",
+        "usb1:/apps/wiitube",
+        "sd:/apps/wiitube",
+        "usb:/apps/wiitube"
+    };
+
+    char target_dir[160] = {0};
+    char zip_path[220] = {0};
+    FILE *zfp = NULL;
+    for (int i = 0; i < 5; i++)
+    {
+        if (!dirs[i] || !dirs[i][0]) continue;
+        snprintf(zip_path, sizeof(zip_path), "%s/update.zip", dirs[i]);
+        zfp = fopen(zip_path, "wb");
+        if (zfp)
+        {
+            snprintf(target_dir, sizeof(target_dir), "%s", dirs[i]);
+            break;
+        }
+    }
+    if (!zfp)
+    {
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "No writable SD/USB app folder found.");
+        return false;
+    }
+
+    char url_copy[512];
+    snprintf(url_copy, sizeof(url_copy), "%s", zip_url);
+    u32 dl_bytes = http_request(url_copy, zfp, NULL, 15 * 1024 * 1024, false);
+    fflush(zfp);
+    fclose(zfp);
+
+    if (dl_bytes < 512 * 1024)
+    {
+        unlink(zip_path);
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Update download failed (%u B).", (unsigned)dl_bytes);
+        return false;
+    }
+
+    unzFile uf = unzOpen(zip_path);
+    if (!uf)
+    {
+        unlink(zip_path);
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Downloaded zip could not be opened.");
+        return false;
+    }
+
+    char dol_new[220], icon_new[220], meta_new[220];
+    snprintf(dol_new, sizeof(dol_new), "%s/boot.dol.new", target_dir);
+    snprintf(icon_new, sizeof(icon_new), "%s/icon.png.new", target_dir);
+    snprintf(meta_new, sizeof(meta_new), "%s/meta.xml.new", target_dir);
+
+    u32 dol_size = 0;
+    bool got_dol = false, got_icon = false, got_meta = false;
+
+    if (unzGoToFirstFile(uf) == UNZ_OK)
+    {
+        do
+        {
+            char name[256] = {0};
+            unz_file_info info;
+            if (unzGetCurrentFileInfo(uf, &info, name, sizeof(name) - 1, NULL, 0, NULL, 0) != UNZ_OK)
+                break;
+
+            /* Normalize any backslash paths just in case */
+            for (char *p = name; *p; p++)
+                if (*p == '\\') *p = '/';
+
+            if (strstr(name, "boot.dol") != NULL && name[strlen(name) - 1] != '/')
+                got_dol = extract_one_to_file(uf, dol_new, &dol_size);
+            else if (strstr(name, "icon.png") != NULL && name[strlen(name) - 1] != '/')
+                got_icon = extract_one_to_file(uf, icon_new, NULL);
+            else if (strstr(name, "meta.xml") != NULL && name[strlen(name) - 1] != '/')
+                got_meta = extract_one_to_file(uf, meta_new, NULL);
+        } while (unzGoToNextFile(uf) == UNZ_OK);
+    }
+    unzClose(uf);
+    unlink(zip_path);
+
+    if (!got_dol || dol_size < 1024 * 1024)
+    {
+        unlink(dol_new);
+        unlink(icon_new);
+        unlink(meta_new);
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Invalid boot.dol in update zip.");
+        return false;
+    }
+
+    char dol_dst[220], icon_dst[220], meta_dst[220];
+    snprintf(dol_dst, sizeof(dol_dst), "%s/boot.dol", target_dir);
+    snprintf(icon_dst, sizeof(icon_dst), "%s/icon.png", target_dir);
+    snprintf(meta_dst, sizeof(meta_dst), "%s/meta.xml", target_dir);
+
+    unlink(dol_dst);
+    rename(dol_new, dol_dst);
+    if (got_icon) { unlink(icon_dst); rename(icon_new, icon_dst); }
+    if (got_meta) { unlink(meta_dst); rename(meta_new, meta_dst); }
     return true;
 }
 
