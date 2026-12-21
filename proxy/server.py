@@ -10,6 +10,7 @@ Lightweight HTTP/HTTPS backend for Wii Tube & WiiMC-compatible clients.
 - Does not include anti-bot bypasses, PO-token spoofing, or cookie scraping.
 """
 
+import hmac
 import html
 import os
 import random
@@ -61,6 +62,16 @@ MAX_CACHE_BYTES = int(os.environ.get("MAX_CACHE_MB", "1024")) * 1024 * 1024
 CACHE_TTL_SEC = int(os.environ.get("CACHE_TTL_SEC", "1800"))
 MAX_VIDEO_DURATION_SEC = int(os.environ.get("MAX_VIDEO_DURATION_SEC", "7200"))
 RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "60"))
+RELAY_TOKEN = (os.environ.get("RELAY_TOKEN") or "").strip()
+RELAY_URL = (os.environ.get("RELAY_URL") or "").strip().rstrip("/")
+RELAY_WAIT_SEC = int(os.environ.get("RELAY_WAIT_SEC", "45"))
+RELAY_WORKER_TTL_SEC = int(os.environ.get("RELAY_WORKER_TTL_SEC", "15"))
+MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_MB", "250")) * 1024 * 1024
+
+_relay_lock = threading.Lock()
+_relay_last_worker_seen = 0.0
+_relay_queue: deque[tuple[str, str]] = deque()
+_relay_jobs: dict[str, dict] = {}
 
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -643,6 +654,228 @@ def _build_ffmpeg_header_args(headers: dict) -> list[str]:
     return []
 
 
+
+def _relay_auth_ok() -> bool:
+    if not RELAY_TOKEN:
+        return False
+    tok = request.headers.get("X-Relay-Token") or ""
+    if not tok:
+        auth = request.headers.get("Authorization") or ""
+        if auth.lower().startswith("bearer "):
+            tok = auth[7:].strip()
+    return bool(tok) and hmac.compare_digest(tok, RELAY_TOKEN)
+
+
+def _relay_worker_online() -> bool:
+    if not RELAY_TOKEN:
+        return False
+    with _relay_lock:
+        return (time.time() - _relay_last_worker_seen) <= RELAY_WORKER_TTL_SEC
+
+
+def _relay_wait_for_video(video_id: str, quality: str, max_h: int) -> tuple[Path | None, str | None, bool]:
+    """Queue an uncached video for the home PC cache worker and wait for upload.
+
+    Returns (path, err, handled). If handled is False, caller should fall back
+    to the proxy's normal extraction path (e.g. worker offline or timed out).
+    """
+    if not _relay_worker_online():
+        return None, None, False
+    key = f"{video_id}_{max_h}"
+    with _relay_lock:
+        job = _relay_jobs.get(key)
+        if not job or (time.time() - job["created"]) > 120:
+            job = {
+                "id": video_id,
+                "q": quality,
+                "max_h": max_h,
+                "status": "pending",
+                "error": None,
+                "event": threading.Event(),
+                "created": time.time(),
+            }
+            _relay_jobs[key] = job
+            _relay_queue.append((video_id, quality))
+    if not job["event"].wait(timeout=RELAY_WAIT_SEC):
+        return None, None, False
+    cached_path = CACHE_DIR / f"{key}.mp4"
+    if job["status"] == "ready" and cached_path.exists() and cached_path.stat().st_size > 1024:
+        os.utime(cached_path, None)
+        return cached_path, None, True
+    if job["error"]:
+        return None, job["error"], True
+    return None, None, False
+
+
+@app.route("/api/cache/status")
+def api_cache_status():
+    with _relay_lock:
+        online = bool(RELAY_TOKEN) and (time.time() - _relay_last_worker_seen) <= RELAY_WORKER_TTL_SEC
+        pending = len(_relay_queue)
+    return jsonify({"workerOnline": online, "pendingJobs": pending, "relayConfigured": bool(RELAY_TOKEN)})
+
+
+@app.route("/api/cache/next")
+def api_cache_next():
+    global _relay_last_worker_seen
+    if not _relay_auth_ok():
+        return jsonify({"error": "Unauthorized"}), 401
+    with _relay_lock:
+        _relay_last_worker_seen = time.time()
+        while _relay_queue:
+            vid, q = _relay_queue.popleft()
+            max_h = QUALITY_MAX_HEIGHT.get(q, 360)
+            key = f"{vid}_{max_h}"
+            job = _relay_jobs.get(key)
+            if not job or job["status"] != "pending":
+                continue
+            cached_path = CACHE_DIR / f"{key}.mp4"
+            if cached_path.exists() and cached_path.stat().st_size > 1024:
+                job["status"] = "ready"
+                job["event"].set()
+                continue
+            job["status"] = "working"
+            return jsonify({"id": vid, "q": q, "maxHeight": max_h})
+    return Response("", status=204)
+
+
+@app.route("/api/cache/upload", methods=["POST"])
+def api_cache_upload():
+    global _relay_last_worker_seen
+    if not _relay_auth_ok():
+        return jsonify({"error": "Unauthorized"}), 401
+    video_id = (request.args.get("id") or "").strip()
+    quality = (request.args.get("q") or "2").strip()
+    if quality not in QUALITY_MAX_HEIGHT:
+        quality = "2"
+    if not VIDEO_ID_RE.match(video_id):
+        return jsonify({"error": "Invalid video ID"}), 400
+    max_h = QUALITY_MAX_HEIGHT[quality]
+    key = f"{video_id}_{max_h}"
+    tmp_path = CACHE_DIR / f"{key}.upload.part"
+    out_path = CACHE_DIR / f"{key}.mp4"
+    total = 0
+    first_chunk = b""
+    try:
+        with open(tmp_path, "wb") as f:
+            while True:
+                chunk = request.stream.read(65536)
+                if not chunk:
+                    break
+                if not first_chunk:
+                    first_chunk = chunk[:32]
+                total += len(chunk)
+                if total > MAX_UPLOAD_BYTES:
+                    raise ValueError("Upload exceeds MAX_UPLOAD_MB")
+                f.write(chunk)
+        if total <= 1024 or b"ftyp" not in first_chunk:
+            raise ValueError("Uploaded file is not a valid MP4")
+        os.replace(tmp_path, out_path)
+        _cleanup_cache()
+    except Exception as exc:
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except OSError:
+            pass
+        with _relay_lock:
+            job = _relay_jobs.get(key)
+            if job:
+                job["status"] = "error"
+                job["error"] = str(exc)
+                job["event"].set()
+        return jsonify({"error": str(exc)}), 400
+    with _relay_lock:
+        _relay_last_worker_seen = time.time()
+        job = _relay_jobs.get(key)
+        if job:
+            job["status"] = "ready"
+            job["error"] = None
+            job["event"].set()
+    print(f"[relay] uploaded {key}.mp4 ({total} B)", flush=True)
+    return jsonify({"ok": True, "id": video_id, "bytes": total})
+
+
+@app.route("/api/cache/fail", methods=["POST"])
+def api_cache_fail():
+    global _relay_last_worker_seen
+    if not _relay_auth_ok():
+        return jsonify({"error": "Unauthorized"}), 401
+    video_id = (request.args.get("id") or "").strip()
+    quality = (request.args.get("q") or "2").strip()
+    if quality not in QUALITY_MAX_HEIGHT:
+        quality = "2"
+    if not VIDEO_ID_RE.match(video_id):
+        return jsonify({"error": "Invalid video ID"}), 400
+    max_h = QUALITY_MAX_HEIGHT[quality]
+    key = f"{video_id}_{max_h}"
+    payload = request.get_json(silent=True) or {}
+    err_msg = str(payload.get("error") or "Worker failed to cache video.")[:200]
+    with _relay_lock:
+        _relay_last_worker_seen = time.time()
+        job = _relay_jobs.get(key)
+        if job:
+            job["status"] = "error"
+            job["error"] = err_msg
+            job["event"].set()
+    return jsonify({"ok": True})
+
+
+def _relay_worker_loop() -> None:
+    """Home PC outbound worker: polls Railway for uncached jobs, caches locally, uploads MP4."""
+    headers = {"X-Relay-Token": RELAY_TOKEN}
+    sess = requests.Session()
+    print(f"[relay-worker] started -> polling {RELAY_URL}/api/cache/next", flush=True)
+    while True:
+        try:
+            r = sess.get(f"{RELAY_URL}/api/cache/next", headers=headers, timeout=15)
+            if r.status_code == 204:
+                time.sleep(2.0)
+                continue
+            if r.status_code != 200:
+                time.sleep(5.0)
+                continue
+            job = r.json()
+            vid = (job.get("id") or "").strip()
+            q = (job.get("q") or "2").strip()
+            if not VIDEO_ID_RE.match(vid) or q not in QUALITY_MAX_HEIGHT:
+                continue
+            print(f"[relay-worker] caching {vid} q={q}", flush=True)
+            path, _, err = _ensure_cached_mp4(vid, q)
+            if err or not path:
+                sess.post(
+                    f"{RELAY_URL}/api/cache/fail",
+                    params={"id": vid, "q": q},
+                    json={"error": err or "Stream unavailable."},
+                    headers=headers,
+                    timeout=15,
+                )
+                print(f"[relay-worker] fail {vid}: {err}", flush=True)
+                continue
+            size = path.stat().st_size
+            if size > MAX_UPLOAD_BYTES:
+                sess.post(
+                    f"{RELAY_URL}/api/cache/fail",
+                    params={"id": vid, "q": q},
+                    json={"error": "Cached video exceeds relay upload limit."},
+                    headers=headers,
+                    timeout=15,
+                )
+                continue
+            with open(path, "rb") as f:
+                ur = sess.post(
+                    f"{RELAY_URL}/api/cache/upload",
+                    params={"id": vid, "q": q},
+                    data=f,
+                    headers={**headers, "Content-Type": "video/mp4", "Content-Length": str(size)},
+                    timeout=120,
+                )
+            print(f"[relay-worker] uploaded {vid} -> HTTP {ur.status_code} ({size} B)", flush=True)
+        except Exception as exc:
+            print(f"[relay-worker] err: {exc}", flush=True)
+            time.sleep(4.0)
+
+
 @app.route("/api/stream")
 def api_stream():
     if _rate_limited(_client_ip()):
@@ -668,6 +901,26 @@ def api_stream():
             "height": max_h,
             "contentLength": cached_path.stat().st_size,
             "rangeSupported": True,
+            "streamUrl": f"{_base_url()}/stream/{video_id}?q={quality}",
+        })
+
+    # Fast path 2: forward uncached VOD request to online home PC cache-relay worker
+    r_path, r_err, r_handled = _relay_wait_for_video(video_id, quality, max_h)
+    if r_handled:
+        if r_err or not r_path:
+            low = (r_err or "").lower()
+            if "not a bot" in low or "sign in to confirm" in low:
+                return jsonify({"error": r_err}), 429
+            return jsonify({"error": r_err or "Stream unavailable."}), 502
+        return jsonify({
+            "id": video_id,
+            "title": "",
+            "author": "",
+            "duration": "",
+            "height": max_h,
+            "contentLength": r_path.stat().st_size,
+            "rangeSupported": True,
+            "relayed": True,
             "streamUrl": f"{_base_url()}/stream/{video_id}?q={quality}",
         })
 
@@ -1160,6 +1413,8 @@ if __name__ == "__main__":
         # Serving HTTP/1.0 guarantees raw unchunked stream bytes straight from byte 0.
         protocol_version = "HTTP/1.0"
 
+    if RELAY_URL and RELAY_TOKEN:
+        threading.Thread(target=_relay_worker_loop, daemon=True).start()
     port = int(os.environ.get("PORT", "8080"))
     print(f"Wii Tube Proxy Server running on http://0.0.0.0:{port} (ffmpeg={FFMPEG_EXE or 'missing'}, HTTP/1.0 raw streams)")
     app.run(host="0.0.0.0", port=port, threaded=True, request_handler=NoChunkedHandler)

@@ -3723,11 +3723,23 @@ static void CloseStartupLogoSplash()
 }
 
 /* YouTube Shorts viewer inside content pane with right-side Up/Down arrows and D-Pad support. */
-static bool ShowYouTubeShortsViewer(YTVideoCard *shorts, int count,
+static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount,
                                     char *outVid, size_t outVidCap,
                                     char *outTitle, size_t outTitleCap)
 {
-	if(!shorts || count <= 0) return false;
+	if(!initialShorts || initialCount <= 0) return false;
+	const int MAX_SHORTS = 64;
+	static YTVideoCard shorts[64];
+	static char seenIds[64][32];
+	int count = 0;
+	int seenCount = 0;
+	int nextSeed = 3;
+	for(int i = 0; i < initialCount && count < MAX_SHORTS; i++)
+	{
+		shorts[count] = initialShorts[i];
+		snprintf(seenIds[seenCount++], 32, "%s", initialShorts[i].videoId);
+		count++;
+	}
 	outVid[0] = 0;
 	outTitle[0] = 0;
 	int idx = 0;
@@ -3781,13 +3793,6 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *shorts, int count,
 		hdr.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 		hdr.SetPosition(16, 10);
 		sw.Append(&hdr);
-
-		char counter[32];
-		snprintf(counter, sizeof(counter), "%d / %d", idx + 1, count);
-		GuiText cntTxt(counter, 14, (GXColor){175, 175, 175, 255});
-		cntTxt.SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-		cntTxt.SetPosition(-76, 14);
-		sw.Append(&cntTxt);
 
 		/* Center card preview */
 		int cardW = paneW - 156;
@@ -3926,8 +3931,50 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *shorts, int count,
 			break;
 		}
 		if(action == 2) break;
-		if(action == 3) idx = (idx > 0) ? (idx - 1) : (count - 1);
-		if(action == 4) idx = (idx + 1) % count;
+		if(action == 3)
+		{
+			if(idx > 0) idx--;
+		}
+		if(action == 4)
+		{
+			idx++;
+			/* Infinite scroll: fetch fresh real <=60s Shorts before hitting the end */
+			if(idx >= count - 2)
+			{
+				YTVideoCard more[12];
+				ShowAction("Loading more Shorts...");
+				int got = YouTubeSearchShortsMore(more, 12, nextSeed, seenIds, seenCount);
+				CancelAction();
+				nextSeed += 3;
+				if(got == 0 && seenCount > 12)
+				{
+					/* Allow cycling fresh batches forever once pool is exhausted */
+					seenCount = 0;
+					got = YouTubeSearchShortsMore(more, 12, nextSeed, NULL, 0);
+					nextSeed += 3;
+				}
+				if(got > 0)
+				{
+					for(int m = 0; m < got; m++)
+					{
+						if(count < MAX_SHORTS)
+						{
+							shorts[count++] = more[m];
+						}
+						else
+						{
+							/* Shift out oldest entries so memory stays flat forever */
+							memmove(&shorts[0], &shorts[1], sizeof(YTVideoCard) * (MAX_SHORTS - 1));
+							shorts[MAX_SHORTS - 1] = more[m];
+							if(idx > 0) idx--;
+						}
+						if(seenCount < MAX_SHORTS)
+							snprintf(seenIds[seenCount++], 32, "%s", more[m].videoId);
+					}
+				}
+			}
+			if(idx >= count) idx = count - 1;
+		}
 	}
 
 	if(thumbImg) delete thumbImg;
@@ -3938,7 +3985,8 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *shorts, int count,
 static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHeader,
                                 YTVideoCard *cards, int count,
                                 char *outVid, size_t outVidCap,
-                                char *outTitle, size_t outTitleCap)
+                                char *outTitle, size_t outTitleCap,
+                                int activeTab = 0, int *outTab = NULL)
 {
 	if(!heading) heading = "Videos";
 	outVid[0] = 0;
@@ -3952,6 +4000,23 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 	GuiImageData *cardThumbData[6] = {NULL};
 	GuiImage *cardThumbImg[6] = {NULL};
 	char fetchedUrl[6][128] = {{0}};
+	GuiImageData *chAvData = NULL;
+	if(outTab) *outTab = activeTab;
+	if(chHeader && chHeader->avatarUrl[0])
+	{
+		char *abuf = (char *)mem2_malloc(65536, MEM2_OTHER);
+		if(abuf)
+		{
+			u32 an = http_get_fast(chHeader->avatarUrl, abuf, 65536);
+			if(an > 128)
+			{
+				GuiImageData *ad = new GuiImageData((u8 *)abuf, (int)an, GX_TF_RGBA8);
+				if(ad && ad->GetImage()) chAvData = ad;
+				else if(ad) delete ad;
+			}
+			mem2_free(abuf, MEM2_OTHER);
+		}
+	}
 
 	while(!guiShutdown)
 	{
@@ -4005,59 +4070,137 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		bgFill.SetScaleY((float)paneH / 4.0f);
 		gridWin.Append(&bgFill);
 
-		int titleY = chHeader ? 18 : 8;
-		int gridStartY = chHeader ? 140 : 38;
-		int cardH = chHeader ? 132 : 148;
-		int rowGap = 8;
+		int titleY = chHeader ? 12 : 8;
+		int gridStartY = chHeader ? 104 : 38;
+		int cardH = chHeader ? 156 : 148;
+		int rowGap = 10;
 
+		static const char *kChTabNames[6] = {"Home", "Videos", "Shorts", "Live", "Playlists", "Posts"};
+		GuiButton *tabBtn[6] = {NULL};
+		GuiText *tabTxt[6] = {NULL};
+		GuiImage *tabBg[6] = {NULL};
+		GuiImage *tabBgO[6] = {NULL};
+		GuiImage *tabUl = NULL;
+		GuiButton *bioBtn = NULL;
+		GuiImage *hdrBar = NULL;
+		GuiImage *hdrLine = NULL;
 		GuiImage *profAvImg = NULL;
+		GuiImage *avFallback = NULL;
+		GuiText *chNamePtr = NULL;
+		GuiText *chStatsPtr = NULL;
+		GuiText *chBioPtr = NULL;
+		char subLine[160] = {0};
+		char bioBuf[120] = {0};
+
 		if(chHeader)
 		{
-			if(accountAvatarData && accountAvatarData->GetImage())
+			/* Top dark header bar matching channel layout (avatar + info left, 6 tabs right) */
+			hdrBar = new GuiImage(4, 4, (GXColor){14, 18, 26, 255});
+			hdrBar->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			hdrBar->SetPosition(0, 0);
+			hdrBar->SetScaleX((float)paneW / 4.0f);
+			hdrBar->SetScaleY(90.0f / 4.0f);
+			gridWin.Append(hdrBar);
+
+			GuiImageData *avUse = chAvData;
+			if(!avUse && accountAvatarData && accountAvatarData->GetImage())
 			{
-				profAvImg = new GuiImage(accountAvatarData);
+				const YTChannelInfo *me = YouTubeOAuthGetChannel();
+				if(me && me->title[0] && strcmp(me->title, chHeader->title) == 0)
+					avUse = accountAvatarData;
+			}
+			if(avUse && avUse->GetImage())
+			{
+				profAvImg = new GuiImage(avUse);
 				profAvImg->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-				profAvImg->SetPosition(28, 20);
-				profAvImg->SetScale(64, 64);
+				profAvImg->SetPosition(18, 12);
+				profAvImg->SetScale(48, 48);
 				gridWin.Append(profAvImg);
 			}
-			char subLine[160];
-			snprintf(subLine, sizeof(subLine), "%s  |  %s subs  |  %s views  |  %s videos",
-				chHeader->customUrl[0] ? chHeader->customUrl : chHeader->title,
-				chHeader->subscriberCount[0] ? chHeader->subscriberCount : "0",
-				chHeader->viewCount[0] ? chHeader->viewCount : "0",
-				chHeader->videoCount[0] ? chHeader->videoCount : "0");
-			GuiText chName(chHeader->title, 26, (GXColor){255, 255, 255, 255});
-			chName.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			chName.SetPosition(108, 22);
-			chName.SetMaxWidth(paneW - 140);
-			gridWin.Append(&chName);
+			else
+			{
+				avFallback = new GuiImage(4, 4, (GXColor){64, 64, 64, 255});
+				avFallback->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+				avFallback->SetPosition(18, 12);
+				avFallback->SetScaleX(48.0f / 4.0f);
+				avFallback->SetScaleY(48.0f / 4.0f);
+				gridWin.Append(avFallback);
+			}
 
-			GuiText chStats(subLine, 13, (GXColor){190, 190, 190, 255});
-			chStats.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			chStats.SetPosition(108, 54);
-			chStats.SetMaxWidth(paneW - 140);
-			gridWin.Append(&chStats);
+			int leftInfoW = 195;
+			chNamePtr = new GuiText(chHeader->title, 18, (GXColor){255, 255, 255, 255});
+			chNamePtr->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			chNamePtr->SetPosition(74, 16);
+			chNamePtr->SetMaxWidth(leftInfoW - 20);
+			gridWin.Append(chNamePtr);
 
-			char bioBuf[120];
-			snprintf(bioBuf, sizeof(bioBuf), "%.110s", chHeader->description[0] ? chHeader->description : "Channel Uploads");
-			GuiText chBio(bioBuf, 12, (GXColor){150, 150, 150, 255});
-			chBio.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			chBio.SetPosition(108, 76);
-			chBio.SetMaxWidth(paneW - 140);
-			gridWin.Append(&chBio);
+			const char *handle = chHeader->customUrl[0] ? chHeader->customUrl : chHeader->title;
+			const char *subs = chHeader->subscriberCount[0] ? chHeader->subscriberCount : "";
+			const char *vids = chHeader->videoCount[0] ? chHeader->videoCount : "";
+			if(subs[0] && vids[0])
+				snprintf(subLine, sizeof(subLine), "%s  |  %s  |  %s", handle, subs, vids);
+			else if(subs[0])
+				snprintf(subLine, sizeof(subLine), "%s  |  %s", handle, subs);
+			else
+				snprintf(subLine, sizeof(subLine), "%s", handle);
 
-			GuiImage hdrLine(4, 4, (GXColor){96, 96, 96, 255});
-			hdrLine.SetScaleX((float)(paneW - 48) / 4.0f);
-			hdrLine.SetScaleY(2.0f / 4.0f);
-			hdrLine.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			hdrLine.SetPosition(24, 110);
-			gridWin.Append(&hdrLine);
+			chStatsPtr = new GuiText(subLine, 10, (GXColor){190, 195, 205, 255});
+			chStatsPtr->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			chStatsPtr->SetPosition(74, 39);
+			chStatsPtr->SetMaxWidth(leftInfoW - 10);
+			gridWin.Append(chStatsPtr);
 
-			GuiText secLbl("Videos", 15, (GXColor){230, 230, 230, 255});
-			secLbl.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			secLbl.SetPosition(26, 116);
-			gridWin.Append(&secLbl);
+			snprintf(bioBuf, sizeof(bioBuf), "%.52s%s",
+				chHeader->description[0] ? chHeader->description : "Channel",
+				(strlen(chHeader->description) > 52) ? " ...more" : "");
+			chBioPtr = new GuiText(bioBuf, 10, (GXColor){165, 175, 190, 255});
+			chBioPtr->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			chBioPtr->SetPosition(18, 66);
+			chBioPtr->SetMaxWidth(240);
+			gridWin.Append(chBioPtr);
+
+			bioBtn = new GuiButton(240, 20);
+			bioBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			bioBtn->SetPosition(18, 64);
+			bioBtn->SetTrigger(trigA);
+			gridWin.Append(bioBtn);
+
+			/* Horizontal 6-tab bar on right half: Home | Videos | Shorts | Live | Playlists | Posts */
+			int tabsX = 258;
+			int tabsW = paneW - tabsX - 10;
+			int tabW = tabsW / 6;
+			for(int t = 0; t < 6; t++)
+			{
+				GXColor tc = (t == activeTab) ? (GXColor){255, 255, 255, 255} : (GXColor){175, 180, 190, 255};
+				tabBg[t] = new GuiImage(4, 4, (GXColor){14, 18, 26, 255});
+				tabBg[t]->SetScaleX((float)tabW / 4.0f);
+				tabBg[t]->SetScaleY(36.0f / 4.0f);
+				tabBgO[t] = new GuiImage(4, 4, (GXColor){38, 46, 62, 255});
+				tabBgO[t]->SetScaleX((float)tabW / 4.0f);
+				tabBgO[t]->SetScaleY(36.0f / 4.0f);
+				tabTxt[t] = new GuiText(kChTabNames[t], 14, tc);
+				tabBtn[t] = new GuiButton(tabW, 36);
+				tabBtn[t]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+				tabBtn[t]->SetPosition(tabsX + t * tabW, 20);
+				tabBtn[t]->SetImage(tabBg[t]);
+				tabBtn[t]->SetImageOver(tabBgO[t]);
+				tabBtn[t]->SetLabel(tabTxt[t]);
+				tabBtn[t]->SetTrigger(trigA);
+				gridWin.Append(tabBtn[t]);
+			}
+			tabUl = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
+			tabUl->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			tabUl->SetPosition(tabsX + activeTab * tabW + 8, 56);
+			tabUl->SetScaleX((float)(tabW - 16) / 4.0f);
+			tabUl->SetScaleY(3.0f / 4.0f);
+			gridWin.Append(tabUl);
+
+			hdrLine = new GuiImage(4, 4, (GXColor){64, 68, 78, 255});
+			hdrLine->SetScaleX((float)paneW / 4.0f);
+			hdrLine->SetScaleY(1.0f / 4.0f);
+			hdrLine->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			hdrLine->SetPosition(0, 90);
+			gridWin.Append(hdrLine);
 		}
 		else
 		{
@@ -4087,7 +4230,12 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		GuiText *cardTitle[6] = {NULL};
 		GuiText *cardMeta[6] = {NULL};
 
-		GuiText emptyTxt("No videos found.", 18, (GXColor){170, 170, 170, 255});
+		const char *emptyMsg = (chHeader && activeTab == 5) ? "No public posts found." :
+		                       (chHeader && activeTab == 4) ? "No playlists found." :
+		                       (chHeader && activeTab == 3) ? "No live streams found." :
+		                       (chHeader && activeTab == 2) ? "No Shorts found." :
+		                       "No videos found.";
+		GuiText emptyTxt(emptyMsg, 18, (GXColor){170, 170, 170, 255});
 		if(onPage == 0)
 		{
 			emptyTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
@@ -4206,14 +4354,32 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			{
 				action = 1; /* let top-bar / rail click take over immediately! */
 			}
+			else if(chHeader && bioBtn && bioBtn->GetState() == STATE_CLICKED)
+			{
+				action = 30;
+			}
 			else
 			{
-				for(int k = 0; k < onPage; k++)
+				if(chHeader && outTab)
 				{
-					if(cardBtn[k] && cardBtn[k]->GetState() == STATE_CLICKED)
+					for(int t = 0; t < 6; t++)
 					{
-						action = 10 + k;
-						break;
+						if(tabBtn[t] && tabBtn[t]->GetState() == STATE_CLICKED)
+						{
+							action = 20 + t;
+							break;
+						}
+					}
+				}
+				if(action == 0)
+				{
+					for(int k = 0; k < onPage; k++)
+					{
+						if(cardBtn[k] && cardBtn[k]->GetState() == STATE_CLICKED)
+						{
+							action = 10 + k;
+							break;
+						}
 					}
 				}
 			}
@@ -4232,10 +4398,35 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			if(cardBgOver[k]) delete cardBgOver[k];
 		}
 		if(profAvImg) delete profAvImg;
+		if(avFallback) delete avFallback;
+		if(chNamePtr) delete chNamePtr;
+		if(chStatsPtr) delete chStatsPtr;
+		if(chBioPtr) delete chBioPtr;
+		if(bioBtn) delete bioBtn;
+		if(tabUl) delete tabUl;
+		if(hdrBar) delete hdrBar;
+		if(hdrLine) delete hdrLine;
+		for(int t = 0; t < 6; t++)
+		{
+			if(tabBtn[t]) delete tabBtn[t];
+			if(tabTxt[t]) delete tabTxt[t];
+			if(tabBg[t]) delete tabBg[t];
+			if(tabBgO[t]) delete tabBgO[t];
+		}
 
 		if(action == 1) break;
 		if(action == 2) { page--; continue; }
 		if(action == 3) { page++; continue; }
+		if(action == 30)
+		{
+			InfoPrompt(chHeader->title, chHeader->description[0] ? chHeader->description : "No channel description.");
+			continue;
+		}
+		if(action >= 20 && action < 26)
+		{
+			if(outTab) *outTab = action - 20;
+			break;
+		}
 		if(action >= 10)
 		{
 			int ci = startIdx + (action - 10);
@@ -4251,7 +4442,44 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		if(cardThumbImg[k]) delete cardThumbImg[k];
 		if(cardThumbData[k]) delete cardThumbData[k];
 	}
+	if(chAvData) delete chAvData;
 	return picked;
+}
+
+static bool ShowYouTubeChannelPage(const char *channelId, const YTChannelInfo *initInfo,
+                                   char *outVid, size_t outVidCap,
+                                   char *outTitle, size_t outTitleCap)
+{
+	YTChannelInfo info;
+	if(initInfo) info = *initInfo;
+	else memset(&info, 0, sizeof(info));
+	if(channelId && channelId[0] && strncmp(channelId, "UC", 2) == 0 && !info.customUrl[0])
+	{
+		ShowAction("Loading channel...");
+		YTChannelInfo fetched;
+		if(YouTubeFetchPublicChannelInfo(channelId, info.title, &fetched))
+			info = fetched;
+		CancelAction();
+	}
+	int tab = 0;
+	while(!guiShutdown)
+	{
+		YTVideoCard cards[18];
+		ShowAction("Loading...");
+		int cnt = YouTubeGetChannelTabCards(&info, channelId, tab, cards, 18);
+		CancelAction();
+		int nextTab = tab;
+		bool picked = ShowYouTubeCardGrid(info.title, &info, cards, cnt, outVid, outVidCap, outTitle, outTitleCap, tab, &nextTab);
+		if(picked && outVid[0])
+			return true;
+		if(nextTab != tab)
+		{
+			tab = nextTab;
+			continue;
+		}
+		break;
+	}
+	return false;
 }
 
 /* Properly sized multi-line Device Connect dialog (fixes text overflow bug).
@@ -4838,16 +5066,14 @@ static void MenuBrowse(int menu)
 				/* If user clicked a Channel card (UC...), open their channel videos! */
 				if(strncmp(fvid, "UC", 2) == 0 && strlen(fvid) >= 20)
 				{
-					ShowAction("Loading...");
-					YTVideoCard cvids[18];
-					int ccnt = YouTubeGetPublicChannelVideos(ftitle, cvids, 18);
-					CancelAction();
+					char cid[32];
+					snprintf(cid, sizeof(cid), "%s", fvid);
 					YTChannelInfo pubCh;
 					memset(&pubCh, 0, sizeof(pubCh));
+					snprintf(pubCh.channelId, sizeof(pubCh.channelId), "%s", cid);
 					snprintf(pubCh.title, sizeof(pubCh.title), "%s", ftitle);
-					snprintf(pubCh.description, sizeof(pubCh.description), "Channel search results");
 					fvid[0] = 0;
-					if(ccnt == 0 || !ShowYouTubeCardGrid(pubCh.title, &pubCh, cvids, ccnt, fvid, sizeof(fvid), ftitle, sizeof(ftitle)) || !fvid[0])
+					if(!ShowYouTubeChannelPage(cid, &pubCh, fvid, sizeof(fvid), ftitle, sizeof(ftitle)) || !fvid[0])
 						continue;
 				}
 				char fwatch[64];
@@ -4906,12 +5132,8 @@ static void MenuBrowse(int menu)
 					}
 					if(ch && ch->title[0])
 					{
-						ShowAction("Loading channel videos...");
-						YTVideoCard chCards[12];
-						int chCount = YouTubeGetChannelVideos(chCards, 12);
-						CancelAction();
-						char pVid[24] = {0}, pTitle[128] = {0};
-						if(ShowYouTubeCardGrid(ch->title, ch, chCards, chCount, pVid, sizeof(pVid), pTitle, sizeof(pTitle)) && pVid[0])
+						char pVid[32] = {0}, pTitle[128] = {0};
+						if(ShowYouTubeChannelPage(ch->channelId, ch, pVid, sizeof(pVid), pTitle, sizeof(pTitle)) && pVid[0])
 						{
 							char pwatch[64];
 							snprintf(pwatch, sizeof(pwatch), "yt://watch/%s", pVid);

@@ -36,6 +36,7 @@ struct YTOAuthDevice {
 };
 
 struct YTChannelInfo {
+    char channelId[32];
     char title[128];
     char customUrl[64];
     char subscriberCount[32];
@@ -67,6 +68,7 @@ struct YTVideoCard {
     char title[128];
     char meta[96];
     char thumbUrl[256];
+    int durationSec;
     bool isChannel;
     bool isLive;
 };
@@ -77,8 +79,17 @@ int YouTubeGetChannelVideos(YTVideoCard *out, int max_out);
 /* Search YouTube and return video cards (and channels when searching users). */
 int YouTubeSearchCards(const char *query, YTVideoCard *out, int max_out);
 
-/* Search YouTube Shorts (vertical/short videos). */
+/* Fetch real short-form YouTube Shorts (<= 60s), rotating seeds for infinite scrolling. */
 int YouTubeSearchShorts(YTVideoCard *out, int max_out);
+int YouTubeSearchShortsMore(YTVideoCard *out, int max_out, int seed_index,
+                            const char (*seen_ids)[32], int seen_count);
+
+/* Fetch public channel metadata (handle, subs, video count, bio, avatar) by UC... channelId. */
+bool YouTubeFetchPublicChannelInfo(const char *channel_id, const char *fallback_title, YTChannelInfo *out);
+
+/* Fetch channel cards for a tab: 0=Home, 1=Videos, 2=Shorts, 3=Live, 4=Playlists, 5=Posts. */
+int YouTubeGetChannelTabCards(const YTChannelInfo *ch, const char *channel_id,
+                              int tab, YTVideoCard *out, int max_out);
 
 /* Fetch public channel videos by channel title/id for clicking channel cards. */
 int YouTubeGetPublicChannelVideos(const char *channel_name, YTVideoCard *out, int max_out);
