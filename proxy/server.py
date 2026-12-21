@@ -754,7 +754,7 @@ def stream_video(video_id: str):
                 cmd += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "2"]
                 cmd += _build_ffmpeg_header_args(entry.get("audio_headers") or {})
                 cmd += ["-i", entry["audio_url"]]
-            cmd += ["-c", "copy", "-f", "matroska", "pipe:1"]
+            cmd += ["-c", "copy", "-f", "mpegts", "pipe:1"]
 
             def generate():
                 proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=65536)
@@ -774,7 +774,7 @@ def stream_video(video_id: str):
                     except Exception:
                         pass
 
-            return Response(generate(), mimetype="video/x-matroska", headers={
+            return Response(generate(), mimetype="video/mp2t", headers={
                 "Cache-Control": "no-store",
                 "X-Accel-Buffering": "no",
             })

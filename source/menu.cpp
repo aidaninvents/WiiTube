@@ -37,6 +37,7 @@
 #include "utils/gettext.h"
 #include "utils/http.h"
 #include "utils/youtube.h"
+#include "mplayer/stream/tls_socket.h"
 extern "C" {
 }
 #include "utils/playlog.h"
