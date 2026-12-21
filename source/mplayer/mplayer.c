@@ -4224,8 +4224,15 @@ if (filename && (strncmp(filename, "http:", 5) == 0 || strncmp(filename, "https:
  */
 #endif
 
-    if (mpctx->sh_video)
+    if (mpctx->sh_video) {
+#ifdef GEKKO
+        wt_dbg("MP_reinit_vid_start");
+#endif
         reinit_video_chain();
+#ifdef GEKKO
+        wt_dbg("MP_reinit_vid_done");
+#endif
+    }
 
     if (mpctx->sh_video) {
         if (vo_flags & 0x08 && vo_spudec)
@@ -4239,6 +4246,9 @@ if (filename && (strncmp(filename, "http:", 5) == 0 || strncmp(filename, "https:
 
 //================== MAIN: ==========================
     current_module = "main";
+#ifdef GEKKO
+    wt_dbg("MP_main_enter");
+#endif
 
     if (playing_msg) {
         char *msg = property_expand_string(mpctx, playing_msg);

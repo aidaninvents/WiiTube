@@ -1136,8 +1136,11 @@ int main(int argc, char *argv[])
 	StartNetworkThread(); //to set net heap aside MEM2 area
 	usleep(100); //force network thread execution
 	
-	AddMem2Area (MPLAYER_BUFFER_SIZE, MEM2_MPLAYER_BUFFER);
+	/* Reserve heap metadata slack so mem2_malloc(MPLAYER_BUFFER_SIZE) never returns NULL! */
+	AddMem2Area (MPLAYER_BUFFER_SIZE + (64*1024), MEM2_MPLAYER_BUFFER);
 	global_buffer = (unsigned char *)mem2_malloc(MPLAYER_BUFFER_SIZE, MEM2_MPLAYER_BUFFER);
+	if(!global_buffer)
+		global_buffer = (unsigned char *)mem2_malloc(MPLAYER_BUFFER_SIZE - (64*1024), MEM2_MPLAYER_BUFFER);
 
 	u32 size = ( (1024*MAX_HEIGHT)+((MAX_WIDTH-1024)*MAX_HEIGHT) + (1024*(MAX_HEIGHT/2)*2) ) + // textures
                 (vmode->fbWidth * vmode->efbHeight * 4) + //videoScreenshot
