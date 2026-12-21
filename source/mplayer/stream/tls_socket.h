@@ -34,6 +34,7 @@ int tls_dns_resolve(const char *host, unsigned int *out_ip);
 /* Diagnostic error string for MPlayer/Wii Tube playback errors. */
 void tls_set_debug_error(const char *msg);
 const char *tls_debug_error(void);
+void wt_udbg(const char *tag);
 
 #ifdef __cplusplus
 }

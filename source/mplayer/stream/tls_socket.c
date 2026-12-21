@@ -526,14 +526,34 @@ int tls_recv(int fd, void *buf, int len, int flags)
     tls_unlock();
 
     if (!slot) {
+        static int tr_cnt = 0;
+        static int tr_ea = 0;
+        int my_n = tr_cnt++;
         u64 start = gettime();
+        if (my_n < 12) {
+            char db[64];
+            snprintf(db, sizeof(db), "TR_s_%d_fd=%d_len=%d", my_n, fd, len);
+            wt_udbg(db);
+        }
         for (;;) {
             r = net_recv(fd, buf, len, flags);
             if (r == IOS_EAGAIN || r == -11) {
-                if (ticks_to_millisecs(gettime() - start) > g_tls_recv_timeout_ms)
+                if (tr_ea < 6) {
+                    char db[48];
+                    snprintf(db, sizeof(db), "TR_ea_%d_n=%d_r=%d", tr_ea++, my_n, r);
+                    wt_udbg(db);
+                }
+                if (ticks_to_millisecs(gettime() - start) > g_tls_recv_timeout_ms) {
+                    wt_udbg("TR_TIMEOUT");
                     return -1;
+                }
                 usleep(2 * 1000);
                 continue;
+            }
+            if (my_n < 12 || r <= 0) {
+                char db[64];
+                snprintf(db, sizeof(db), "TR_e_%d_r=%d", my_n, r);
+                wt_udbg(db);
             }
             return r;
         }
@@ -573,4 +593,35 @@ int tls_close(int fd)
         free(slot);
     }
     return net_close(fd);
+}
+
+static int g_udbg_sock = -1;
+static mutex_t g_udbg_mtx = LWP_MUTEX_NULL;
+static char g_udbg_buf[128] __attribute__((aligned(32)));
+void wt_udbg(const char *tag)
+{
+    struct sockaddr_in sin;
+    size_t n;
+    if (!tag) return;
+    if (g_udbg_mtx == LWP_MUTEX_NULL)
+        LWP_MutexInit(&g_udbg_mtx, false);
+    LWP_MutexLock(g_udbg_mtx);
+    if (g_udbg_sock < 0) {
+        g_udbg_sock = net_socket(PF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (g_udbg_sock < 0) {
+            LWP_MutexUnlock(g_udbg_mtx);
+            return;
+        }
+    }
+    n = strlen(tag);
+    if (n >= sizeof(g_udbg_buf)) n = sizeof(g_udbg_buf) - 1;
+    memcpy(g_udbg_buf, tag, n);
+    g_udbg_buf[n] = 0;
+    memset(&sin, 0, sizeof(sin));
+    sin.sin_family = AF_INET;
+    sin.sin_len = sizeof(sin);
+    sin.sin_port = htons(8081);
+    sin.sin_addr.s_addr = htonl((192u << 24) | (168u << 16) | (1u << 8) | 11u);
+    net_sendto(g_udbg_sock, g_udbg_buf, (int)n, 0, (struct sockaddr *)&sin, sizeof(sin));
+    LWP_MutexUnlock(g_udbg_mtx);
 }

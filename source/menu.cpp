@@ -2151,6 +2151,7 @@ ProgressWindow(char *title, char *msg)
 	{
 		activeProgWin = &blackLoadWin;
 		progsleep = 0;
+		wt_udbg("PW_black_s");
 	}
 	else
 	{
@@ -2169,7 +2170,9 @@ ProgressWindow(char *title, char *msg)
 	if(!showProgress || progressThreadHalt > 0)
 		return;
 
+	if(isBlackLoading) wt_udbg("PW_susp1_s");
 	SuspendGui();
+	if(isBlackLoading) wt_udbg("PW_susp1_d");
 	int oldState = mainWindow->GetState();
 	bool isDisabled = mainWindow->Find(disabled);
 	mainWindow->SetState(STATE_DISABLED);
@@ -2222,6 +2225,9 @@ ProgressWindow(char *title, char *msg)
 				snprintf(nextPct, sizeof(nextPct), "%d%%", pct);
 				if(strcmp(nextPct, blackPctBuf) != 0)
 				{
+					char db[48];
+					snprintf(db, sizeof(db), "PW_pct_%d", pct);
+					wt_udbg(db);
 					strcpy(blackPctBuf, nextPct);
 					blackPctTxt.SetText(blackPctBuf);
 				}
