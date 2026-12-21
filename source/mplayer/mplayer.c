@@ -4514,9 +4514,15 @@ total_time_usage_start=GetTimer();
 #endif
                     while (!blit_frame && mpctx->startup_decode_retry > 0) {
                         double delay = mpctx->delay;
+#ifdef GEKKO
+                        { char b[48]; snprintf(b,sizeof(b),"RT_s_%d", mpctx->startup_decode_retry); wt_dbg(b); }
+#endif
                         // these initial decode failures are probably due to codec delay,
                         // ignore them and also their probably nonsense durations
                         update_video(&blit_frame);
+#ifdef GEKKO
+                        { char b[48]; snprintf(b,sizeof(b),"RT_d_%d_bf=%d", mpctx->startup_decode_retry, blit_frame); wt_dbg(b); }
+#endif
                         mpctx->delay = delay;
                         mpctx->startup_decode_retry--;
                     }
