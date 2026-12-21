@@ -704,7 +704,7 @@ static void ThreadProc( void *s ){
   } while (cache_execute_control(s) && !stop_cache_thread);
   {
     char db[64];
-    snprintf(db, sizeof(db), "TP_exit_stop=%d_eof=%d", stop_cache_thread, s->eof);
+    snprintf(db, sizeof(db), "TP_exit_stop=%d_eof=%d", stop_cache_thread, ((cache_vars_t*)s)->eof);
     wt_udbg(db);
   }
 #endif
