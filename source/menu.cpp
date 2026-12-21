@@ -1234,7 +1234,7 @@ extern "C" void DoMPlayerGuiDraw()
 
 	if(userInput[0].wpad->ir.valid)
 		Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
-			96, 96, pointer[0]->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8);
+			96, 96, pointer[0]->GetImage(), 0.0f, 1, 1, 255, GX_TF_RGBA8);
 
 	DoRumble(0);
 	mainWindow->Update(&userInput[3]);
@@ -1420,7 +1420,7 @@ static void *GuiThread (void *arg)
 
 		if(userInput[0].wpad->ir.valid)
 			Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
-				96, 96, pointer[0]->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8);
+				96, 96, pointer[0]->GetImage(), 0.0f, 1, 1, 255, GX_TF_RGBA8);
 		
 		DoRumble(0);
 		mainWindow->Update(&userInput[3]);
@@ -9754,15 +9754,18 @@ static void SetupGui()
 	searchIconOn = new GuiImageData(nav_search_on_png);
 	searchBtnTip = new GuiTooltip("Search YouTube");
 	searchBtnImg = new GuiImage(searchIcon);
+	searchBtnImg->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
 	searchBtnOnImg = new GuiImage(searchIconOn);
+	searchBtnOnImg->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
 	searchBtnOverImg = new GuiImage(searchIconOver);
+	searchBtnOverImg->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
 	searchBtnHighlightImg = new GuiImage(navHighlight);
-	searchBtnHighlightImg->SetPosition(-18, 10);
+	searchBtnHighlightImg->SetPosition(-10, 10);
 	searchBtnHighlightImg->SetAlpha(180);
-	searchBtn = new GuiButton(searchBtnImg->GetWidth(), searchBtnImg->GetHeight());
+	searchBtn = new GuiButton(56, 56);
 	searchBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	searchBtn->SetPosition(10, 18);
-	searchBtnTip->SetPosition(54, 12);
+	searchBtn->SetPosition(2, 10);
+	searchBtnTip->SetPosition(58, 18);
 	searchBtn->SetTooltip(searchBtnTip);
 	searchBtn->SetImage(searchBtnImg);
 	searchBtn->SetImageOver(searchBtnOverImg);
