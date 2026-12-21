@@ -95,12 +95,12 @@ typedef struct {
   pid_t ppid; // parent PID to detect killed parent
 #endif
   // filler's pointers:
-  int eof;
-  off_t min_filepos; // buffer contain only a part of the file, from min-max pos
-  off_t max_filepos;
-  off_t offset;      // filepos <-> bufferpos  offset value (filepos of the buffer's first byte)
+  volatile int eof;
+  volatile off_t min_filepos; // buffer contain only a part of the file, from min-max pos
+  volatile off_t max_filepos;
+  volatile off_t offset;      // filepos <-> bufferpos  offset value (filepos of the buffer's first byte)
   // reader's pointers:
-  off_t read_filepos;
+  volatile off_t read_filepos;
   // commands/locking:
 //  int seek_lock;   // 1 if we will seek/reset buffer, 2 if we are ready for cmd
 //  int fifo_flag;  // 1 if we should use FIFO to notice cache about buffer reads.
@@ -589,6 +589,7 @@ int stream_enable_cache(stream_t *stream,int size,int min,int seek_limit){
 	stop_cache_thread = 0;
 	ResumeCacheThread();
 	stream->cache_pid = 1;
+	usleep(2000);
 #else
     {
     pthread_t tid;
@@ -655,7 +656,7 @@ static void ThreadProc( void *s ){
   do {
     if(!cache_fill(s)){
 	 usec_sleep(FILL_USLEEP_TIME); // idle
-    }else usec_sleep(500);
+    }else usec_sleep(4000);
 #ifndef GEKKO
   } while (cache_execute_control(s));
 #else

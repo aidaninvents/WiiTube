@@ -4467,6 +4467,7 @@ total_time_usage_start=GetTimer();
                         double delay = mpctx->delay;
                         // these initial decode failures are probably due to codec delay,
                         // ignore them and also their probably nonsense durations
+                        usleep(2000);
                         update_video(&blit_frame);
                         mpctx->delay = delay;
                         mpctx->startup_decode_retry--;
