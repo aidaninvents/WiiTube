@@ -33,7 +33,7 @@
 #define YT_ANDROID_UA       "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
 #define YT_WEB_UA           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
-#define YT_MAX_RESPONSE (1024 * 1024)
+#define YT_MAX_RESPONSE (1536 * 1024)
 #define YT_MAX_RESULTS  25
 
 static bool g_oauth_loaded = false;
@@ -2051,6 +2051,73 @@ static bool is_bad_short_title(const char *title)
            str_contains_ci(title, "tutorial");
 }
 
+static int parse_shorts_lockup_cards(const char *resp, const char *resp_end,
+                                     const char (*seen_ids)[32], int seen_count,
+                                     YTVideoCard *out, int out_start, int max_out,
+                                     bool skip_bad_titles)
+{
+    int kept = out_start;
+    const char *scan = resp;
+    while (kept < max_out && scan < resp_end)
+    {
+        const char *sl = strstr(scan, "\"shortsLockupViewModel\":");
+        if (!sl) break;
+        scan = sl + 24;
+        const char *next_sl = strstr(scan, "\"shortsLockupViewModel\":");
+        const char *bend = next_sl ? next_sl : resp_end;
+        if (bend - scan > 8192) bend = scan + 8192;
+
+        /* Extract 11-char video ID from "entityId":"shorts-shelf-item-XXXXXXXXXXX" */
+        char vid[24] = {0};
+        const char *ent = strstr(scan, "shorts-shelf-item-");
+        if (ent && ent < bend)
+        {
+            ent += 18;
+            if (ent + 11 <= bend)
+            {
+                memcpy(vid, ent, 11);
+                vid[11] = 0;
+            }
+        }
+        if (strlen(vid) != 11)
+        {
+            if (!json_find_string(scan, bend, "videoId", vid, sizeof(vid)) || strlen(vid) != 11)
+                continue;
+        }
+        if (id_in_seen(vid, seen_ids, seen_count, out, kept))
+            continue;
+
+        char acc[220] = {0};
+        json_find_string(scan, bend, "accessibilityText", acc, sizeof(acc));
+        /* Strip trailing " - play Short" */
+        char *ps = strstr(acc, " - play Short");
+        if (ps) *ps = 0;
+
+        char views[64] = {0};
+        /* Pull trailing ", <views>" if it mentions view */
+        char *comma = strrchr(acc, ',');
+        if (comma && str_contains_ci(comma + 1, "view"))
+        {
+            const char *vp = comma + 1;
+            while (*vp == ' ') vp++;
+            snprintf(views, sizeof(views), "%s", vp);
+            *comma = 0;
+        }
+        if (!acc[0]) snprintf(acc, sizeof(acc), "YouTube Short");
+        if (skip_bad_titles && is_bad_short_title(acc)) continue;
+
+        memset(&out[kept], 0, sizeof(out[kept]));
+        strcpy(out[kept].videoId, vid);
+        snprintf(out[kept].title, sizeof(out[kept].title), "%s", acc);
+        snprintf(out[kept].meta, sizeof(out[kept].meta), "SHORT%s%s", views[0] ? "  |  " : "", views);
+        snprintf(out[kept].thumbUrl, sizeof(out[kept].thumbUrl),
+                 "https://i.ytimg.com/vi/%s/hqdefault.jpg", vid);
+        out[kept].durationSec = 30;
+        kept++;
+    }
+    return kept - out_start;
+}
+
 int YouTubeSearchShortsMore(YTVideoCard *out, int max_out, int seed_index,
                             const char (*seen_ids)[32], int seen_count)
 {
@@ -2083,6 +2150,8 @@ int YouTubeSearchShortsMore(YTVideoCard *out, int max_out, int seed_index,
         if (n == 0) continue;
         const char *resp_end = resp + n;
 
+        /* 0. Parse YouTube 2026 shortsLockupViewModel cards (real vertical Shorts) */
+        kept += parse_shorts_lockup_cards(resp, resp_end, seen_ids, seen_count, out, kept, max_out, true);
         /* 1. Parse native reelItemRenderer cards (real vertical YouTube Shorts) */
         const char *rscan = resp;
         while (kept < max_out && rscan < resp_end)
@@ -2306,7 +2375,147 @@ static int parse_channel_cards_from_browse(const char *resp, u32 n, int tab, YTV
     int count = 0;
     const char *end = resp + n;
 
-    if (tab == 4) /* Playlists */
+    if (tab == 2) /* Shorts tab: YouTube 2026 returns shortsLockupViewModel */
+    {
+        count += parse_shorts_lockup_cards(resp, end, NULL, 0, out, count, max_out, false);
+        if (count > 0) return count;
+    }
+
+    if (tab == 5) /* Posts tab: backstagePostRenderer */
+    {
+        const char *scan = resp;
+        while (count < max_out && scan < end)
+        {
+            const char *bp = strstr(scan, "\"backstagePostRenderer\":");
+            if (!bp) break;
+            scan = bp + 24;
+            const char *next_bp = strstr(scan, "\"backstagePostRenderer\":");
+            const char *bend = next_bp ? next_bp : end;
+            if (bend - scan > 16384) bend = scan + 16384;
+
+            char text[128] = {0};
+            const char *ct = strstr(scan, "\"contentText\":");
+            if (ct && ct < bend)
+                json_find_string(ct, bend, "text", text, sizeof(text));
+            /* Skip invisible zero-width spacer posts if empty */
+            bool has_vis = false;
+            for (const char *q = text; *q; q++)
+                if ((unsigned char)*q > 0x20 && (unsigned char)*q != 0xE2) { has_vis = true; break; }
+            if (!has_vis)
+                snprintf(text, sizeof(text), "Community Post");
+
+            char pub[48] = {0};
+            const char *pt = strstr(scan, "\"publishedTimeText\":");
+            if (pt && pt < bend)
+                json_find_string(pt, bend, "text", pub, sizeof(pub));
+
+            char th[256] = {0};
+            const char *att = strstr(scan, "\"backstageAttachment\":");
+            if (att && att < bend)
+            {
+                char raw[256] = {0};
+                if (json_find_string(att, bend, "url", raw, sizeof(raw)))
+                    normalize_thumb_url(raw, th, sizeof(th));
+            }
+
+            memset(&out[count], 0, sizeof(out[count]));
+            strcpy(out[count].videoId, "post");
+            snprintf(out[count].title, sizeof(out[count].title), "%s", text);
+            snprintf(out[count].meta, sizeof(out[count].meta), "POST%s%s", pub[0] ? "  |  " : "", pub);
+            snprintf(out[count].thumbUrl, sizeof(out[count].thumbUrl), "%s", th);
+            count++;
+        }
+        return count;
+    }
+
+    /* YouTube 2026 lockupViewModel (Home / Videos / Live / Playlists) */
+    {
+        const char *scan = resp;
+        while (count < max_out && scan < end)
+        {
+            const char *lv = strstr(scan, "\"lockupViewModel\":");
+            if (!lv) break;
+            scan = lv + 18;
+            const char *next_lv = strstr(scan, "\"lockupViewModel\":");
+            const char *bend = next_lv ? next_lv : end;
+            if (bend - scan > 20480) bend = scan + 20480;
+
+            char cid[48] = {0};
+            json_find_string(scan, bend, "contentId", cid, sizeof(cid));
+            char ctype[48] = {0};
+            json_find_string(scan, bend, "contentType", ctype, sizeof(ctype));
+            bool is_pl = (tab == 4 || strstr(ctype, "PLAYLIST") != NULL || strncmp(cid, "PL", 2) == 0);
+            if (!is_pl && strlen(cid) != 11) continue;
+            if (is_pl && !cid[0]) continue;
+            if (tab != 4 && is_pl) continue;
+
+            bool dup = false;
+            for (int i = 0; i < count; i++)
+                if (strcmp(out[i].videoId, cid) == 0) { dup = true; break; }
+            if (dup) continue;
+
+            char title[128] = {0};
+            const char *md = strstr(scan, "\"lockupMetadataViewModel\":");
+            if (md && md < bend)
+            {
+                const char *ts = strstr(md, "\"title\":");
+                if (ts && ts < bend)
+                    json_find_string(ts, bend, "content", title, sizeof(title));
+            }
+            if (!title[0]) snprintf(title, sizeof(title), is_pl ? "Playlist" : "Video %s", cid);
+
+            char views[48] = {0};
+            const char *mp = strstr(scan, "\"metadataParts\":");
+            if (mp && mp < bend)
+                json_find_string(mp, bend, "content", views, sizeof(views));
+
+            char dur[24] = {0};
+            const char *tb = strstr(scan, "\"thumbnailBadgeViewModel\":");
+            if (tb && tb < bend)
+                json_find_string(tb, bend, "text", dur, sizeof(dur));
+            bool is_live = (tab == 3 || str_contains_ci(dur, "LIVE"));
+
+            char th[256] = {0};
+            if (is_pl)
+            {
+                const char *src = strstr(scan, "\"sources\":");
+                if (src && src < bend)
+                {
+                    char raw[256] = {0};
+                    if (json_find_string(src, bend, "url", raw, sizeof(raw)))
+                        normalize_thumb_url(raw, th, sizeof(th));
+                }
+            }
+            else
+            {
+                snprintf(th, sizeof(th), "https://i.ytimg.com/vi/%s/mqdefault.jpg", cid);
+            }
+
+            memset(&out[count], 0, sizeof(out[count]));
+            snprintf(out[count].videoId, sizeof(out[count].videoId), "%s", cid);
+            snprintf(out[count].title, sizeof(out[count].title), "%s", title);
+            out[count].isLive = is_live;
+            out[count].durationSec = parse_duration_text(dur);
+            if (is_pl)
+                snprintf(out[count].meta, sizeof(out[count].meta), "PLAYLIST%s%s", dur[0] ? "  |  " : "", dur);
+            else if (is_live && !dur[0])
+                snprintf(out[count].meta, sizeof(out[count].meta), "LIVE%s%s", views[0] ? "  |  " : "", views);
+            else if (views[0] && dur[0])
+                snprintf(out[count].meta, sizeof(out[count].meta), "%s  (%s)", views, dur);
+            else if (views[0])
+                snprintf(out[count].meta, sizeof(out[count].meta), "%s", views);
+            else if (dur[0])
+                snprintf(out[count].meta, sizeof(out[count].meta), "%s", dur);
+            else
+                snprintf(out[count].meta, sizeof(out[count].meta), "YouTube");
+            snprintf(out[count].thumbUrl, sizeof(out[count].thumbUrl), "%s", th);
+            count++;
+        }
+        if (count > 0) return count;
+    }
+
+    /* Fallback: legacy gridPlaylistRenderer / videoRenderer / gridVideoRenderer */
+    if (tab == 4)
     {
         const char *scan = resp;
         while (count < max_out && scan < end)
@@ -2317,27 +2526,14 @@ static int parse_channel_cards_from_browse(const char *resp, u32 n, int tab, YTV
             scan = pr + 20;
             const char *bend = scan + 12288;
             if (bend > end) bend = end;
-
             char pid[48] = {0};
-            if (!json_find_string(scan, bend, "playlistId", pid, sizeof(pid)) || !pid[0])
-                continue;
+            if (!json_find_string(scan, bend, "playlistId", pid, sizeof(pid)) || !pid[0]) continue;
             char title[128] = {0};
             const char *ts = strstr(scan, "\"title\":");
             if (ts && ts < bend)
-            {
                 if (!json_find_string(ts, bend, "simpleText", title, sizeof(title)))
                     json_find_string(ts, bend, "text", title, sizeof(title));
-            }
             if (!title[0]) snprintf(title, sizeof(title), "Playlist");
-
-            char vcnt[32] = {0};
-            const char *vcs = strstr(scan, "\"videoCountText\":");
-            if (vcs && vcs < bend)
-            {
-                if (!json_find_string(vcs, bend, "simpleText", vcnt, sizeof(vcnt)))
-                    json_find_string(vcs, bend, "text", vcnt, sizeof(vcnt));
-            }
-
             char th[256] = {0};
             const char *ths = strstr(scan, "\"thumbnail\":");
             if (ths && ths < bend)
@@ -2346,18 +2542,16 @@ static int parse_channel_cards_from_browse(const char *resp, u32 n, int tab, YTV
                 if (json_find_string(ths, bend, "url", raw, sizeof(raw)))
                     normalize_thumb_url(raw, th, sizeof(th));
             }
-
             memset(&out[count], 0, sizeof(out[count]));
             snprintf(out[count].videoId, sizeof(out[count].videoId), "%s", pid);
             snprintf(out[count].title, sizeof(out[count].title), "%s", title);
-            snprintf(out[count].meta, sizeof(out[count].meta), "PLAYLIST%s%s", vcnt[0] ? "  |  " : "", vcnt);
+            snprintf(out[count].meta, sizeof(out[count].meta), "PLAYLIST");
             snprintf(out[count].thumbUrl, sizeof(out[count].thumbUrl), "%s", th);
             count++;
         }
         return count;
     }
 
-    /* Videos / Shorts / Live / Home from gridVideoRenderer or videoRenderer */
     const char *scan = resp;
     while (count < max_out && scan < end)
     {
@@ -2368,75 +2562,40 @@ static int parse_channel_cards_from_browse(const char *resp, u32 n, int tab, YTV
         scan = vr + 16;
         const char *bend = scan + 12288;
         if (bend > end) bend = end;
-
         char vid[24] = {0};
-        if (!json_find_string(scan, bend, "videoId", vid, sizeof(vid)) || strlen(vid) != 11)
-            continue;
+        if (!json_find_string(scan, bend, "videoId", vid, sizeof(vid)) || strlen(vid) != 11) continue;
         bool dup = false;
         for (int i = 0; i < count; i++)
             if (strcmp(out[i].videoId, vid) == 0) { dup = true; break; }
         if (dup) continue;
-
-        bool is_live = false;
-        const char *lb = strstr(scan, "\"BADGE_STYLE_TYPE_LIVE_NOW\"");
-        if (lb && lb < bend) is_live = true;
-        if (!is_live)
-        {
-            const char *ls = strstr(scan, "\"style\":\"LIVE\"");
-            if (ls && ls < bend) is_live = true;
-        }
-
+        bool is_live = (strstr(scan, "\"BADGE_STYLE_TYPE_LIVE_NOW\"") && strstr(scan, "\"BADGE_STYLE_TYPE_LIVE_NOW\"") < bend);
         char dur[24] = {0};
         const char *ds = strstr(scan, "\"lengthText\":");
-        if (ds && ds < bend)
-            json_find_string(ds, bend, "simpleText", dur, sizeof(dur));
-        if (!dur[0])
-        {
-            const char *ov = strstr(scan, "\"thumbnailOverlayTimeStatusRenderer\":");
-            if (ov && ov < bend)
-                json_find_string(ov, bend, "simpleText", dur, sizeof(dur));
-        }
+        if (ds && ds < bend) json_find_string(ds, bend, "simpleText", dur, sizeof(dur));
         int dval = parse_duration_text(dur);
-
         char title[128] = {0};
         const char *ts = strstr(scan, "\"title\":");
         if (ts && ts < bend)
-        {
             if (!json_find_string(ts, bend, "simpleText", title, sizeof(title)))
                 json_find_string(ts, bend, "text", title, sizeof(title));
-        }
         if (!title[0]) snprintf(title, sizeof(title), "Video %s", vid);
-
-        if (tab == 1 && is_live) continue;                                    /* Videos */
-        if (tab == 2 && (is_live || dval <= 0 || dval > 60)) continue;        /* Shorts */
-        if (tab == 3 && !is_live && !str_contains_ci(title, "live")) continue;/* Live */
-
+        if (tab == 1 && is_live) continue;
+        if (tab == 2 && (is_live || dval <= 0 || dval > 60)) continue;
+        if (tab == 3 && !is_live && !str_contains_ci(title, "live")) continue;
         char views[48] = {0};
         const char *vs = strstr(scan, "\"viewCountText\":");
         if (!vs || vs >= bend) vs = strstr(scan, "\"shortViewCountText\":");
         if (vs && vs < bend)
-        {
             if (!json_find_string(vs, bend, "simpleText", views, sizeof(views)))
                 json_find_string(vs, bend, "text", views, sizeof(views));
-        }
-
         memset(&out[count], 0, sizeof(out[count]));
         strcpy(out[count].videoId, vid);
         snprintf(out[count].title, sizeof(out[count].title), "%s", title);
         out[count].isLive = is_live;
         out[count].durationSec = dval;
-        if (is_live)
-            snprintf(out[count].meta, sizeof(out[count].meta), "LIVE NOW%s%s", views[0] ? "  |  " : "", views);
-        else if (views[0] && dur[0])
-            snprintf(out[count].meta, sizeof(out[count].meta), "%s  (%s)", views, dur);
-        else if (views[0])
-            snprintf(out[count].meta, sizeof(out[count].meta), "%s", views);
-        else if (dur[0])
-            snprintf(out[count].meta, sizeof(out[count].meta), "%s", dur);
-        else
-            snprintf(out[count].meta, sizeof(out[count].meta), "YouTube");
-        snprintf(out[count].thumbUrl, sizeof(out[count].thumbUrl),
-                 "https://i.ytimg.com/vi/%s/mqdefault.jpg", vid);
+        snprintf(out[count].meta, sizeof(out[count].meta), "%s%s%s", views, (views[0] && dur[0]) ? "  (" : "", dur);
+        if (views[0] && dur[0]) strcat(out[count].meta, ")");
+        snprintf(out[count].thumbUrl, sizeof(out[count].thumbUrl), "https://i.ytimg.com/vi/%s/mqdefault.jpg", vid);
         count++;
     }
     return count;
@@ -2447,40 +2606,24 @@ int YouTubeGetChannelTabCards(const YTChannelInfo *ch, const char *channel_id,
 {
     if (!out || max_out <= 0) return 0;
     const char *cid = (channel_id && channel_id[0]) ? channel_id : (ch ? ch->channelId : "");
-    const char *cname = (ch && ch->title[0]) ? ch->title : "";
 
-    /* Signed-in own Home/Videos fast path via YouTube Data API */
-    if (tab == 0 && YouTubeOAuthIsSignedIn() && ch && ch->title[0] &&
-        g_oauth_channel.loaded && strcmp(ch->title, g_oauth_channel.title) == 0)
-    {
-        int own = YouTubeGetChannelVideos(out, max_out);
-        if (own > 0) return own;
-    }
-
-    if (tab == 5)
-        return 0; /* Posts tab handled honestly with empty message if unavailable */
-
-    /* Public channel InnerTube browse params (Home/Videos/Shorts/Live/Playlists) */
+    /* Use InnerTube channel browse strictly scoped to this channel's UC... ID (never mix other creators!) */
     if (cid && strncmp(cid, "UC", 2) == 0 && strlen(cid) >= 20)
     {
         static const char *kTabParams[] = {
-            "",
+            "EghmZWF0dXJlZPIGBAoCMgA=",
             "EgZ2aWRlb3PyBgQKAjoA",
             "EgZzaG9ydHPyBgUKA5oBAA==",
             "EgdzdHJlYW1z8gYECgJ6AA==",
-            "EglwbGF5bGlzdHPyBgQKAkIA",
-            ""
+            "EglwbGF5bGlzdHPyBgoKCEIGCgIQaCIA",
+            "EgVwb3N0c_IGBAoCSgA="
         };
+        if (tab < 0 || tab > 5) tab = 0;
         char body[512];
-        if (tab >= 1 && tab <= 4 && kTabParams[tab][0])
-            snprintf(body, sizeof(body),
-                "{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20250101.00.00\","
-                "\"hl\":\"en\",\"gl\":\"US\"}},\"browseId\":\"%s\",\"params\":\"%s\"}",
-                cid, kTabParams[tab]);
-        else
-            snprintf(body, sizeof(body),
-                "{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20250101.00.00\","
-                "\"hl\":\"en\",\"gl\":\"US\"}},\"browseId\":\"%s\"}", cid);
+        snprintf(body, sizeof(body),
+            "{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20250101.00.00\","
+            "\"hl\":\"en\",\"gl\":\"US\"}},\"browseId\":\"%s\",\"params\":\"%s\"}",
+            cid, kTabParams[tab]);
 
         char *resp = (char *)mem2_malloc(YT_MAX_RESPONSE, MEM2_OTHER);
         if (resp)
@@ -2490,37 +2633,16 @@ int YouTubeGetChannelTabCards(const YTChannelInfo *ch, const char *channel_id,
             {
                 int found = parse_channel_cards_from_browse(resp, n, tab, out, max_out);
                 mem2_free(resp, MEM2_OTHER);
-                if (found > 0) return found;
+                return found;
             }
-            else
-            {
-                mem2_free(resp, MEM2_OTHER);
-            }
+            mem2_free(resp, MEM2_OTHER);
         }
+        return 0;
     }
 
-    /* Clean fallback via channel title search */
-    if (cname && cname[0])
-    {
-        char q[160];
-        if (tab == 2) snprintf(q, sizeof(q), "%s #shorts", cname);
-        else if (tab == 3) snprintf(q, sizeof(q), "%s live", cname);
-        else if (tab == 4) snprintf(q, sizeof(q), "%s playlist", cname);
-        else snprintf(q, sizeof(q), "%s", cname);
-
-        YTVideoCard tmp[24];
-        int raw = YouTubeSearchCards(q, tmp, 24);
-        int kept = 0;
-        for (int i = 0; i < raw && kept < max_out; i++)
-        {
-            if (tmp[i].isChannel) continue;
-            if (tab == 1 && tmp[i].isLive) continue;
-            if (tab == 2 && (tmp[i].isLive || tmp[i].durationSec <= 0 || tmp[i].durationSec > 60)) continue;
-            if (tab == 3 && !tmp[i].isLive && !str_contains_ci(tmp[i].title, "live")) continue;
-            out[kept++] = tmp[i];
-        }
-        return kept;
-    }
+    /* Signed-in own Home fallback if no UC channelId was loaded yet */
+    if (tab == 0 && YouTubeOAuthIsSignedIn())
+        return YouTubeGetChannelVideos(out, max_out);
     return 0;
 }
 

@@ -4108,6 +4108,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		GuiImage *tabBgO[6] = {NULL};
 		GuiImage *tabUl = NULL;
 		GuiButton *bioBtn = NULL;
+		GuiImage *bioBtnO = NULL;
 		GuiImage *hdrBar = NULL;
 		GuiImage *hdrLine = NULL;
 		GuiImage *profAvImg = NULL;
@@ -4185,9 +4186,13 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			chBioPtr->SetMaxWidth(240);
 			gridWin.Append(chBioPtr);
 
-			bioBtn = new GuiButton(240, 20);
+			bioBtn = new GuiButton(240, 24);
 			bioBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			bioBtn->SetPosition(18, 64);
+			bioBtn->SetPosition(16, 62);
+			bioBtnO = new GuiImage(4, 4, (GXColor){55, 70, 95, 110});
+			bioBtnO->SetScaleX(240.0f / 4.0f);
+			bioBtnO->SetScaleY(24.0f / 4.0f);
+			bioBtn->SetImageOver(bioBtnO);
 			bioBtn->SetTrigger(trigA);
 			gridWin.Append(bioBtn);
 
@@ -4362,8 +4367,9 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		nextBtn.SetTrigger(trigA);
 		if(page + 1 < totalPages) gridWin.Append(&nextBtn);
 
-		/* Append on TOP of mainWindow (never swap mainWindow pointer -> zero crash!) */
+		/* Hide & disable menuWindow while full-screen Channel Page is open so clicks never bleed to tvBtn/searchBtn! */
 		SuspendGui();
+		if(chHeader && menuWindow) { menuWindow->SetVisible(false); menuWindow->SetState(STATE_DISABLED); }
 		mainWindow->Append(&gridWin);
 		ResumeGui();
 		if(g_startupSplashWin)
@@ -4413,6 +4419,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 
 		SuspendGui();
 		mainWindow->Remove(&gridWin);
+		if(chHeader && menuWindow) { menuWindow->SetVisible(true); menuWindow->SetState(STATE_DEFAULT); }
 		ResumeGui();
 
 		for(int k = 0; k < onPage; k++)
@@ -4429,6 +4436,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		if(chStatsPtr) delete chStatsPtr;
 		if(chBioPtr) delete chBioPtr;
 		if(bioBtn) delete bioBtn;
+		if(bioBtnO) delete bioBtnO;
 		if(tabUl) delete tabUl;
 		if(hdrBar) delete hdrBar;
 		if(hdrLine) delete hdrLine;
@@ -4456,6 +4464,16 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		if(action >= 10)
 		{
 			int ci = startIdx + (action - 10);
+			if(strcmp(cards[ci].videoId, "post") == 0)
+			{
+				InfoPrompt(cards[ci].meta[0] ? cards[ci].meta : "Post", cards[ci].title);
+				continue;
+			}
+			if(strlen(cards[ci].videoId) != 11 && strncmp(cards[ci].videoId, "UC", 2) != 0)
+			{
+				InfoPrompt("Playlist", cards[ci].title);
+				continue;
+			}
 			snprintf(outVid, outVidCap, "%s", cards[ci].videoId);
 			snprintf(outTitle, outTitleCap, "%s", cards[ci].title);
 			picked = true;
