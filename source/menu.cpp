@@ -10293,20 +10293,18 @@ void MPlayerMenu()
 	double lastRemotePos = -1.0;
 	char lastRemoteState[24] = {0};
 	const char *activeCode = YouTubeGetActiveRemoteCode();
-	if(activeCode)
-	{
-		YouTubeRemoteReportState(activeCode, "playing", loadedFileDisplay, "");
-		strcpy(lastRemoteState, "playing");
-	}
+	/* Avoid blocking HTTPS TLS handshake at t=0.1s right as playback starts!
+	 * First report/poll runs after 5s once audio/video buffers have settled,
+	 * then polls every 5s (instead of every 1.5s) to prevent Wii CPU/TLS stalls. */
 	while(controlledbygui == 0)
 	{
 		CheckSleepTimer();
 		usleep(500000);
 		activeCode = YouTubeGetActiveRemoteCode();
-		if(activeCode && (++remoteTick % 3 == 0))
+		if(activeCode && (++remoteTick >= 10) && (remoteTick % 10 == 0))
 		{
 			double curPos = wiiGetTimePos();
-			const char *st = wiiIsPaused() ? "paused" : ((lastRemotePos >= 0.0 && curPos == lastRemotePos) ? "buffering" : "playing");
+			const char *st = wiiIsPaused() ? "paused" : "playing";
 			lastRemotePos = curPos;
 			if(strcmp(st, lastRemoteState) != 0)
 			{

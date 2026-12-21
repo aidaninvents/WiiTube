@@ -1181,7 +1181,9 @@ bool YouTubeRemoteCreate(char *code_out, size_t code_cap, char *url_out, size_t 
     }
 
     u32 status = 0;
-    u32 n = http_post_raw(api, "WiiTube/1.0.4.1", "application/json", NULL, "{}", resp, 4096, true, &status);
+    http_set_read_timeout_ms(5000);
+    u32 n = http_post_raw(api, "WiiTube/" APPVERSION, "application/json", NULL, "{}", resp, 4096, true, &status);
+    http_set_read_timeout_ms(15000);
     bool ok = false;
     if (n > 0 && status == 200)
     {
@@ -1218,7 +1220,9 @@ int YouTubeRemotePoll(const char *code, char *vid_out, size_t vid_cap, char *tit
     if (!resp) return -1;
 
     u32 status = 0;
-    u32 n = http_get_auth(api, "WiiTube/1.0.4.1", NULL, resp, 4096, &status);
+    http_set_read_timeout_ms(4000);
+    u32 n = http_get_auth(api, "WiiTube/" APPVERSION, NULL, resp, 4096, &status);
+    http_set_read_timeout_ms(15000);
     int res = 0;
     if (n > 0 && status == 200)
     {
@@ -1305,7 +1309,9 @@ bool YouTubeRemoteReportState(const char *code, const char *state, const char *t
     char *resp = (char *)mem2_malloc(2048, MEM2_OTHER);
     if (!resp) return false;
     u32 status = 0;
-    u32 n = http_post_raw(api, "WiiTube/1.0.4.2", "application/json", NULL, body, resp, 2048, true, &status);
+    http_set_read_timeout_ms(4000);
+    u32 n = http_post_raw(api, "WiiTube/" APPVERSION, "application/json", NULL, body, resp, 2048, true, &status);
+    http_set_read_timeout_ms(15000);
     mem2_free(resp, MEM2_OTHER);
     return (n > 0 && status == 200);
 }
