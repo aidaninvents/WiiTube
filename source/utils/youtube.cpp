@@ -1029,7 +1029,7 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
         if (presp)
         {
             u32 pstatus = 0;
-            http_set_read_timeout_ms(20000);
+            http_set_read_timeout_ms(60000);
             u32 pn = http_get_auth(proxy_api, "WiiTube/" APPVERSION, NULL, presp, 16384, &pstatus);
             http_set_read_timeout_ms(15000);
 

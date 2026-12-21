@@ -239,10 +239,12 @@ def _download_url_to_file(
     cleanly across parallel workers.
     """
     try:
-        base_hdrs = {}
-        if headers and headers.get("User-Agent"):
-            base_hdrs["User-Agent"] = headers["User-Agent"]
-        else:
+        base_hdrs = {
+            k: str(v)
+            for k, v in (headers or {}).items()
+            if k.lower() not in ("range", "host", "content-length", "connection")
+        }
+        if not any(k.lower() == "user-agent" for k in base_hdrs):
             base_hdrs["User-Agent"] = "Mozilla/5.0"
 
         # Probe total length if yt-dlp didn't supply filesize
