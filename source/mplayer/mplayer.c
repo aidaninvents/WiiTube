@@ -89,6 +89,9 @@
 #include "libvo/video_out.h"
 #include "stream/cache2.h"
 #include "stream/stream.h"
+#ifdef GEKKO
+#include "stream/tls_socket.h"
+#endif
 #include "stream/stream_bd.h"
 #include "stream/stream_dvdnav.h"
 #include "stream/stream_radio.h"
@@ -3933,7 +3936,13 @@ if (filename && (strncmp(filename, "http:", 5) == 0 || strncmp(filename, "https:
 //============ Open DEMUXERS --- DETECT file type =======================
     current_module = "demux_open";
 
+#ifdef GEKKO
+    wt_dbg("MP_demux_s");
+#endif
     mpctx->demuxer = demux_open(mpctx->stream, mpctx->file_format, audio_id, video_id, dvdsub_id, filename);
+#ifdef GEKKO
+    { char b[48]; snprintf(b,sizeof(b),"MP_demux_e=%d", mpctx->demuxer ? mpctx->demuxer->type : -1); wt_dbg(b); }
+#endif
 
     // HACK to get MOV Reference Files working
     if (mpctx->demuxer && mpctx->demuxer->type == DEMUXER_TYPE_PLAYLIST) {
@@ -4205,8 +4214,15 @@ if (filename && (strncmp(filename, "http:", 5) == 0 || strncmp(filename, "https:
  */
 #endif
 
-    if (mpctx->sh_video)
+    if (mpctx->sh_video) {
+#ifdef GEKKO
+        wt_dbg("MP_rvid_s");
+#endif
         reinit_video_chain();
+#ifdef GEKKO
+        wt_dbg("MP_rvid_e");
+#endif
+    }
 
     if (mpctx->sh_video) {
         if (vo_flags & 0x08 && vo_spudec)
@@ -4242,7 +4258,13 @@ if (filename && (strncmp(filename, "http:", 5) == 0 || strncmp(filename, "https:
 //================ SETUP AUDIO ==========================
 
         if (mpctx->sh_audio) {
+#ifdef GEKKO
+            wt_dbg("MP_raud_s");
+#endif
             reinit_audio_chain();
+#ifdef GEKKO
+            wt_dbg("MP_raud_e");
+#endif
             if (mpctx->sh_audio && mpctx->sh_audio->codec)
                 mp_msg(MSGT_IDENTIFY, MSGL_INFO, "ID_AUDIO_CODEC=%s\n", mpctx->sh_audio->codec->name);
         }
@@ -4414,6 +4436,9 @@ total_time_usage_start=GetTimer();
 
         while (!mpctx->eof) {
             float aq_sleep_time = 0;
+#ifdef GEKKO
+            { static int lp=0; if(!lp){lp=1; wt_dbg("MP_loop_0");} }
+#endif
 
             if (dvd_last_chapter > 0) {
                 int cur_chapter = demuxer_get_current_chapter(mpctx->demuxer);
@@ -4462,7 +4487,13 @@ total_time_usage_start=GetTimer();
                 vo_fps = mpctx->sh_video->fps;
 
                 if (!mpctx->num_buffered_frames) {
+#ifdef GEKKO
+                    { static int uv=0; if(!uv){uv=1; wt_dbg("MP_uvid_s");} }
+#endif
                     double frame_time = update_video(&blit_frame);
+#ifdef GEKKO
+                    { static int uv2=0; if(!uv2){uv2=1; char b[48]; snprintf(b,sizeof(b),"MP_uvid_e_bf=%d", blit_frame); wt_dbg(b);} }
+#endif
                     while (!blit_frame && mpctx->startup_decode_retry > 0) {
                         double delay = mpctx->delay;
                         // these initial decode failures are probably due to codec delay,
@@ -4537,7 +4568,13 @@ total_time_usage_start=GetTimer();
 						//if (vo_config_count)
 							//mpctx->video_out->flip_page();
                         if (vo_config_count) {
+#ifdef GEKKO
+                            { static int fp=0; if(!fp){fp=1; wt_dbg("MP_flip_s");} }
+#endif
 							mpctx->video_out->flip_page();
+#ifdef GEKKO
+                            { static int fp2=0; if(!fp2){fp2=1; wt_dbg("MP_flip_e");} }
+#endif
 							// 60fps duplication setting.
 							//if (dup_frames == 1 && mpctx->sh_video->fps > 28 && mpctx->sh_video->fps < 31)
 								//mpctx->video_out->flip_page();
