@@ -1456,6 +1456,32 @@ static void *GuiThread (void *arg)
 				if(screensaverThreadHalt != 0)
 					ChangeMenu(newMenu);
 			}
+			else if((userInput[0].wpad->btns_d & (WPAD_BUTTON_MINUS | WPAD_CLASSIC_BUTTON_MINUS)) ||
+					(userInput[0].pad.btns_d & PAD_BUTTON_X))
+			{
+				if(screensaverThreadHalt != 0 && !ytSearchRequested)
+				{
+					ytSearchRequested = true;
+					if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
+					{
+						UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
+						ChangeMenu(MENU_BROWSE_ONLINEMEDIA);
+					}
+				}
+			}
+			else if((userInput[0].wpad->btns_d & (WPAD_BUTTON_PLUS | WPAD_CLASSIC_BUTTON_PLUS)) ||
+					(userInput[0].pad.btns_d & PAD_BUTTON_Y))
+			{
+				if(screensaverThreadHalt != 0 && !ytShortsRequested)
+				{
+					ytShortsRequested = true;
+					if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
+					{
+						UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
+						ChangeMenu(MENU_BROWSE_ONLINEMEDIA);
+					}
+				}
+			}
 		}
 		//! render to screen
 		Menu_Render();
@@ -3749,7 +3775,7 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount
 	GuiImage *thumbImg = NULL;
 	char fetchedUrl[256] = {0};
 
-	int paneX = 62;
+	int paneX = 64;
 	int paneY = 89;
 	int paneW = screenwidth - paneX;
 	int paneH = screenheight - paneY;
@@ -4056,7 +4082,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 
 		/* Keep top bar & left icon rail 100% visible when browsing feeds!
 		 * Only full-screen cover the mainWindow for Channel Profile. */
-		int paneX = chHeader ? 0 : 62;
+		int paneX = chHeader ? 0 : 64;
 		int paneY = chHeader ? 0 : 89;
 		int paneW = screenwidth - paneX;
 		int paneH = screenheight - paneY;
@@ -9974,7 +10000,7 @@ static void SetupGui()
 	searchIcon = new GuiImageData(nav_search_png);
 	searchIconOver = new GuiImageData(nav_search_over_png);
 	searchIconOn = new GuiImageData(nav_search_on_png);
-	searchBtnTip = new GuiTooltip("Search YouTube");
+	searchBtnTip = new GuiTooltip("Search YouTube (- / Q)");
 	searchBtnImg = new GuiImage(searchIcon);
 	searchBtnImg->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
 	searchBtnOnImg = new GuiImage(searchIconOn);
@@ -10023,18 +10049,18 @@ static void SetupGui()
 	railHomeDarkData = new GuiImageData(icon_home_dark_png);
 	railHomeImg = new GuiImage(railHomeData);
 	railHomeImg->SetScale(28, 28);
-	railHomeImg->SetPosition(9, 6);
+	railHomeImg->SetPosition(16, 10);
 	railHomeDarkImg = new GuiImage(railHomeDarkData);
 	railHomeDarkImg->SetScale(28, 28);
-	railHomeDarkImg->SetPosition(9, 6);
+	railHomeDarkImg->SetPosition(16, 10);
 	railHomeOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
-	railHomeOverBg->SetScaleX(46.0f / 4.0f);
-	railHomeOverBg->SetScaleY(40.0f / 4.0f);
+	railHomeOverBg->SetScaleX(60.0f / 4.0f);
+	railHomeOverBg->SetScaleY(48.0f / 4.0f);
 	railHomeTip = new GuiTooltip("Recommended");
-	railHomeTip->SetPosition(50, 10);
-	railHomeBtn = new GuiButton(46, 40);
+	railHomeTip->SetPosition(62, 14);
+	railHomeBtn = new GuiButton(60, 48);
 	railHomeBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	railHomeBtn->SetPosition(7, 102);
+	railHomeBtn->SetPosition(0, 98);
 	railHomeBtn->SetIcon(railHomeImg);
 	railHomeBtn->SetIconOver(railHomeDarkImg);
 	railHomeBtn->SetImageOver(railHomeOverBg);
@@ -10048,18 +10074,18 @@ static void SetupGui()
 	railFireDarkData = new GuiImageData(icon_trending_dark_png);
 	railFireImg = new GuiImage(railFireData);
 	railFireImg->SetScale(28, 28);
-	railFireImg->SetPosition(9, 6);
+	railFireImg->SetPosition(16, 10);
 	railFireDarkImg = new GuiImage(railFireDarkData);
 	railFireDarkImg->SetScale(28, 28);
-	railFireDarkImg->SetPosition(9, 6);
+	railFireDarkImg->SetPosition(16, 10);
 	railFireOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
-	railFireOverBg->SetScaleX(46.0f / 4.0f);
-	railFireOverBg->SetScaleY(40.0f / 4.0f);
+	railFireOverBg->SetScaleX(60.0f / 4.0f);
+	railFireOverBg->SetScaleY(48.0f / 4.0f);
 	railFireTip = new GuiTooltip("Trending");
-	railFireTip->SetPosition(50, 10);
-	railFireBtn = new GuiButton(46, 40);
+	railFireTip->SetPosition(62, 14);
+	railFireBtn = new GuiButton(60, 48);
 	railFireBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	railFireBtn->SetPosition(7, 156);
+	railFireBtn->SetPosition(0, 152);
 	railFireBtn->SetIcon(railFireImg);
 	railFireBtn->SetIconOver(railFireDarkImg);
 	railFireBtn->SetImageOver(railFireOverBg);
@@ -10073,18 +10099,18 @@ static void SetupGui()
 	railShortsDarkData = new GuiImageData(icon_shorts_dark_png);
 	railShortsImg = new GuiImage(railShortsData);
 	railShortsImg->SetScale(28, 28);
-	railShortsImg->SetPosition(9, 6);
+	railShortsImg->SetPosition(16, 10);
 	railShortsDarkImg = new GuiImage(railShortsDarkData);
 	railShortsDarkImg->SetScale(28, 28);
-	railShortsDarkImg->SetPosition(9, 6);
+	railShortsDarkImg->SetPosition(16, 10);
 	railShortsOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
-	railShortsOverBg->SetScaleX(46.0f / 4.0f);
-	railShortsOverBg->SetScaleY(40.0f / 4.0f);
-	railShortsTip = new GuiTooltip("Shorts");
-	railShortsTip->SetPosition(50, 10);
-	railShortsBtn = new GuiButton(46, 40);
+	railShortsOverBg->SetScaleX(60.0f / 4.0f);
+	railShortsOverBg->SetScaleY(48.0f / 4.0f);
+	railShortsTip = new GuiTooltip("Shorts (+ / E)");
+	railShortsTip->SetPosition(62, 14);
+	railShortsBtn = new GuiButton(60, 48);
 	railShortsBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	railShortsBtn->SetPosition(7, 210);
+	railShortsBtn->SetPosition(0, 206);
 	railShortsBtn->SetIcon(railShortsImg);
 	railShortsBtn->SetIconOver(railShortsDarkImg);
 	railShortsBtn->SetImageOver(railShortsOverBg);
@@ -10098,18 +10124,18 @@ static void SetupGui()
 	railMusicDarkData = new GuiImageData(icon_music_dark_png);
 	railMusicImg = new GuiImage(railMusicData);
 	railMusicImg->SetScale(28, 28);
-	railMusicImg->SetPosition(9, 6);
+	railMusicImg->SetPosition(16, 10);
 	railMusicDarkImg = new GuiImage(railMusicDarkData);
 	railMusicDarkImg->SetScale(28, 28);
-	railMusicDarkImg->SetPosition(9, 6);
+	railMusicDarkImg->SetPosition(16, 10);
 	railMusicOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
-	railMusicOverBg->SetScaleX(46.0f / 4.0f);
-	railMusicOverBg->SetScaleY(40.0f / 4.0f);
+	railMusicOverBg->SetScaleX(60.0f / 4.0f);
+	railMusicOverBg->SetScaleY(48.0f / 4.0f);
 	railMusicTip = new GuiTooltip("Music");
-	railMusicTip->SetPosition(50, 10);
-	railMusicBtn = new GuiButton(46, 40);
+	railMusicTip->SetPosition(62, 14);
+	railMusicBtn = new GuiButton(60, 48);
 	railMusicBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	railMusicBtn->SetPosition(7, 264);
+	railMusicBtn->SetPosition(0, 260);
 	railMusicBtn->SetIcon(railMusicImg);
 	railMusicBtn->SetIconOver(railMusicDarkImg);
 	railMusicBtn->SetImageOver(railMusicOverBg);
@@ -10123,18 +10149,18 @@ static void SetupGui()
 	railGamingDarkData = new GuiImageData(icon_gaming_dark_png);
 	railGamingImg = new GuiImage(railGamingData);
 	railGamingImg->SetScale(28, 28);
-	railGamingImg->SetPosition(9, 6);
+	railGamingImg->SetPosition(16, 10);
 	railGamingDarkImg = new GuiImage(railGamingDarkData);
 	railGamingDarkImg->SetScale(28, 28);
-	railGamingDarkImg->SetPosition(9, 6);
+	railGamingDarkImg->SetPosition(16, 10);
 	railGamingOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
-	railGamingOverBg->SetScaleX(46.0f / 4.0f);
-	railGamingOverBg->SetScaleY(40.0f / 4.0f);
+	railGamingOverBg->SetScaleX(60.0f / 4.0f);
+	railGamingOverBg->SetScaleY(48.0f / 4.0f);
 	railGamingTip = new GuiTooltip("Gaming");
-	railGamingTip->SetPosition(50, 10);
-	railGamingBtn = new GuiButton(46, 40);
+	railGamingTip->SetPosition(62, 14);
+	railGamingBtn = new GuiButton(60, 48);
 	railGamingBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	railGamingBtn->SetPosition(7, 318);
+	railGamingBtn->SetPosition(0, 314);
 	railGamingBtn->SetIcon(railGamingImg);
 	railGamingBtn->SetIconOver(railGamingDarkImg);
 	railGamingBtn->SetImageOver(railGamingOverBg);
