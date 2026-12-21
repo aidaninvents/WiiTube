@@ -3873,7 +3873,7 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *shorts, int count,
 		GuiImage backBg(4, 4, (GXColor){52, 52, 52, 255});
 		backBg.SetScaleX(120.0f / 4.0f);
 		backBg.SetScaleY(36.0f / 4.0f);
-		GuiImage backBgO(4, 4, (GXColor){230, 230, 230, 255});
+		GuiImage backBgO(4, 4, (GXColor){105, 105, 105, 255});
 		backBgO.SetScaleX(120.0f / 4.0f);
 		backBgO.SetScaleY(36.0f / 4.0f);
 		GuiText backTxt("Back (B)", 14, (GXColor){255, 255, 255, 255});
@@ -3890,7 +3890,7 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *shorts, int count,
 		GuiImage upBg(4, 4, (GXColor){48, 48, 48, 255});
 		upBg.SetScaleX(52.0f / 4.0f);
 		upBg.SetScaleY(52.0f / 4.0f);
-		GuiImage upBgO(4, 4, (GXColor){245, 245, 245, 255});
+		GuiImage upBgO(4, 4, (GXColor){105, 105, 105, 255});
 		upBgO.SetScaleX(52.0f / 4.0f);
 		upBgO.SetScaleY(52.0f / 4.0f);
 		GuiText upTxt("^", 24, (GXColor){255, 255, 255, 255});
@@ -3906,7 +3906,7 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *shorts, int count,
 		GuiImage dnBg(4, 4, (GXColor){48, 48, 48, 255});
 		dnBg.SetScaleX(52.0f / 4.0f);
 		dnBg.SetScaleY(52.0f / 4.0f);
-		GuiImage dnBgO(4, 4, (GXColor){245, 245, 245, 255});
+		GuiImage dnBgO(4, 4, (GXColor){105, 105, 105, 255});
 		dnBgO.SetScaleX(52.0f / 4.0f);
 		dnBgO.SetScaleY(52.0f / 4.0f);
 		GuiText dnTxt("v", 24, (GXColor){255, 255, 255, 255});
@@ -4032,7 +4032,8 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		gridWin.SetPosition(paneX, paneY);
 
 		GuiImage bgFill(4, 4, (GXColor){15, 15, 15, 255});
-		bgFill.SetScale(paneW, paneH);
+		bgFill.SetScaleX((float)paneW / 4.0f);
+		bgFill.SetScaleY((float)paneH / 4.0f);
 		gridWin.Append(&bgFill);
 
 		int titleY = chHeader ? 18 : 8;
@@ -4078,7 +4079,8 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			gridWin.Append(&chBio);
 
 			GuiImage hdrLine(4, 4, (GXColor){96, 96, 96, 255});
-			hdrLine.SetScale(paneW - 48, 2);
+			hdrLine.SetScaleX((float)(paneW - 48) / 4.0f);
+			hdrLine.SetScaleY(2.0f / 4.0f);
 			hdrLine.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 			hdrLine.SetPosition(24, 110);
 			gridWin.Append(&hdrLine);
@@ -4132,9 +4134,11 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			int cy = gridStartY + row * (cardH + rowGap);
 
 			cardBg[k] = new GuiImage(4, 4, (GXColor){28, 28, 28, 255});
-			cardBg[k]->SetScale(cardW, cardH);
-			cardBgOver[k] = new GuiImage(4, 4, (GXColor){220, 220, 220, 255});
-			cardBgOver[k]->SetScale(cardW, cardH);
+			cardBg[k]->SetScaleX((float)cardW / 4.0f);
+			cardBg[k]->SetScaleY((float)cardH / 4.0f);
+			cardBgOver[k] = new GuiImage(4, 4, (GXColor){78, 78, 78, 255});
+			cardBgOver[k]->SetScaleX((float)cardW / 4.0f);
+			cardBgOver[k]->SetScaleY((float)cardH / 4.0f);
 
 			cardBtn[k] = new GuiButton(cardW, cardH);
 			cardBtn[k]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
@@ -4167,9 +4171,11 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 
 		/* Bottom controls inside pane */
 		GuiImage prevBg(4, 4, (GXColor){45, 45, 45, 255});
-		prevBg.SetScale(104, 30);
-		GuiImage prevBgO(4, 4, (GXColor){230, 230, 230, 255});
-		prevBgO.SetScale(104, 30);
+		prevBg.SetScaleX(104.0f / 4.0f);
+		prevBg.SetScaleY(30.0f / 4.0f);
+		GuiImage prevBgO(4, 4, (GXColor){90, 90, 90, 255});
+		prevBgO.SetScaleX(104.0f / 4.0f);
+		prevBgO.SetScaleY(30.0f / 4.0f);
 		GuiText prevTxt("Prev", 14, (GXColor){240, 240, 240, 255});
 		GuiButton prevBtn(104, 30);
 		prevBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
@@ -4181,9 +4187,11 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		if(page > 0) gridWin.Append(&prevBtn);
 
 		GuiImage backBg(4, 4, (GXColor){64, 64, 64, 255});
-		backBg.SetScale(124, 30);
-		GuiImage backBgO(4, 4, (GXColor){230, 230, 230, 255});
-		backBgO.SetScale(124, 30);
+		backBg.SetScaleX(124.0f / 4.0f);
+		backBg.SetScaleY(30.0f / 4.0f);
+		GuiImage backBgO(4, 4, (GXColor){105, 105, 105, 255});
+		backBgO.SetScaleX(124.0f / 4.0f);
+		backBgO.SetScaleY(30.0f / 4.0f);
 		GuiText backTxt("Back (B)", 14, (GXColor){255, 255, 255, 255});
 		GuiButton backBtn(124, 30);
 		backBtn.SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
@@ -4196,9 +4204,11 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		gridWin.Append(&backBtn);
 
 		GuiImage nextBg(4, 4, (GXColor){45, 45, 45, 255});
-		nextBg.SetScale(104, 30);
-		GuiImage nextBgO(4, 4, (GXColor){230, 230, 230, 255});
-		nextBgO.SetScale(104, 30);
+		nextBg.SetScaleX(104.0f / 4.0f);
+		nextBg.SetScaleY(30.0f / 4.0f);
+		GuiImage nextBgO(4, 4, (GXColor){90, 90, 90, 255});
+		nextBgO.SetScaleX(104.0f / 4.0f);
+		nextBgO.SetScaleY(30.0f / 4.0f);
 		GuiText nextTxt("Next", 14, (GXColor){240, 240, 240, 255});
 		GuiButton nextBtn(104, 30);
 		nextBtn.SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
@@ -4284,16 +4294,19 @@ static bool ShowDeviceConnectDialog(const char *code, const char *remoteUrl,
 
 	GuiWindow dlg(screenwidth, screenheight);
 	GuiImage dim(4, 4, (GXColor){0, 0, 0, 195});
-	dim.SetScale(screenwidth, screenheight);
+	dim.SetScaleX((float)screenwidth / 4.0f);
+	dim.SetScaleY((float)screenheight / 4.0f);
 	dlg.Append(&dim);
 
 	GuiImage panel(4, 4, (GXColor){26, 26, 26, 255});
-	panel.SetScale(492, 260);
+	panel.SetScaleX(492.0f / 4.0f);
+	panel.SetScaleY(260.0f / 4.0f);
 	panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
 	dlg.Append(&panel);
 
 	GuiImage borderTop(4, 4, (GXColor){110, 110, 110, 255});
-	borderTop.SetScale(492, 2);
+	borderTop.SetScaleX(492.0f / 4.0f);
+	borderTop.SetScaleY(2.0f / 4.0f);
 	borderTop.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
 	borderTop.SetPosition(0, -129);
 	dlg.Append(&borderTop);
@@ -4329,9 +4342,11 @@ static bool ShowDeviceConnectDialog(const char *code, const char *remoteUrl,
 	dlg.Append(&waitTxt);
 
 	GuiImage cBg(4, 4, (GXColor){64, 64, 64, 255});
-	cBg.SetScale(150, 34);
-	GuiImage cBgO(4, 4, (GXColor){255, 255, 255, 255});
-	cBgO.SetScale(150, 34);
+	cBg.SetScaleX(150.0f / 4.0f);
+	cBg.SetScaleY(34.0f / 4.0f);
+	GuiImage cBgO(4, 4, (GXColor){105, 105, 105, 255});
+	cBgO.SetScaleX(150.0f / 4.0f);
+	cBgO.SetScaleY(34.0f / 4.0f);
 	GuiText cTxt("Cancel (B)", 15, (GXColor){255, 255, 255, 255});
 	GuiButton cancelBtn(150, 34);
 	cancelBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);

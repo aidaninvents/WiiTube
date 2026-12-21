@@ -5284,9 +5284,11 @@ static void low_cache_loop(void)
 	else
 		percent=stream_cache_min_percent;
 
+	unsigned wait_start_ms = GetTimerMS();
 	while ( (cmd = mp_input_get_cmd(0, 0, 1)) == NULL || cmd->pausing == 4)
 	{
 		if(cache_fill_status >= percent || cache_fill_status<0) break;
+		if((GetTimerMS() - wait_start_ms) > 15000) break; // avoid infinite hang on stalled streams
 
 	    if (cmd)
 	    {

@@ -234,6 +234,7 @@ def _ensure_cached_mp4(video_id: str, quality: str) -> tuple[Path | None, dict, 
                 "overwrites": True,
                 "socket_timeout": 30,
                 "retries": 3,
+                "concurrent_fragment_downloads": 8,
                 "postprocessor_args": {"ffmpeg": ["-movflags", "+faststart"]},
             }
             if FFMPEG_EXE:
@@ -440,29 +441,31 @@ def api_stream():
             "streamUrl": f"{_base_url()}/stream/{video_id}?q={quality}",
         })
 
-    # Fast path 2: extract stream URLs ONCE (~3s) and let /stream/ pipe live
-    # via ffmpeg -c copy -f matroska (starts playback in ~4-5s instead of 25-35s!)
+    # For VOD videos, serve a complete seekable H.264+AAC MP4 (full LAN speed,
+    # real Content-Length, HTTP 206 seeking — avoids live Matroska throttle/0.5s stalls).
+    # Only use live ffmpeg Matroska piping for true live streams (is_live == True).
     if FFMPEG_EXE:
         entry, err = _extract_live_streams(video_id, quality)
-        if entry and not err:
+        if entry and not err and entry.get("is_live"):
             return jsonify({
                 "id": video_id,
                 "title": entry["title"],
                 "author": entry["author"],
-                "duration": entry["duration"],
+                "duration": "LIVE",
                 "height": max_h,
                 "contentLength": 0,
                 "rangeSupported": False,
                 "liveStream": True,
                 "streamUrl": f"{_base_url()}/stream/{video_id}?q={quality}",
             })
-        low = (err or "").lower()
-        if "not a bot" in low or "sign in to confirm" in low:
-            return jsonify({
-                "error": "Proxy IP flagged by YouTube. Switch to Direct mode or self-host proxy/."
-            }), 429
+        if err:
+            low = err.lower()
+            if "not a bot" in low or "sign in to confirm" in low:
+                return jsonify({
+                    "error": "Proxy IP flagged by YouTube. Switch to Direct mode or self-host proxy/."
+                }), 429
 
-    # Fallback: full cached download
+    # Fast concurrent cached MP4 download (full speed, Range/206 seekable, zero 0.5s stall!)
     path, meta, err = _ensure_cached_mp4(video_id, quality)
     if err or not path:
         low = (err or "").lower()
@@ -512,7 +515,7 @@ def stream_video(video_id: str):
 
     if FFMPEG_EXE:
         entry, err = _extract_live_streams(video_id, quality)
-        if entry and not err:
+        if entry and not err and entry.get("is_live"):
             cmd = [FFMPEG_EXE, "-loglevel", "error", "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "2"]
             cmd += _build_ffmpeg_header_args(entry.get("video_headers") or {})
             cmd += ["-i", entry["video_url"]]
