@@ -3709,48 +3709,58 @@ void UpdateBrowser()
 
 /* Full-screen YouTube card grid (thumbnails sitting ON TOP of title + view count).
  * Returns true if user clicked a video (fills outVid/outTitle). */
-/* 5-second pure black startup splash displaying the Wii Tube logo while initializing. */
-static void ShowStartupLogoSplash(int duration_ms)
+static GuiWindow *g_startupSplashWin = NULL;
+static GuiImage *g_startupSplashBg = NULL;
+static GuiImageData *g_startupSplashLogoData = NULL;
+static GuiImage *g_startupSplashLogo = NULL;
+static GuiText *g_startupSplashTxt = NULL;
+
+static void StartStartupLogoSplash()
 {
-	if(!mainWindow || guiShutdown) return;
-	GuiWindow splashWin(screenwidth, screenheight);
-	splashWin.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	splashWin.SetPosition(0, 0);
+	if(g_startupSplashWin || !mainWindow || guiShutdown) return;
+	g_startupSplashWin = new GuiWindow(screenwidth, screenheight);
+	g_startupSplashWin->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	g_startupSplashWin->SetPosition(0, 0);
 
-	GuiImage splashBg(4, 4, (GXColor){0, 0, 0, 255});
-	splashBg.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	splashBg.SetPosition(0, 0);
-	splashBg.SetScaleX((float)screenwidth / 4.0f);
-	splashBg.SetScaleY((float)screenheight / 4.0f);
-	splashWin.Append(&splashBg);
+	g_startupSplashBg = new GuiImage(4, 4, (GXColor){0, 0, 0, 255});
+	g_startupSplashBg->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	g_startupSplashBg->SetPosition(0, 0);
+	g_startupSplashBg->SetScaleX((float)screenwidth / 4.0f);
+	g_startupSplashBg->SetScaleY((float)screenheight / 4.0f);
+	g_startupSplashWin->Append(g_startupSplashBg);
 
-	GuiImageData splashLogoData(logo_large_png);
-	GuiImage splashLogo(&splashLogoData);
-	splashLogo.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-	splashLogo.SetPosition(0, -16);
-	if(splashLogo.GetWidth() > 380)
+	g_startupSplashLogoData = new GuiImageData(logo_large_png);
+	g_startupSplashLogo = new GuiImage(g_startupSplashLogoData);
+	g_startupSplashLogo->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	g_startupSplashLogo->SetPosition(0, -16);
+	if(g_startupSplashLogo->GetWidth() > 380)
 	{
-		float sc = 380.0f / (float)splashLogo.GetWidth();
-		splashLogo.SetScale(sc);
+		float sc = 380.0f / (float)g_startupSplashLogo->GetWidth();
+		g_startupSplashLogo->SetScale(sc);
 	}
-	splashWin.Append(&splashLogo);
+	g_startupSplashWin->Append(g_startupSplashLogo);
 
-	GuiText splashTxt("Loading...", 20, (GXColor){170, 170, 170, 255});
-	splashTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-	splashTxt.SetPosition(0, 82);
-	splashWin.Append(&splashTxt);
-
-	SuspendGui();
-	mainWindow->Append(&splashWin);
-	ResumeGui();
-
-	u64 start = gettime();
-	while(!guiShutdown && ticks_to_millisecs(gettime() - start) < (u64)duration_ms)
-		usleep(20000);
+	g_startupSplashTxt = new GuiText("Loading...", 20, (GXColor){170, 170, 170, 255});
+	g_startupSplashTxt->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	g_startupSplashTxt->SetPosition(0, 82);
+	g_startupSplashWin->Append(g_startupSplashTxt);
 
 	SuspendGui();
-	mainWindow->Remove(&splashWin);
+	mainWindow->Append(g_startupSplashWin);
 	ResumeGui();
+}
+
+static void CloseStartupLogoSplash()
+{
+	if(!g_startupSplashWin) return;
+	SuspendGui();
+	if(mainWindow) mainWindow->Remove(g_startupSplashWin);
+	ResumeGui();
+	delete g_startupSplashTxt; g_startupSplashTxt = NULL;
+	delete g_startupSplashLogo; g_startupSplashLogo = NULL;
+	delete g_startupSplashLogoData; g_startupSplashLogoData = NULL;
+	delete g_startupSplashBg; g_startupSplashBg = NULL;
+	delete g_startupSplashWin; g_startupSplashWin = NULL;
 }
 
 /* YouTube Shorts viewer inside content pane with right-side Up/Down arrows and D-Pad support. */
@@ -4159,7 +4169,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			cardTitle[k] = new GuiText(cards[ci].title, 12, (GXColor){245, 245, 245, 255});
 			cardTitle[k]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 			cardTitle[k]->SetPosition(cx + 4, cy + thumbH + 6);
-			cardTitle[k]->SetMaxWidth(cardW - 8);
+			cardTitle[k]->SetMaxWidth(cardW - 14);
 			gridWin.Append(cardTitle[k]);
 
 			cardMeta[k] = new GuiText(cards[ci].meta, 11, (GXColor){175, 175, 175, 255});
@@ -4223,6 +4233,8 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		SuspendGui();
 		mainWindow->Append(&gridWin);
 		ResumeGui();
+		if(g_startupSplashWin)
+			CloseStartupLogoSplash();
 
 		int action = 0;
 		while(action == 0 && !guiShutdown)
@@ -4501,7 +4513,7 @@ static void MenuBrowse(int menu)
 			if(!ytAutoRecommendedDone)
 			{
 				ytAutoRecommendedDone = true;
-				ShowStartupLogoSplash(5000);
+				StartStartupLogoSplash();
 				strcpy(ytRailFeedQuery, "popular trending videos 2026");
 				strcpy(ytRailFeedTitle, "Recommended");
 			}
@@ -4850,13 +4862,15 @@ static void MenuBrowse(int menu)
 			ytRailFeedTitle[0] = 0;
 			if(!InitializeNetwork(false))
 			{
+				CloseStartupLogoSplash();
 				ErrorPrompt("Unable to initialize network!");
 				continue;
 			}
-			ShowAction("Loading...");
+			if(!g_startupSplashWin) ShowAction("Loading...");
 			YTVideoCard cards[18];
 			int cnt = YouTubeSearchCards(fq, cards, 18);
-			CancelAction();
+			if(!g_startupSplashWin) CancelAction();
+			if(cnt == 0) CloseStartupLogoSplash();
 			char fvid[32] = {0}, ftitle[128] = {0};
 			if(cnt > 0 && ShowYouTubeCardGrid(ft, NULL, cards, cnt, fvid, sizeof(fvid), ftitle, sizeof(ftitle)) && fvid[0])
 			{
