@@ -21,6 +21,7 @@
 
 #include "utils/FreeTypeGX.h"
 #include "utils/gettext.h"
+#include "utils/youtube.h"
 #include "utils/mem2_manager.h"
 #include "video.h"
 #include "networkop.h"
