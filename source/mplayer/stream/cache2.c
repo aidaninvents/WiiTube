@@ -57,6 +57,7 @@ static void *ThreadProc(void *s);
 #include <ogc/lwp_watchdog.h>
 #include <ogc/mutex.h>
 #include "../../utils/mem2_manager.h"
+#include "tls_socket.h"
 
 static void *ThreadProc(void *s);
 extern unsigned char *global_buffer;
@@ -286,6 +287,17 @@ static int cache_fill(cache_vars_t *s)
       memcpy(s->buffer, s->stream->buffer + to_copy, len - to_copy);
     } else
   len = stream_read_internal(s->stream, &s->buffer[pos], space);
+#ifdef GEKKO
+  {
+    static int c2_fill_dbg = 0;
+    if (c2_fill_dbg < 4) {
+      char db[80];
+      snprintf(db, sizeof(db), "C2_fill_%d_req=%d_got=%d", c2_fill_dbg, space, len);
+      wt_dbg(db);
+      c2_fill_dbg++;
+    }
+  }
+#endif
 #ifdef GEKKO
   if(len==0) 
   {
@@ -578,6 +590,9 @@ int stream_enable_cache(stream_t *stream,int size,int min,int seek_limit){
     stream->cache_pid = _beginthread( ThreadProc, NULL, 256 * 1024, s );
 #elif defined(GEKKO)
 	stop_cache_thread = 1;
+#ifdef GEKKO
+	wt_dbg("C2_wait_suspend");
+#endif
 	while(!CacheThreadSuspended()) {
 		usleep(50);
 
@@ -585,6 +600,9 @@ int stream_enable_cache(stream_t *stream,int size,int min,int seek_limit){
 		//	return -1;
 		//}
 	}
+#ifdef GEKKO
+	wt_dbg("C2_resumed");
+#endif
 	cachearg = s;
 	stop_cache_thread = 0;
 	ResumeCacheThread();
@@ -618,6 +636,16 @@ int stream_enable_cache(stream_t *stream,int size,int min,int seek_limit){
 	//}
 	
 #ifdef GEKKO
+	{
+		static int c2_dbg_cnt = 0;
+		if (c2_dbg_cnt < 5) {
+			char db[96];
+			snprintf(db, sizeof(db), "C2_pre_%d_max=%lld_min=%d_eof=%d",
+			         c2_dbg_cnt, (long long)s->max_filepos, min, s->eof);
+			wt_dbg(db);
+			c2_dbg_cnt++;
+		}
+	}
 	if(s->stream->type == STREAMTYPE_STREAM && cntReconnect == 0)
 		ShowProgress("Loading...", (int)(100.0*(float)(s->max_filepos)/(float)(min)), 100);
 #endif

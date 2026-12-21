@@ -994,6 +994,9 @@ static int fixup_open(stream_t *stream,int seekable) {
 	stream->streaming_ctrl->bandwidth = network_bandwidth;
 	if ((!is_icy && !is_ultravox) || scast_streaming_start(stream))
 	if(nop_streaming_start( stream )) {
+#ifdef GEKKO
+		wt_dbg("nop_start_FAIL");
+#endif
 		mp_msg(MSGT_NETWORK,MSGL_ERR,"nop_streaming_start failed\n");
 		if (stream->fd >= 0)
 			closesocket(stream->fd);
@@ -1021,6 +1024,9 @@ static int fixup_open(stream_t *stream,int seekable) {
 	}
 
 	fixup_network_stream_cache(stream);
+#ifdef GEKKO
+	wt_dbg("fixup_open_OK");
+#endif
 	return STREAM_OK;
 }
 
@@ -1039,6 +1045,14 @@ static int open_s1(stream_t *stream,int mode, void* opts, int* file_format) {
 
 	mp_msg(MSGT_OPEN, MSGL_V, "STREAM_HTTP(1), URL: %s\n", stream->url);
 	seekable = http_streaming_start(stream, file_format);
+#ifdef GEKKO
+	{
+		char db[96];
+		snprintf(db, sizeof(db), "open_s1_seekable=%d_fmt=%d_end=%lld_fd=%d",
+		         seekable, *file_format, (long long)stream->end_pos, stream->fd);
+		wt_dbg(db);
+	}
+#endif
 	if((seekable < 0) || (*file_format == DEMUXER_TYPE_ASF)) {
 		if (stream->fd >= 0)
 			closesocket(stream->fd);

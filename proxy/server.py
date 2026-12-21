@@ -507,6 +507,13 @@ def health():
     })
 
 
+@app.route("/_dbg")
+def wt_dbg_route():
+    tag = (request.args.get("t") or "")[:120]
+    print(f"[WT_DBG {time.strftime('%H:%M:%S')}] {tag}", flush=True)
+    return ("ok", 200)
+
+
 @app.route("/")
 def index():
     return jsonify({

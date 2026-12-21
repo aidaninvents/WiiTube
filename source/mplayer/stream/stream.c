@@ -50,6 +50,9 @@
 #include "m_struct.h"
 
 #include "cache2.h"
+#ifdef GEKKO
+#include "tls_socket.h"
+#endif
 
 static int (*stream_check_interrupt_cb)(int time) = NULL;
 
@@ -338,6 +341,13 @@ int stream_read_internal(stream_t *s, void *buf, int len)
 #ifdef GEKKO
   if(len==0)
   {
+#ifdef GEKKO
+     {
+       char db[80];
+       snprintf(db, sizeof(db), "STR_len0_try=%d_pos=%lld", _try, (long long)s->pos);
+       wt_dbg(db);
+     }
+#endif
   	 printf("stream error len==0, try: %i\n",_try);
     if(_try>3)
       s->eof=1;

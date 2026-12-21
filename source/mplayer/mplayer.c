@@ -89,6 +89,9 @@
 #include "libvo/video_out.h"
 #include "stream/cache2.h"
 #include "stream/stream.h"
+#ifdef GEKKO
+#include "stream/tls_socket.h"
+#endif
 #include "stream/stream_bd.h"
 #include "stream/stream_dvdnav.h"
 #include "stream/stream_radio.h"
@@ -3924,6 +3927,13 @@ if (filename && (strncmp(filename, "http:", 5) == 0 || strncmp(filename, "https:
         res = stream_enable_cache(mpctx->stream, stream_cache_size * 1024,
                                   stream_cache_size * 1024 * (stream_cache_min_percent / 100.0),
                                   stream_cache_size * 1024 * (stream_cache_seek_min_percent / 100.0));
+#ifdef GEKKO
+        {
+            char db[80];
+            snprintf(db, sizeof(db), "MP_cache_res=%d_sz=%d", res, stream_cache_size);
+            wt_dbg(db);
+        }
+#endif
         if (res == 0)
             if ((mpctx->eof = libmpdemux_was_interrupted(PT_NEXT_ENTRY)))
                 goto goto_next_file;
@@ -3931,8 +3941,18 @@ if (filename && (strncmp(filename, "http:", 5) == 0 || strncmp(filename, "https:
 
 //============ Open DEMUXERS --- DETECT file type =======================
     current_module = "demux_open";
+#ifdef GEKKO
+    wt_dbg("MP_demux_enter");
+#endif
 
     mpctx->demuxer = demux_open(mpctx->stream, mpctx->file_format, audio_id, video_id, dvdsub_id, filename);
+#ifdef GEKKO
+    {
+        char db[80];
+        snprintf(db, sizeof(db), "MP_demux_done=%d", mpctx->demuxer ? mpctx->demuxer->type : -1);
+        wt_dbg(db);
+    }
+#endif
 
     // HACK to get MOV Reference Files working
     if (mpctx->demuxer && mpctx->demuxer->type == DEMUXER_TYPE_PLAYLIST) {

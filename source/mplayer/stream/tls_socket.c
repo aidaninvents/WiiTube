@@ -574,3 +574,29 @@ int tls_close(int fd)
     }
     return net_close(fd);
 }
+
+void wt_dbg(const char *tag)
+{
+    int s;
+    struct sockaddr_in sin;
+    char req[256];
+    int n;
+
+    if (!tag)
+        return;
+    s = net_socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
+    if (s < 0)
+        return;
+    memset(&sin, 0, sizeof(sin));
+    sin.sin_family = AF_INET;
+    sin.sin_port = htons(8080);
+    sin.sin_addr.s_addr = htonl((192u << 24) | (168u << 16) | (1u << 8) | 11u);
+    if (net_connect(s, (struct sockaddr *)&sin, sizeof(sin)) == 0) {
+        n = snprintf(req, sizeof(req),
+                     "GET /_dbg?t=%.120s HTTP/1.0\r\nHost: 192.168.1.11:8080\r\nConnection: close\r\n\r\n",
+                     tag);
+        if (n > 0)
+            net_send(s, req, n, 0);
+    }
+    net_close(s);
+}

@@ -35,6 +35,9 @@ int tls_dns_resolve(const char *host, unsigned int *out_ip);
 void tls_set_debug_error(const char *msg);
 const char *tls_debug_error(void);
 
+/* Temporary LAN diagnostic breadcrumb (prints on local proxy /_dbg). */
+void wt_dbg(const char *tag);
+
 #ifdef __cplusplus
 }
 #endif
