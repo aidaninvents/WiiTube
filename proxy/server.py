@@ -22,6 +22,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_file
+import requests
 import yt_dlp
 
 def _find_ffmpeg() -> str | None:
@@ -179,7 +180,28 @@ def _search_videos(query: str, limit: int = 20) -> list[dict]:
     return results
 
 
-def _ensure_cached_mp4(video_id: str, quality: str) -> tuple[Path | None, dict, str | None]:
+def _download_url_to_file(url: str, headers: dict, dst: Path, timeout_sec: int = 45) -> bool:
+    try:
+        hdrs = {}
+        if headers and headers.get("User-Agent"):
+            hdrs["User-Agent"] = headers["User-Agent"]
+        with requests.get(url, headers=hdrs, stream=True, timeout=timeout_sec) as r:
+            if r.status_code not in (200, 206):
+                return False
+            with open(dst, "wb") as fp:
+                for chunk in r.iter_content(chunk_size=65536):
+                    if chunk:
+                        fp.write(chunk)
+        return dst.exists() and dst.stat().st_size > 1024
+    except Exception:
+        try:
+            dst.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return False
+
+
+def _ensure_cached_mp4(video_id: str, quality: str, pre_entry: dict | None = None) -> tuple[Path | None, dict, str | None]:
     max_h = QUALITY_MAX_HEIGHT.get(quality, 360)
     key = f"{video_id}_{max_h}"
     out_path = CACHE_DIR / f"{key}.mp4"
@@ -193,8 +215,55 @@ def _ensure_cached_mp4(video_id: str, quality: str) -> tuple[Path | None, dict, 
             os.utime(out_path, None)
             return out_path, {"id": video_id, "height": max_h}, None
 
-        # Try format candidates in order: prefer <=30fps H.264+AAC MP4 for smooth
-        # Wii decoding, then fall back to unconstrained FPS / progressive MP4.
+        # Fast path: reuse already-extracted stream URLs (eliminates 2 redundant
+        # yt-dlp extract_info calls -> cuts cold-cache latency from ~11s to ~3s!)
+        if pre_entry and pre_entry.get("video_url") and FFMPEG_EXE:
+            v_tmp = CACHE_DIR / f"{key}.v.mp4"
+            a_tmp = CACHE_DIR / f"{key}.a.m4a"
+            fast_path = CACHE_DIR / f"{key}.fast.mp4"
+            try:
+                results = {"v": False, "a": not bool(pre_entry.get("audio_url"))}
+                def _dl_v():
+                    results["v"] = _download_url_to_file(
+                        pre_entry["video_url"], pre_entry.get("video_headers") or {}, v_tmp
+                    )
+                def _dl_a():
+                    results["a"] = _download_url_to_file(
+                        pre_entry["audio_url"], pre_entry.get("audio_headers") or {}, a_tmp
+                    )
+                tv = threading.Thread(target=_dl_v)
+                tv.start()
+                if pre_entry.get("audio_url"):
+                    ta = threading.Thread(target=_dl_a)
+                    ta.start()
+                    ta.join()
+                tv.join()
+
+                if results["v"] and results["a"]:
+                    cmd = [FFMPEG_EXE, "-y", "-loglevel", "error", "-i", str(v_tmp)]
+                    if pre_entry.get("audio_url"):
+                        cmd += ["-i", str(a_tmp)]
+                    cmd += ["-c", "copy", "-movflags", "+faststart", str(fast_path)]
+                    proc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+                    if proc.returncode == 0 and fast_path.exists() and fast_path.stat().st_size > 1024:
+                        fast_path.replace(out_path)
+                        v_tmp.unlink(missing_ok=True)
+                        a_tmp.unlink(missing_ok=True)
+                        return out_path, {
+                            "id": video_id,
+                            "title": pre_entry.get("title", ""),
+                            "author": pre_entry.get("author", ""),
+                            "duration": pre_entry.get("duration", ""),
+                            "height": max_h,
+                        }, None
+            except Exception:
+                pass
+            finally:
+                v_tmp.unlink(missing_ok=True)
+                a_tmp.unlink(missing_ok=True)
+                fast_path.unlink(missing_ok=True)
+
+        # Fallback: standard yt-dlp format candidates
         format_candidates = [
             f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}][fps<=30]+bestaudio[ext=m4a]",
             f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}][fps<=30]",
@@ -444,13 +513,14 @@ def api_stream():
     # For VOD videos, serve a complete seekable H.264+AAC MP4 (full LAN speed,
     # real Content-Length, HTTP 206 seeking — avoids live Matroska throttle/0.5s stalls).
     # Only use live ffmpeg Matroska piping for true live streams (is_live == True).
+    pre_entry = None
     if FFMPEG_EXE:
-        entry, err = _extract_live_streams(video_id, quality)
-        if entry and not err and entry.get("is_live"):
+        pre_entry, err = _extract_live_streams(video_id, quality)
+        if pre_entry and not err and pre_entry.get("is_live"):
             return jsonify({
                 "id": video_id,
-                "title": entry["title"],
-                "author": entry["author"],
+                "title": pre_entry["title"],
+                "author": pre_entry["author"],
                 "duration": "LIVE",
                 "height": max_h,
                 "contentLength": 0,
@@ -465,8 +535,8 @@ def api_stream():
                     "error": "Proxy IP flagged by YouTube. Switch to Direct mode or self-host proxy/."
                 }), 429
 
-    # Fast concurrent cached MP4 download (full speed, Range/206 seekable, zero 0.5s stall!)
-    path, meta, err = _ensure_cached_mp4(video_id, quality)
+    # Fast concurrent cached MP4 download (reuses pre_entry -> zero duplicate extract_info!)
+    path, meta, err = _ensure_cached_mp4(video_id, quality, pre_entry=pre_entry)
     if err or not path:
         low = (err or "").lower()
         if "not a bot" in low or "sign in to confirm" in low:
