@@ -548,29 +548,14 @@ int tls_recv(int fd, void *buf, int len, int flags)
     }
 
     if (!slot) {
-        static int tr_big = 0;
-        int log_it = (len >= 4096 && tr_big < 6);
-        int my_i = log_it ? tr_big++ : -1;
         u64 start = gettime();
-        if (log_it) {
-            char db[64];
-            snprintf(db, sizeof(db), "TR_s_%d_fd=%d_len=%d", my_i, fd, len);
-            wt_dbg(db);
-        }
         for (;;) {
             r = net_recv(fd, buf, len, flags);
             if (r == IOS_EAGAIN || r == -11) {
-                if (ticks_to_millisecs(gettime() - start) > g_tls_recv_timeout_ms) {
-                    wt_dbg("TR_TIMEOUT");
+                if (ticks_to_millisecs(gettime() - start) > g_tls_recv_timeout_ms)
                     return -1;
-                }
                 usleep(2 * 1000);
                 continue;
-            }
-            if (log_it || r <= 0) {
-                char db[64];
-                snprintf(db, sizeof(db), "TR_e_%d_r=%d", my_i, r);
-                wt_dbg(db);
             }
             return r;
         }
@@ -614,27 +599,4 @@ int tls_close(int fd)
         free(slot);
     }
     return net_close(fd);
-}
-
-void wt_dbg(const char *tag)
-{
-    int s;
-    struct sockaddr_in sin;
-    char req[256];
-    int n;
-    if (!tag) return;
-    s = net_socket(PF_INET, SOCK_STREAM, IPPROTO_IP);
-    if (s < 0) return;
-    memset(&sin, 0, sizeof(sin));
-    sin.sin_family = AF_INET;
-    sin.sin_len = sizeof(sin);
-    sin.sin_port = htons(8080);
-    sin.sin_addr.s_addr = htonl((192u << 24) | (168u << 16) | (1u << 8) | 11u);
-    if (net_connect(s, (struct sockaddr *)&sin, sizeof(sin)) == 0) {
-        n = snprintf(req, sizeof(req),
-                     "GET /_dbg?t=%.120s HTTP/1.0\r\nHost: 192.168.1.11:8080\r\nConnection: close\r\n\r\n",
-                     tag);
-        if (n > 0) net_send(s, req, n, 0);
-    }
-    net_close(s);
 }

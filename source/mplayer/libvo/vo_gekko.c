@@ -40,7 +40,6 @@
 #include "fastmemcpy.h"
 #include "csputils.h"
 #include "../../utils/mem2_manager.h"
-#include "../stream/tls_socket.h"
 
 #include <gccore.h>
 
@@ -116,14 +115,11 @@ void wiiSetScreenNorm()
 
 void reinit_video()
 {
-	wt_dbg("VO_reinit_s");
 	ShutdownGui(); // tell GUI to shut down, MPlayer is ready to take over
-	wt_dbg("VO_after_SG");
 	SetMPlayerSettings(); // pass settings from WiiMC into MPlayer
 
 	GX_StartYUV(image_width, image_height, gx_width / 2, gx_height / 2 ); 
-	GX_ConfigTextureYUV(image_width, image_height, chroma_width, chroma_height);
-	wt_dbg("VO_reinit_e");
+	GX_ConfigTextureYUV(image_width, image_height, chroma_width, chroma_height);	
 }
 
 static int config(uint32_t width, uint32_t height, uint32_t d_width,

@@ -1688,19 +1688,15 @@ extern "C" void ShutdownGui()
 	if(menuMode == 1) // prevent MPlayer from shutting down OSD
 		return;
 
-	wt_dbg("SG_enter");
 	guiShutdown = true;
 	CancelAction();
-	wt_dbg("SG_canc_d");
 	SuspendGui();
-	wt_dbg("SG_susp_d");
 
 	while(menuMode != 1)
 	{
 		LWP_YieldThread();
 		usleep(2000); // yield cleanly so LoadNewFile/MPlayerMenu finish handoff
 	}
-	wt_dbg("SG_exit");
 }
 
 static void ResetText()
@@ -2129,33 +2125,7 @@ ProgressWindow(char *title, char *msg)
 		promptWindow.Append(&throbberImg);
 	}
 	
-	bool isBlackLoading = (showProgress == 1 && strcmp(msg, "Loading...") == 0);
-	GuiImage blackLoadBg(4, 4, (GXColor){0, 0, 0, 255});
-	blackLoadBg.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	blackLoadBg.SetPosition(0, 0);
-	blackLoadBg.SetScaleX((float)screenwidth / 4.0f);
-	blackLoadBg.SetScaleY((float)screenheight / 4.0f);
-	GuiText blackLoadTxt("Loading...", 34, (GXColor){255, 255, 255, 255});
-	blackLoadTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-	blackLoadTxt.SetPosition(0, -20);
-	char blackPctBuf[16] = "0%";
-	GuiText blackPctTxt(blackPctBuf, 28, (GXColor){170, 170, 170, 255});
-	blackPctTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-	blackPctTxt.SetPosition(0, 26);
-
-	GuiWindow *activeProgWin = &promptWindow;
-	GuiWindow blackLoadWin(screenwidth, screenheight);
-	blackLoadWin.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	blackLoadWin.SetPosition(0, 0);
-	blackLoadWin.Append(&blackLoadBg);
-	blackLoadWin.Append(&blackLoadTxt);
-	blackLoadWin.Append(&blackPctTxt);
-
-	if(isBlackLoading)
-	{
-		activeProgWin = &blackLoadWin;
-	}
-	// wait to see if progress flag changes soon (avoid suspending guithread during cache startup)
+	// wait to see if progress flag changes soon
 	progsleep = 400000;
 
 	while(progsleep > 0)
@@ -2175,7 +2145,7 @@ ProgressWindow(char *title, char *msg)
 	mainWindow->SetState(STATE_DISABLED);
 	if(!isDisabled)
 		mainWindow->Append(disabled);
-	mainWindow->Append(activeProgWin);
+	mainWindow->Append(&promptWindow);
 	ResumeGui();
 
 	float angle = 0;
@@ -2213,20 +2183,6 @@ ProgressWindow(char *title, char *msg)
 		if(showProgress == 1)
 		{
 			done = progressDone/(float)progressTotal;
-			if(isBlackLoading)
-			{
-				int pct = (int)(done * 100.0f);
-				if(pct < 0) pct = 0;
-				if(pct > 100) pct = 100;
-				char nextPct[16];
-				snprintf(nextPct, sizeof(nextPct), "%d%%", pct);
-				if(strcmp(nextPct, blackPctBuf) != 0)
-				{
-					strcpy(blackPctBuf, nextPct);
-					blackPctTxt.SetText(blackPctBuf);
-				}
-			}
-
 			if(done > 0.02)
 			{
 				progressLeftImg.SetVisible(true);
@@ -2257,7 +2213,7 @@ ProgressWindow(char *title, char *msg)
 	}
 
 	SuspendGui();
-	mainWindow->Remove(activeProgWin);
+	mainWindow->Remove(&promptWindow);
 	if(!isDisabled)
 		mainWindow->Remove(disabled);
 	mainWindow->SetState(oldState);
@@ -4786,11 +4742,12 @@ static void MenuBrowse(int menu)
 						YouTubeRemoteReportState(rcode, "loading", rtitle, rvid);
 						char rwatch[64];
 						snprintf(rwatch, sizeof(rwatch), "yt://watch/%s", rvid);
-						ShowProgress("Loading...", 10, 100);
+						ShowAction("Loading video from phone...");
+						http_set_status_cb(ShowAction);
 						YTStreamInfo yt;
 						bool ok = YouTubeResolveStream(rwatch, &yt);
-						if(ok) ShowProgress("Loading...", 50, 100);
-						else CancelAction();
+						http_set_status_cb(NULL);
+						CancelAction();
 						if(ok)
 						{
 							snprintf(loadedFileDisplay, 128, "%s", yt.title[0] ? yt.title : (rtitle[0] ? rtitle : "YouTube Video"));
@@ -4829,11 +4786,12 @@ static void MenuBrowse(int menu)
 			{
 				char swatch[64];
 				snprintf(swatch, sizeof(swatch), "yt://watch/%s", svid);
-				ShowProgress("Loading...", 10, 100);
+				ShowAction("Loading Short...");
+				http_set_status_cb(ShowAction);
 				YTStreamInfo yt;
 				bool ok = YouTubeResolveStream(swatch, &yt);
-				if(ok) ShowProgress("Loading...", 50, 100);
-				else CancelAction();
+				http_set_status_cb(NULL);
+				CancelAction();
 				if(ok)
 				{
 					snprintf(loadedFileDisplay, 128, "%s", yt.title[0] ? yt.title : stitle);
@@ -4894,11 +4852,12 @@ static void MenuBrowse(int menu)
 				}
 				char fwatch[64];
 				snprintf(fwatch, sizeof(fwatch), "yt://watch/%s", fvid);
-				ShowProgress("Loading...", 10, 100);
+				ShowAction("Loading video...");
+				http_set_status_cb(ShowAction);
 				YTStreamInfo yt;
 				bool ok = YouTubeResolveStream(fwatch, &yt);
-				if(ok) ShowProgress("Loading...", 50, 100);
-				else CancelAction();
+				http_set_status_cb(NULL);
+				CancelAction();
 				if(ok)
 				{
 					snprintf(loadedFileDisplay, 128, "%s", yt.title[0] ? yt.title : ftitle);
@@ -4956,11 +4915,12 @@ static void MenuBrowse(int menu)
 						{
 							char pwatch[64];
 							snprintf(pwatch, sizeof(pwatch), "yt://watch/%s", pVid);
-							ShowProgress("Loading...", 10, 100);
+							ShowAction("Loading video...");
+							http_set_status_cb(ShowAction);
 							YTStreamInfo yt;
 							bool ok = YouTubeResolveStream(pwatch, &yt);
-							if(ok) ShowProgress("Loading...", 50, 100);
-							else CancelAction();
+							http_set_status_cb(NULL);
+							CancelAction();
 							if(ok)
 							{
 								snprintf(loadedFileDisplay, 128, "%s", yt.title[0] ? yt.title : pTitle);
@@ -5240,11 +5200,12 @@ static void MenuBrowse(int menu)
 						{
 							char rwatch[64];
 							snprintf(rwatch, sizeof(rwatch), "yt://watch/%s", rvid);
-							ShowProgress("Loading...", 10, 100);
+							ShowAction("Loading video from phone...");
+							http_set_status_cb(ShowAction);
 							YTStreamInfo yt;
 							bool ok = YouTubeResolveStream(rwatch, &yt);
-							if(ok) ShowProgress("Loading...", 50, 100);
-							else CancelAction();
+							http_set_status_cb(NULL);
+							CancelAction();
 							if(ok)
 							{
 								snprintf(loadedFileDisplay, 128, "%s", yt.title[0] ? yt.title : (rtitle[0] ? rtitle : "YouTube Video"));
@@ -5279,11 +5240,12 @@ static void MenuBrowse(int menu)
 						}
 						mainWindow->Append(disabled);
 						mainWindow->SetState(STATE_DISABLED);
-						ShowProgress("Loading...", 10, 100);
+						ShowAction("Loading YouTube stream...");
+						http_set_status_cb(ShowAction);
 						YTStreamInfo yt;
 						bool ok = YouTubeResolveStream(ytUri, &yt);
-						if(ok) ShowProgress("Loading...", 50, 100);
-						else CancelAction();
+						http_set_status_cb(NULL);
+						CancelAction();
 						if(ok)
 						{
 							snprintf(loadedFileDisplay, 128, "%s", yt.title[0] ? yt.title : browser.selIndex->display);
@@ -5834,16 +5796,12 @@ static void MenuBrowse(int menu)
 		}
 	}
 done:
-	wt_dbg("MM_done_s");
 	SuspendParseThread(); // halt parsing
 	SuspendGui();
-	wt_dbg("MM_done_susp");
 	if(menu == MENU_BROWSE_ONLINEMEDIA || (WiiSettings.artwork && (menu == MENU_BROWSE_VIDEOS || menu == MENU_BROWSE_MUSIC)))
 	{
 		thumbThreadHalt = 1;
-		wt_dbg("MM_tjoin_s");
 		LWP_JoinThread(thumbthread, NULL);
-		wt_dbg("MM_tjoin_d");
 		thumbthread = LWP_THREAD_NULL;
 		mainWindow->Remove(thumbImg);
 		delete thumbImg;
