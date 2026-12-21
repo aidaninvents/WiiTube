@@ -38,7 +38,6 @@
 #include "utils/http.h"
 #include "utils/youtube.h"
 extern "C" {
-#include "mplayer/stream/tls_socket.h"
 }
 #include "utils/playlog.h"
 #include "filelist.h"
@@ -1688,16 +1687,15 @@ extern "C" void ShutdownGui()
 	if(menuMode == 1) // prevent MPlayer from shutting down OSD
 		return;
 
-	wt_dbg("SG_enter");
 	guiShutdown = true;
 	CancelAction();
-	wt_dbg("SG_cancel_d");
 	SuspendGui();
-	wt_dbg("SG_susp_d");
 
 	while(menuMode != 1)
-		usleep(100); // wait for GUI mode to switch
-	wt_dbg("SG_exit");
+	{
+		LWP_YieldThread();
+		usleep(2000); // yield cleanly so LoadNewFile/MPlayerMenu finish handoff
+	}
 }
 
 static void ResetText()
@@ -5835,16 +5833,12 @@ static void MenuBrowse(int menu)
 		}
 	}
 done:
-	wt_dbg("MM_done_s");
 	SuspendParseThread(); // halt parsing
 	SuspendGui();
-	wt_dbg("MM_done_susp");
 	if(menu == MENU_BROWSE_ONLINEMEDIA || (WiiSettings.artwork && (menu == MENU_BROWSE_VIDEOS || menu == MENU_BROWSE_MUSIC)))
 	{
 		thumbThreadHalt = 1;
-		wt_dbg("MM_tjoin_s");
 		LWP_JoinThread(thumbthread, NULL);
-		wt_dbg("MM_tjoin_d");
 		thumbthread = LWP_THREAD_NULL;
 		mainWindow->Remove(thumbImg);
 		delete thumbImg;
