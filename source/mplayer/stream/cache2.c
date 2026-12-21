@@ -57,7 +57,6 @@ static void *ThreadProc(void *s);
 #include <ogc/lwp_watchdog.h>
 #include <ogc/mutex.h>
 #include "../../utils/mem2_manager.h"
-#include "tls_socket.h"
 
 static void *ThreadProc(void *s);
 extern unsigned char *global_buffer;
@@ -285,25 +284,8 @@ static int cache_fill(cache_vars_t *s)
       to_copy = FFMIN(len, s->buffer_size-pos);
       memcpy(s->buffer + pos, s->stream->buffer, to_copy);
       memcpy(s->buffer, s->stream->buffer + to_copy, len - to_copy);
-    } else {
-#ifdef GEKKO
-      static int cf_n = 0;
-      int my_cf = cf_n++;
-      if (my_cf < 12) {
-          char db[80];
-          snprintf(db, sizeof(db), "CF_s_%d_pos=%d_sp=%d", my_cf, pos, space);
-          wt_udbg(db);
-      }
-#endif
-      len = stream_read_internal(s->stream, &s->buffer[pos], space);
-#ifdef GEKKO
-      if (my_cf < 12 || len <= 0) {
-          char db[80];
-          snprintf(db, sizeof(db), "CF_e_%d_len=%d_eof=%d", my_cf, len, s->stream->eof);
-          wt_udbg(db);
-      }
-#endif
-    }
+    } else
+  len = stream_read_internal(s->stream, &s->buffer[pos], space);
 #ifdef GEKKO
   if(len==0) 
   {
@@ -607,7 +589,6 @@ int stream_enable_cache(stream_t *stream,int size,int min,int seek_limit){
 	stop_cache_thread = 0;
 	ResumeCacheThread();
 	stream->cache_pid = 1;
-	usleep(2000);
 #else
     {
     pthread_t tid;
@@ -637,16 +618,6 @@ int stream_enable_cache(stream_t *stream,int size,int min,int seek_limit){
 	//}
 	
 #ifdef GEKKO
-	{
-		static int pre_n = 0;
-		if (pre_n < 10 || (pre_n % 25) == 0) {
-			char db[96];
-			snprintf(db, sizeof(db), "PRE_%d_max=%lld_min=%d_eof=%d_stop=%d",
-			         pre_n, (long long)s->max_filepos, min, s->eof, stop_cache_thread);
-			wt_udbg(db);
-		}
-		pre_n++;
-	}
 	if(s->stream->type == STREAMTYPE_STREAM && cntReconnect == 0)
 		ShowProgress("Loading...", (int)(100.0*(float)(s->max_filepos)/(float)(min)), 100);
 #endif
@@ -657,9 +628,6 @@ int stream_enable_cache(stream_t *stream,int size,int min,int seek_limit){
         }
     }
 
-#ifdef GEKKO
-    wt_udbg("PRE_DONE");
-#endif
     mp_msg(MSGT_CACHE,MSGL_STATUS,"\n");
     return 1; // parent exits
 
@@ -684,30 +652,16 @@ static void ThreadProc( void *s ){
 #ifndef GEKKO
   signal(SIGTERM,exit_sighandler); // kill
 #endif  
-#ifdef GEKKO
-  wt_udbg("TP_enter");
-#endif
   do {
-#ifdef GEKKO
-    int cf_res = cache_fill(s);
-    if(!cf_res){
-      usec_sleep(FILL_USLEEP_TIME);
-    } else usec_sleep(4000);
-#else
     if(!cache_fill(s)){
-      usec_sleep(FILL_USLEEP_TIME);
-    } else usec_sleep(4000);
-#endif
+	 usec_sleep(FILL_USLEEP_TIME); // idle
+    }else usec_sleep(500);
 #ifndef GEKKO
   } while (cache_execute_control(s));
 #else
-  } while (cache_execute_control(s) && !stop_cache_thread);
-  {
-    char db[64];
-    snprintf(db, sizeof(db), "TP_exit_stop=%d_eof=%d", stop_cache_thread, ((cache_vars_t*)s)->eof);
-    wt_udbg(db);
-  }
-#endif
+  //} while (cache_execute_control(s) && !stop_cache_thread && getMESS == 0); //not this, but let's assume due to edgecases
+  } while (cache_execute_control(s) && !stop_cache_thread); //not this
+#endif  
 #if defined(__MINGW32__) || defined(__OS2__)
   _endthread();
 #endif

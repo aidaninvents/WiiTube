@@ -1169,10 +1169,9 @@ int main(int argc, char *argv[])
 	if(!InitFreeType((u8*)font_ttf, font_ttf_size)) // Initialize font system
 		return 0;
 
-	// mplayer cache thread (priority 65: below mthread 68 so playback never stutters,
-	// above GUI 60 so background HTTP fill runs smoothly without starving Loading...)
+	// mplayer cache thread (stock WiiMC-SS priority 70)
 	memset(cachestack,0,CACHE_STACKSIZE*sizeof(u8));
-	LWP_CreateThread(&cthread, mplayercachethread, NULL, cachestack, CACHE_STACKSIZE, 65);
+	LWP_CreateThread(&cthread, mplayercachethread, NULL, cachestack, CACHE_STACKSIZE, 70);
 
 	usleep(200);
 
