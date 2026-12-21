@@ -1832,6 +1832,71 @@ int YouTubeSearchCards(const char *query, YTVideoCard *out, int max_out)
     int count = 0;
     const char *scan = resp;
     const char *resp_end = resp + n;
+
+    /* 1. Include up to 3 matching channelRenderer cards when searching usernames/creators */
+    const char *cscan = resp;
+    int ch_added = 0;
+    while (count < max_out && ch_added < 3 && cscan < resp_end)
+    {
+        const char *cr = strstr(cscan, "\"channelRenderer\":");
+        if (!cr) break;
+        cscan = cr + 18;
+        const char *next_cr = strstr(cscan, "\"channelRenderer\":");
+        const char *block_end = next_cr ? next_cr : resp_end;
+        if (block_end - cscan > 12288) block_end = cscan + 12288;
+
+        char cid[32] = {0};
+        if (!json_find_string(cscan, block_end, "channelId", cid, sizeof(cid)) || strlen(cid) < 10)
+            continue;
+
+        bool dup = false;
+        for (int i = 0; i < count; i++)
+            if (strcmp(out[i].videoId, cid) == 0) { dup = true; break; }
+        if (dup) continue;
+
+        memset(&out[count], 0, sizeof(out[count]));
+        out[count].isChannel = true;
+        snprintf(out[count].videoId, sizeof(out[count].videoId), "%s", cid);
+
+        const char *tsec = strstr(cscan, "\"title\":");
+        if (tsec && tsec < block_end)
+        {
+            if (!json_find_string(tsec, block_end, "simpleText", out[count].title, sizeof(out[count].title)))
+                json_find_string(tsec, block_end, "text", out[count].title, sizeof(out[count].title));
+        }
+        if (!out[count].title[0])
+            snprintf(out[count].title, sizeof(out[count].title), "Channel");
+
+        char subs[48] = {0};
+        const char *ssec = strstr(cscan, "\"subscriberCountText\":");
+        if (ssec && ssec < block_end)
+        {
+            if (!json_find_string(ssec, block_end, "simpleText", subs, sizeof(subs)))
+                json_find_string(ssec, block_end, "text", subs, sizeof(subs));
+        }
+        if (subs[0])
+            snprintf(out[count].meta, sizeof(out[count].meta), "CHANNEL  |  %s", subs);
+        else
+            snprintf(out[count].meta, sizeof(out[count].meta), "CHANNEL");
+
+        /* Grab channel avatar thumbnail URL (normalize protocol-relative // URLs) */
+        const char *thsec = strstr(cscan, "\"thumbnail\":");
+        if (thsec && thsec < block_end)
+        {
+            char raw_url[256] = {0};
+            if (json_find_string(thsec, block_end, "url", raw_url, sizeof(raw_url)) && raw_url[0])
+            {
+                if (strncmp(raw_url, "//", 2) == 0)
+                    snprintf(out[count].thumbUrl, sizeof(out[count].thumbUrl), "https:%s", raw_url);
+                else
+                    snprintf(out[count].thumbUrl, sizeof(out[count].thumbUrl), "%s", raw_url);
+            }
+        }
+        count++;
+        ch_added++;
+    }
+
+    /* 2. Add matching videoRenderer cards (including LIVE streams) */
     while (count < max_out && scan < resp_end)
     {
         const char *vr = strstr(scan, "\"videoRenderer\":");
@@ -1862,6 +1927,17 @@ int YouTubeSearchCards(const char *query, YTVideoCard *out, int max_out)
         if (!out[count].title[0])
             snprintf(out[count].title, sizeof(out[count].title), "Video %s", vid);
 
+        /* Detect LIVE badges */
+        bool is_live = false;
+        const char *lbadge = strstr(scan, "\"BADGE_STYLE_TYPE_LIVE_NOW\"");
+        if (lbadge && lbadge < block_end) is_live = true;
+        if (!is_live)
+        {
+            const char *lstyle = strstr(scan, "\"style\":\"LIVE\"");
+            if (lstyle && lstyle < block_end) is_live = true;
+        }
+        out[count].isLive = is_live;
+
         char views[48] = {0};
         const char *vsec = strstr(scan, "\"viewCountText\":");
         if (vsec && vsec < block_end)
@@ -1874,7 +1950,9 @@ int YouTubeSearchCards(const char *query, YTVideoCard *out, int max_out)
         if (dsec && dsec < block_end)
             json_find_string(dsec, block_end, "simpleText", dur, sizeof(dur));
 
-        if (views[0] && dur[0])
+        if (is_live)
+            snprintf(out[count].meta, sizeof(out[count].meta), "LIVE NOW%s%s", views[0] ? "  |  " : "", views);
+        else if (views[0] && dur[0])
             snprintf(out[count].meta, sizeof(out[count].meta), "%s  (%s)", views, dur);
         else if (views[0])
             snprintf(out[count].meta, sizeof(out[count].meta), "%s", views);
@@ -1890,4 +1968,34 @@ int YouTubeSearchCards(const char *query, YTVideoCard *out, int max_out)
 
     mem2_free(resp, MEM2_OTHER);
     return count;
+}
+
+int YouTubeSearchShorts(YTVideoCard *out, int max_out)
+{
+    if (!out || max_out <= 0) return 0;
+    YTVideoCard tmp[24];
+    int cap = (max_out > 24) ? 24 : max_out;
+    int raw = YouTubeSearchCards("trending #shorts", tmp, cap);
+    int kept = 0;
+    for (int i = 0; i < raw && kept < max_out; i++)
+    {
+        if (tmp[i].isChannel || tmp[i].isLive) continue;
+        out[kept++] = tmp[i];
+    }
+    return kept;
+}
+
+int YouTubeGetPublicChannelVideos(const char *channel_name, YTVideoCard *out, int max_out)
+{
+    if (!channel_name || !channel_name[0] || !out || max_out <= 0) return 0;
+    YTVideoCard tmp[24];
+    int cap = (max_out > 24) ? 24 : max_out;
+    int raw = YouTubeSearchCards(channel_name, tmp, cap);
+    int kept = 0;
+    for (int i = 0; i < raw && kept < max_out; i++)
+    {
+        if (tmp[i].isChannel) continue;
+        out[kept++] = tmp[i];
+    }
+    return kept;
 }

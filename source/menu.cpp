@@ -122,6 +122,7 @@ static GuiButton *searchBtn = NULL;
 static bool ytSearchRequested = false;
 static GuiButton *accountBtn = NULL;
 static bool ytAccountRequested = false;
+static bool ytShortsRequested = false;
 static GuiImage *accountBtnImg = NULL;
 static GuiImage *accountBtnOverImg = NULL;
 static GuiImage *accountBtnInImg = NULL;
@@ -363,18 +364,37 @@ static GuiTooltip *tvBtnTip = NULL;
 
 static GuiButton *railHomeBtn = NULL;
 static GuiButton *railFireBtn = NULL;
+static GuiButton *railShortsBtn = NULL;
 static GuiButton *railMusicBtn = NULL;
 static GuiButton *railGamingBtn = NULL;
 static GuiImageData *railHomeData = NULL;
+static GuiImageData *railHomeDarkData = NULL;
 static GuiImageData *railFireData = NULL;
+static GuiImageData *railFireDarkData = NULL;
+static GuiImageData *railShortsData = NULL;
+static GuiImageData *railShortsDarkData = NULL;
 static GuiImageData *railMusicData = NULL;
+static GuiImageData *railMusicDarkData = NULL;
 static GuiImageData *railGamingData = NULL;
+static GuiImageData *railGamingDarkData = NULL;
 static GuiImage *railHomeImg = NULL;
+static GuiImage *railHomeDarkImg = NULL;
+static GuiImage *railHomeOverBg = NULL;
 static GuiImage *railFireImg = NULL;
+static GuiImage *railFireDarkImg = NULL;
+static GuiImage *railFireOverBg = NULL;
+static GuiImage *railShortsImg = NULL;
+static GuiImage *railShortsDarkImg = NULL;
+static GuiImage *railShortsOverBg = NULL;
 static GuiImage *railMusicImg = NULL;
+static GuiImage *railMusicDarkImg = NULL;
+static GuiImage *railMusicOverBg = NULL;
 static GuiImage *railGamingImg = NULL;
+static GuiImage *railGamingDarkImg = NULL;
+static GuiImage *railGamingOverBg = NULL;
 static GuiTooltip *railHomeTip = NULL;
 static GuiTooltip *railFireTip = NULL;
+static GuiTooltip *railShortsTip = NULL;
 static GuiTooltip *railMusicTip = NULL;
 static GuiTooltip *railGamingTip = NULL;
 
@@ -426,6 +446,18 @@ static void TriggerRailMusic(void *ptr)
 	railMusicBtn->ResetState();
 	strcpy(ytRailFeedQuery, "official music video");
 	strcpy(ytRailFeedTitle, "Music");
+	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
+	{
+		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
+		ChangeMenu(MENU_BROWSE_ONLINEMEDIA);
+	}
+}
+
+static void TriggerRailShorts(void *ptr)
+{
+	if(!railShortsBtn || railShortsBtn->GetState() != STATE_CLICKED) return;
+	railShortsBtn->ResetState();
+	ytShortsRequested = true;
 	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
 	{
 		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
@@ -3677,6 +3709,263 @@ void UpdateBrowser()
 
 /* Full-screen YouTube card grid (thumbnails sitting ON TOP of title + view count).
  * Returns true if user clicked a video (fills outVid/outTitle). */
+/* 5-second pure black startup splash displaying the Wii Tube logo while initializing. */
+static void ShowStartupLogoSplash(int duration_ms)
+{
+	if(!mainWindow || guiShutdown) return;
+	GuiWindow splashWin(screenwidth, screenheight);
+	splashWin.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	splashWin.SetPosition(0, 0);
+
+	GuiImage splashBg(4, 4, (GXColor){0, 0, 0, 255});
+	splashBg.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	splashBg.SetPosition(0, 0);
+	splashBg.SetScaleX((float)screenwidth / 4.0f);
+	splashBg.SetScaleY((float)screenheight / 4.0f);
+	splashWin.Append(&splashBg);
+
+	GuiImageData splashLogoData(logo_large_png);
+	GuiImage splashLogo(&splashLogoData);
+	splashLogo.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	splashLogo.SetPosition(0, -16);
+	if(splashLogo.GetWidth() > 380)
+	{
+		float sc = 380.0f / (float)splashLogo.GetWidth();
+		splashLogo.SetScale(sc);
+	}
+	splashWin.Append(&splashLogo);
+
+	GuiText splashTxt("Loading...", 20, (GXColor){170, 170, 170, 255});
+	splashTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	splashTxt.SetPosition(0, 82);
+	splashWin.Append(&splashTxt);
+
+	SuspendGui();
+	mainWindow->Append(&splashWin);
+	ResumeGui();
+
+	u64 start = gettime();
+	while(!guiShutdown && ticks_to_millisecs(gettime() - start) < (u64)duration_ms)
+		usleep(20000);
+
+	SuspendGui();
+	mainWindow->Remove(&splashWin);
+	ResumeGui();
+}
+
+/* YouTube Shorts viewer inside content pane with right-side Up/Down arrows and D-Pad support. */
+static bool ShowYouTubeShortsViewer(YTVideoCard *shorts, int count,
+                                    char *outVid, size_t outVidCap,
+                                    char *outTitle, size_t outTitleCap)
+{
+	if(!shorts || count <= 0) return false;
+	outVid[0] = 0;
+	outTitle[0] = 0;
+	int idx = 0;
+	bool picked = false;
+
+	GuiImageData *thumbData = NULL;
+	GuiImage *thumbImg = NULL;
+	char fetchedUrl[256] = {0};
+
+	int paneX = 62;
+	int paneY = 89;
+	int paneW = screenwidth - paneX;
+	int paneH = screenheight - paneY;
+
+	while(!guiShutdown)
+	{
+		if(shorts[idx].thumbUrl[0] && strcmp(fetchedUrl, shorts[idx].thumbUrl) != 0)
+		{
+			strncpy(fetchedUrl, shorts[idx].thumbUrl, sizeof(fetchedUrl) - 1);
+			fetchedUrl[sizeof(fetchedUrl) - 1] = 0;
+			if(thumbImg) { delete thumbImg; thumbImg = NULL; }
+			if(thumbData) { delete thumbData; thumbData = NULL; }
+			char *tbuf = (char *)mem2_malloc(65536, MEM2_OTHER);
+			if(tbuf)
+			{
+				u32 tn = http_get_fast(shorts[idx].thumbUrl, tbuf, 65536);
+				if(tn > 128)
+				{
+					GuiImageData *td = new GuiImageData((u8 *)tbuf, (int)tn, GX_TF_RGBA8);
+					if(td && td->GetImage())
+					{
+						thumbData = td;
+						thumbImg = new GuiImage(td);
+					}
+					else if(td) delete td;
+				}
+				mem2_free(tbuf, MEM2_OTHER);
+			}
+		}
+
+		GuiWindow sw(paneW, paneH);
+		sw.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+		sw.SetPosition(paneX, paneY);
+
+		GuiImage bg(4, 4, (GXColor){12, 12, 12, 255});
+		bg.SetScaleX((float)paneW / 4.0f);
+		bg.SetScaleY((float)paneH / 4.0f);
+		sw.Append(&bg);
+
+		GuiText hdr("Shorts", 22, (GXColor){255, 255, 255, 255});
+		hdr.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+		hdr.SetPosition(16, 10);
+		sw.Append(&hdr);
+
+		char counter[32];
+		snprintf(counter, sizeof(counter), "%d / %d", idx + 1, count);
+		GuiText cntTxt(counter, 14, (GXColor){175, 175, 175, 255});
+		cntTxt.SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+		cntTxt.SetPosition(-76, 14);
+		sw.Append(&cntTxt);
+
+		/* Center card preview */
+		int cardW = paneW - 156;
+		int cardX = 28;
+		GuiImage cardFrame(4, 4, (GXColor){28, 28, 28, 255});
+		cardFrame.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+		cardFrame.SetPosition(cardX, 44);
+		cardFrame.SetScaleX((float)cardW / 4.0f);
+		cardFrame.SetScaleY(260.0f / 4.0f);
+		sw.Append(&cardFrame);
+
+		if(thumbImg)
+		{
+			int tw = cardW - 24;
+			int th = (tw * 9) / 16;
+			if(th > 168) { th = 168; tw = (th * 16) / 9; }
+			thumbImg->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			thumbImg->SetPosition(cardX + (cardW - tw) / 2, 54);
+			thumbImg->SetScale(tw, th);
+			sw.Append(thumbImg);
+		}
+
+		GuiText titleTxt(shorts[idx].title, 18, (GXColor){255, 255, 255, 255});
+		titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+		titleTxt.SetPosition(cardX + 12, 232);
+		titleTxt.SetMaxWidth(cardW - 24);
+		sw.Append(&titleTxt);
+
+		GuiText metaTxt(shorts[idx].meta, 13, (GXColor){180, 180, 180, 255});
+		metaTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+		metaTxt.SetPosition(cardX + 12, 260);
+		metaTxt.SetMaxWidth(cardW - 24);
+		sw.Append(&metaTxt);
+
+		/* Play Short button */
+		GuiImage playBg(4, 4, (GXColor){245, 245, 245, 255});
+		playBg.SetScaleX(180.0f / 4.0f);
+		playBg.SetScaleY(36.0f / 4.0f);
+		GuiImage playBgO(4, 4, (GXColor){200, 200, 200, 255});
+		playBgO.SetScaleX(180.0f / 4.0f);
+		playBgO.SetScaleY(36.0f / 4.0f);
+		GuiText playTxt("Play Short", 16, (GXColor){15, 15, 15, 255});
+		GuiButton playBtn(180, 36);
+		playBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
+		playBtn.SetPosition(cardX, -14);
+		playBtn.SetImage(&playBg);
+		playBtn.SetImageOver(&playBgO);
+		playBtn.SetLabel(&playTxt);
+		playBtn.SetTrigger(trigA);
+		sw.Append(&playBtn);
+
+		GuiImage backBg(4, 4, (GXColor){52, 52, 52, 255});
+		backBg.SetScaleX(120.0f / 4.0f);
+		backBg.SetScaleY(36.0f / 4.0f);
+		GuiImage backBgO(4, 4, (GXColor){230, 230, 230, 255});
+		backBgO.SetScaleX(120.0f / 4.0f);
+		backBgO.SetScaleY(36.0f / 4.0f);
+		GuiText backTxt("Back (B)", 14, (GXColor){255, 255, 255, 255});
+		GuiButton backBtn(120, 36);
+		backBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
+		backBtn.SetPosition(cardX + 196, -14);
+		backBtn.SetImage(&backBg);
+		backBtn.SetImageOver(&backBgO);
+		backBtn.SetLabel(&backTxt);
+		backBtn.SetTrigger(trigB);
+		sw.Append(&backBtn);
+
+		/* Right-side Up/Down arrow buttons */
+		GuiImage upBg(4, 4, (GXColor){48, 48, 48, 255});
+		upBg.SetScaleX(52.0f / 4.0f);
+		upBg.SetScaleY(52.0f / 4.0f);
+		GuiImage upBgO(4, 4, (GXColor){245, 245, 245, 255});
+		upBgO.SetScaleX(52.0f / 4.0f);
+		upBgO.SetScaleY(52.0f / 4.0f);
+		GuiText upTxt("^", 24, (GXColor){255, 255, 255, 255});
+		GuiButton upBtn(52, 52);
+		upBtn.SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+		upBtn.SetPosition(-18, 108);
+		upBtn.SetImage(&upBg);
+		upBtn.SetImageOver(&upBgO);
+		upBtn.SetLabel(&upTxt);
+		upBtn.SetTrigger(trigA);
+		sw.Append(&upBtn);
+
+		GuiImage dnBg(4, 4, (GXColor){48, 48, 48, 255});
+		dnBg.SetScaleX(52.0f / 4.0f);
+		dnBg.SetScaleY(52.0f / 4.0f);
+		GuiImage dnBgO(4, 4, (GXColor){245, 245, 245, 255});
+		dnBgO.SetScaleX(52.0f / 4.0f);
+		dnBgO.SetScaleY(52.0f / 4.0f);
+		GuiText dnTxt("v", 24, (GXColor){255, 255, 255, 255});
+		GuiButton dnBtn(52, 52);
+		dnBtn.SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+		dnBtn.SetPosition(-18, 184);
+		dnBtn.SetImage(&dnBg);
+		dnBtn.SetImageOver(&dnBgO);
+		dnBtn.SetLabel(&dnTxt);
+		dnBtn.SetTrigger(trigA);
+		sw.Append(&dnBtn);
+
+		SuspendGui();
+		mainWindow->Append(&sw);
+		ResumeGui();
+
+		int action = 0;
+		while(action == 0 && !guiShutdown)
+		{
+			usleep(THREAD_SLEEP);
+			if(playBtn.GetState() == STATE_CLICKED) action = 1;
+			else if(backBtn.GetState() == STATE_CLICKED) action = 2;
+			else if(upBtn.GetState() == STATE_CLICKED) action = 3;
+			else if(dnBtn.GetState() == STATE_CLICKED) action = 4;
+			else if(ytTvRequested || ytRailFeedQuery[0] || ytAccountRequested || ytSearchRequested) action = 2;
+			else
+			{
+				for(int p = 0; p < 4; p++)
+				{
+					u32 wd = userInput[p].wpad ? userInput[p].wpad->btns_d : 0;
+					u16 pd = userInput[p].pad.btns_d;
+					if((wd & WPAD_BUTTON_UP) || (pd & PAD_BUTTON_UP)) { action = 3; break; }
+					if((wd & WPAD_BUTTON_DOWN) || (pd & PAD_BUTTON_DOWN)) { action = 4; break; }
+					if((wd & WPAD_BUTTON_B) || (pd & PAD_BUTTON_B)) { action = 2; break; }
+				}
+			}
+		}
+
+		SuspendGui();
+		mainWindow->Remove(&sw);
+		ResumeGui();
+
+		if(action == 1)
+		{
+			snprintf(outVid, outVidCap, "%s", shorts[idx].videoId);
+			snprintf(outTitle, outTitleCap, "%s", shorts[idx].title);
+			picked = true;
+			break;
+		}
+		if(action == 2) break;
+		if(action == 3) idx = (idx > 0) ? (idx - 1) : (count - 1);
+		if(action == 4) idx = (idx + 1) % count;
+	}
+
+	if(thumbImg) delete thumbImg;
+	if(thumbData) delete thumbData;
+	return picked;
+}
+
 static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHeader,
                                 YTVideoCard *cards, int count,
                                 char *outVid, size_t outVidCap,
@@ -3932,7 +4221,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			if(backBtn.GetState() == STATE_CLICKED) action = 1;
 			else if(page > 0 && prevBtn.GetState() == STATE_CLICKED) action = 2;
 			else if(page + 1 < totalPages && nextBtn.GetState() == STATE_CLICKED) action = 3;
-			else if(ytTvRequested || ytRailFeedQuery[0] || ytAccountRequested || ytSearchRequested)
+			else if(ytTvRequested || ytRailFeedQuery[0] || ytShortsRequested || ytAccountRequested || ytSearchRequested)
 			{
 				action = 1; /* let top-bar / rail click take over immediately! */
 			}
@@ -4197,6 +4486,7 @@ static void MenuBrowse(int menu)
 			if(!ytAutoRecommendedDone)
 			{
 				ytAutoRecommendedDone = true;
+				ShowStartupLogoSplash(5000);
 				strcpy(ytRailFeedQuery, "popular trending videos 2026");
 				strcpy(ytRailFeedTitle, "Recommended");
 			}
@@ -4492,6 +4782,50 @@ static void MenuBrowse(int menu)
 			}
 			continue;
 		}
+		if(ytShortsRequested)
+		{
+			ytShortsRequested = false;
+			if(!InitializeNetwork(false))
+			{
+				ErrorPrompt("Unable to initialize network!");
+				continue;
+			}
+			ShowAction("Loading...");
+			YTVideoCard shorts[18];
+			int scnt = YouTubeSearchShorts(shorts, 18);
+			CancelAction();
+			char svid[32] = {0}, stitle[128] = {0};
+			if(scnt > 0 && ShowYouTubeShortsViewer(shorts, scnt, svid, sizeof(svid), stitle, sizeof(stitle)) && svid[0])
+			{
+				char swatch[64];
+				snprintf(swatch, sizeof(swatch), "yt://watch/%s", svid);
+				ShowProgress("Loading...", 10, 100);
+				YTStreamInfo yt;
+				bool ok = YouTubeResolveStream(swatch, &yt);
+				if(ok) ShowProgress("Loading...", 50, 100);
+				else CancelAction();
+				if(ok)
+				{
+					snprintf(loadedFileDisplay, 128, "%s", yt.title[0] ? yt.title : stitle);
+					wiiSetUserAgent(yt.userAgent);
+					wiiSetAudioStream(yt.audioUrl[0] ? yt.audioUrl : NULL);
+					strncpy(loadedFile, yt.videoUrl, 2047);
+					loadedFile[2047] = 0;
+					strcpy(loadedDevice, "internet");
+					int res = LoadNewFile();
+					if(res == 1) goto done;
+				}
+				else
+				{
+					ErrorPrompt(yt.error[0] ? yt.error : "Error loading Short.");
+				}
+			}
+			else if(scnt == 0)
+			{
+				ErrorPrompt("No YouTube Shorts found.");
+			}
+			continue;
+		}
 		if(ytRailFeedQuery[0])
 		{
 			char fq[96], ft[64];
@@ -4504,13 +4838,28 @@ static void MenuBrowse(int menu)
 				ErrorPrompt("Unable to initialize network!");
 				continue;
 			}
-			ShowAction("Loading videos...");
+			ShowAction("Loading...");
 			YTVideoCard cards[18];
 			int cnt = YouTubeSearchCards(fq, cards, 18);
 			CancelAction();
-			char fvid[24] = {0}, ftitle[128] = {0};
+			char fvid[32] = {0}, ftitle[128] = {0};
 			if(cnt > 0 && ShowYouTubeCardGrid(ft, NULL, cards, cnt, fvid, sizeof(fvid), ftitle, sizeof(ftitle)) && fvid[0])
 			{
+				/* If user clicked a Channel card (UC...), open their channel videos! */
+				if(strncmp(fvid, "UC", 2) == 0 && strlen(fvid) >= 20)
+				{
+					ShowAction("Loading...");
+					YTVideoCard cvids[18];
+					int ccnt = YouTubeGetPublicChannelVideos(ftitle, cvids, 18);
+					CancelAction();
+					YTChannelInfo pubCh;
+					memset(&pubCh, 0, sizeof(pubCh));
+					snprintf(pubCh.title, sizeof(pubCh.title), "%s", ftitle);
+					snprintf(pubCh.description, sizeof(pubCh.description), "Channel search results");
+					fvid[0] = 0;
+					if(ccnt == 0 || !ShowYouTubeCardGrid(pubCh.title, &pubCh, cvids, ccnt, fvid, sizeof(fvid), ftitle, sizeof(ftitle)) || !fvid[0])
+						continue;
+				}
 				char fwatch[64];
 				snprintf(fwatch, sizeof(fwatch), "yt://watch/%s", fvid);
 				ShowProgress("Loading...", 10, 100);
@@ -4685,19 +5034,10 @@ static void MenuBrowse(int menu)
 				{
 					mainWindow->Append(disabled);
 					mainWindow->SetState(STATE_DISABLED);
-					ShowAction("Searching YouTube...");
-					http_set_status_cb(ShowAction);
-					int found = YouTubeSearch(query);
-					http_set_status_cb(NULL);
-					CancelAction();
 					mainWindow->Remove(disabled);
 					mainWindow->SetState(STATE_DEFAULT);
-					if(found <= 0)
-					{
-						const char *he = http_last_error();
-						ErrorPrompt((he && he[0]) ? he : "No YouTube results found.");
-					}
-					fileBrowser->ResetState();
+					strcpy(ytRailFeedQuery, query);
+					snprintf(ytRailFeedTitle, sizeof(ytRailFeedTitle), "Search: %.40s", query);
 				}
 			}
 		}
@@ -8050,6 +8390,7 @@ static void MenuSettings()
 	sprintf(options.name[i++], "Subtitles");
 	sprintf(options.name[i++], "Version");
 	sprintf(options.name[i++], "Check for Updates");
+	sprintf(options.name[i++], "Wii Channel Forwarder");
 
 	options.length = i;
 
@@ -8060,6 +8401,7 @@ static void MenuSettings()
 	}
 	sprintf(options.value[7], "%s", APPVERSION);
 	sprintf(options.value[8], "GitHub");
+	sprintf(options.value[9], "Guide");
 
 	GuiText titleTxt("Settings", 24, (GXColor){255, 255, 255, 255});
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
@@ -8176,6 +8518,15 @@ static void MenuSettings()
 					snprintf(umsg, sizeof(umsg), "You're up to date!\nCurrent: v%s\nLatest: v%s", APPVERSION, latest);
 					InfoPrompt("Up to Date", umsg);
 				}
+				break;
+			}
+			case 9:
+			{
+				InfoPrompt("Wii Channel Forwarder",
+					"Wii Tube does not auto-flash WADs directly to NAND to avoid banner-brick risk.\n"
+					"To add a Wii Menu forwarder safely: make a BootMii + Priiloader backup, "
+					"create a forwarder pointing to /apps/wiitube/boot.dol (e.g. WiiGSC/ModMii), "
+					"and install it with YAWM ModMii Edition.");
 				break;
 			}
 		}
@@ -9448,67 +9799,129 @@ static void SetupGui()
 	tvBtn->SetUpdateCallback(TriggerDeviceConnectBtn);
 	menuWindow->Append(tvBtn);
 
+	// Left rail icon buttons: 46x40 full-width white highlight box with dark inverted icon inside
 	railHomeData = new GuiImageData(icon_home_png);
+	railHomeDarkData = new GuiImageData(icon_home_dark_png);
 	railHomeImg = new GuiImage(railHomeData);
-	railHomeImg->SetScale(32, 32);
+	railHomeImg->SetScale(28, 28);
+	railHomeImg->SetPosition(9, 6);
+	railHomeDarkImg = new GuiImage(railHomeDarkData);
+	railHomeDarkImg->SetScale(28, 28);
+	railHomeDarkImg->SetPosition(9, 6);
+	railHomeOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
+	railHomeOverBg->SetScaleX(46.0f / 4.0f);
+	railHomeOverBg->SetScaleY(40.0f / 4.0f);
 	railHomeTip = new GuiTooltip("Recommended");
-	railHomeTip->SetPosition(42, 8);
-	railHomeBtn = new GuiButton(32, 32);
+	railHomeTip->SetPosition(50, 10);
+	railHomeBtn = new GuiButton(46, 40);
 	railHomeBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	railHomeBtn->SetPosition(14, 108);
-	railHomeBtn->SetImage(railHomeImg);
+	railHomeBtn->SetPosition(7, 102);
+	railHomeBtn->SetIcon(railHomeImg);
+	railHomeBtn->SetIconOver(railHomeDarkImg);
+	railHomeBtn->SetImageOver(railHomeOverBg);
 	railHomeBtn->SetTooltip(railHomeTip);
 	railHomeBtn->SetTrigger(trigA);
 	railHomeBtn->SetSelectable(false);
-	railHomeBtn->SetEffectGrow();
 	railHomeBtn->SetUpdateCallback(TriggerRailHome);
 	menuWindow->Append(railHomeBtn);
 
 	railFireData = new GuiImageData(icon_trending_png);
+	railFireDarkData = new GuiImageData(icon_trending_dark_png);
 	railFireImg = new GuiImage(railFireData);
-	railFireImg->SetScale(32, 32);
+	railFireImg->SetScale(28, 28);
+	railFireImg->SetPosition(9, 6);
+	railFireDarkImg = new GuiImage(railFireDarkData);
+	railFireDarkImg->SetScale(28, 28);
+	railFireDarkImg->SetPosition(9, 6);
+	railFireOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
+	railFireOverBg->SetScaleX(46.0f / 4.0f);
+	railFireOverBg->SetScaleY(40.0f / 4.0f);
 	railFireTip = new GuiTooltip("Trending");
-	railFireTip->SetPosition(42, 8);
-	railFireBtn = new GuiButton(32, 32);
+	railFireTip->SetPosition(50, 10);
+	railFireBtn = new GuiButton(46, 40);
 	railFireBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	railFireBtn->SetPosition(14, 170);
-	railFireBtn->SetImage(railFireImg);
+	railFireBtn->SetPosition(7, 156);
+	railFireBtn->SetIcon(railFireImg);
+	railFireBtn->SetIconOver(railFireDarkImg);
+	railFireBtn->SetImageOver(railFireOverBg);
 	railFireBtn->SetTooltip(railFireTip);
 	railFireBtn->SetTrigger(trigA);
 	railFireBtn->SetSelectable(false);
-	railFireBtn->SetEffectGrow();
 	railFireBtn->SetUpdateCallback(TriggerRailFire);
 	menuWindow->Append(railFireBtn);
 
+	railShortsData = new GuiImageData(icon_shorts_png);
+	railShortsDarkData = new GuiImageData(icon_shorts_dark_png);
+	railShortsImg = new GuiImage(railShortsData);
+	railShortsImg->SetScale(28, 28);
+	railShortsImg->SetPosition(9, 6);
+	railShortsDarkImg = new GuiImage(railShortsDarkData);
+	railShortsDarkImg->SetScale(28, 28);
+	railShortsDarkImg->SetPosition(9, 6);
+	railShortsOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
+	railShortsOverBg->SetScaleX(46.0f / 4.0f);
+	railShortsOverBg->SetScaleY(40.0f / 4.0f);
+	railShortsTip = new GuiTooltip("Shorts");
+	railShortsTip->SetPosition(50, 10);
+	railShortsBtn = new GuiButton(46, 40);
+	railShortsBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	railShortsBtn->SetPosition(7, 210);
+	railShortsBtn->SetIcon(railShortsImg);
+	railShortsBtn->SetIconOver(railShortsDarkImg);
+	railShortsBtn->SetImageOver(railShortsOverBg);
+	railShortsBtn->SetTooltip(railShortsTip);
+	railShortsBtn->SetTrigger(trigA);
+	railShortsBtn->SetSelectable(false);
+	railShortsBtn->SetUpdateCallback(TriggerRailShorts);
+	menuWindow->Append(railShortsBtn);
+
 	railMusicData = new GuiImageData(icon_music_png);
+	railMusicDarkData = new GuiImageData(icon_music_dark_png);
 	railMusicImg = new GuiImage(railMusicData);
-	railMusicImg->SetScale(32, 32);
+	railMusicImg->SetScale(28, 28);
+	railMusicImg->SetPosition(9, 6);
+	railMusicDarkImg = new GuiImage(railMusicDarkData);
+	railMusicDarkImg->SetScale(28, 28);
+	railMusicDarkImg->SetPosition(9, 6);
+	railMusicOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
+	railMusicOverBg->SetScaleX(46.0f / 4.0f);
+	railMusicOverBg->SetScaleY(40.0f / 4.0f);
 	railMusicTip = new GuiTooltip("Music");
-	railMusicTip->SetPosition(42, 8);
-	railMusicBtn = new GuiButton(32, 32);
+	railMusicTip->SetPosition(50, 10);
+	railMusicBtn = new GuiButton(46, 40);
 	railMusicBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	railMusicBtn->SetPosition(14, 232);
-	railMusicBtn->SetImage(railMusicImg);
+	railMusicBtn->SetPosition(7, 264);
+	railMusicBtn->SetIcon(railMusicImg);
+	railMusicBtn->SetIconOver(railMusicDarkImg);
+	railMusicBtn->SetImageOver(railMusicOverBg);
 	railMusicBtn->SetTooltip(railMusicTip);
 	railMusicBtn->SetTrigger(trigA);
 	railMusicBtn->SetSelectable(false);
-	railMusicBtn->SetEffectGrow();
 	railMusicBtn->SetUpdateCallback(TriggerRailMusic);
 	menuWindow->Append(railMusicBtn);
 
 	railGamingData = new GuiImageData(icon_gaming_png);
+	railGamingDarkData = new GuiImageData(icon_gaming_dark_png);
 	railGamingImg = new GuiImage(railGamingData);
-	railGamingImg->SetScale(32, 32);
+	railGamingImg->SetScale(28, 28);
+	railGamingImg->SetPosition(9, 6);
+	railGamingDarkImg = new GuiImage(railGamingDarkData);
+	railGamingDarkImg->SetScale(28, 28);
+	railGamingDarkImg->SetPosition(9, 6);
+	railGamingOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
+	railGamingOverBg->SetScaleX(46.0f / 4.0f);
+	railGamingOverBg->SetScaleY(40.0f / 4.0f);
 	railGamingTip = new GuiTooltip("Gaming");
-	railGamingTip->SetPosition(42, 8);
-	railGamingBtn = new GuiButton(32, 32);
+	railGamingTip->SetPosition(50, 10);
+	railGamingBtn = new GuiButton(46, 40);
 	railGamingBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	railGamingBtn->SetPosition(14, 294);
-	railGamingBtn->SetImage(railGamingImg);
+	railGamingBtn->SetPosition(7, 318);
+	railGamingBtn->SetIcon(railGamingImg);
+	railGamingBtn->SetIconOver(railGamingDarkImg);
+	railGamingBtn->SetImageOver(railGamingOverBg);
 	railGamingBtn->SetTooltip(railGamingTip);
 	railGamingBtn->SetTrigger(trigA);
 	railGamingBtn->SetSelectable(false);
-	railGamingBtn->SetEffectGrow();
 	railGamingBtn->SetUpdateCallback(TriggerRailGaming);
 	menuWindow->Append(railGamingBtn);
 

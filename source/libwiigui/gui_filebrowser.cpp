@@ -243,11 +243,11 @@ void GuiFileBrowser::MakeEntry(int i)
 	fileListText[i]->SetMaxWidth(width-165);
 
 	fileListBg[i] = new GuiImage(bgBrowseEntry);
-	fileListBg[i]->SetTile((width+15)/16);
+	fileListBg[i]->SetTile((width+48)/16);
 	fileListBg[i]->SetPosition(-45, 0);
 
 	fileListBgOver[i] = new GuiImage(bgBrowseEntryOver);
-	fileListBgOver[i]->SetTile((width+15)/16);
+	fileListBgOver[i]->SetTile((width+48)/16);
 	fileListBgOver[i]->SetPosition(-45, 0);
 
 	fileListIcon[i] = new GuiImage;

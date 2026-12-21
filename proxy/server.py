@@ -344,9 +344,11 @@ def _extract_live_streams(video_id: str, quality: str) -> tuple[dict | None, str
     format_candidates = (
         f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}][fps<=30]+bestaudio[ext=m4a]/"
         f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}][fps<=30]/"
+        f"best[protocol*=m3u8][height<={max_h}]/"
         f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}]+bestaudio[ext=m4a]/"
         f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}]/"
         f"best[ext=mp4][height<={max_h}]/"
+        f"best[protocol*=m3u8]/"
         f"bestvideo[ext=mp4][height<=360]+bestaudio[ext=m4a]/best[ext=mp4]"
     )
     ydl_opts = {
@@ -363,7 +365,8 @@ def _extract_live_streams(video_id: str, quality: str) -> tuple[dict | None, str
         return None, f"Failed to fetch video info: {str(exc)[:180]}"
 
     dur = info.get("duration") or 0
-    if MAX_VIDEO_DURATION_SEC > 0 and dur > MAX_VIDEO_DURATION_SEC:
+    is_live = bool(info.get("is_live"))
+    if not is_live and MAX_VIDEO_DURATION_SEC > 0 and dur > MAX_VIDEO_DURATION_SEC:
         return None, f"Video exceeds {MAX_VIDEO_DURATION_SEC // 60} min proxy limit."
 
     rf = info.get("requested_formats") or []
@@ -383,7 +386,8 @@ def _extract_live_streams(video_id: str, quality: str) -> tuple[dict | None, str
         "id": video_id,
         "title": (info.get("title") or "Untitled")[:128],
         "author": (info.get("uploader") or info.get("channel") or "YouTube")[:60],
-        "duration": _format_duration(dur),
+        "duration": "LIVE" if is_live else _format_duration(dur),
+        "is_live": is_live,
         "height": max_h,
         "video_url": v_url,
         "audio_url": a_url,

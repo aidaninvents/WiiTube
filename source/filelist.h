@@ -180,6 +180,8 @@
 #include "icon_music_dark_png.h"
 #include "icon_gaming_png.h"
 #include "icon_gaming_dark_png.h"
+#include "icon_shorts_png.h"
+#include "icon_shorts_dark_png.h"
 #include "icon_tech_png.h"
 #include "icon_tech_dark_png.h"
 #include "player1_point_png.h"

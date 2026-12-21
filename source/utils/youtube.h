@@ -63,17 +63,25 @@ const YTChannelInfo *YouTubeOAuthGetChannel();
 void YouTubeOAuthSignOut();
 
 struct YTVideoCard {
-    char videoId[16];
+    char videoId[32];    /* 11-char videoId, or UC... channelId when isChannel == true */
     char title[128];
     char meta[96];
-    char thumbUrl[128];
+    char thumbUrl[256];
+    bool isChannel;
+    bool isLive;
 };
 
 /* Fetch the signed-in user's uploaded videos via YouTube Data API v3. */
 int YouTubeGetChannelVideos(YTVideoCard *out, int max_out);
 
-/* Search YouTube and return video cards (with view count & thumbnail URL). */
+/* Search YouTube and return video cards (and channels when searching users). */
 int YouTubeSearchCards(const char *query, YTVideoCard *out, int max_out);
+
+/* Search YouTube Shorts (vertical/short videos). */
+int YouTubeSearchShorts(YTVideoCard *out, int max_out);
+
+/* Fetch public channel videos by channel title/id for clicking channel cards. */
+int YouTubeGetPublicChannelVideos(const char *channel_name, YTVideoCard *out, int max_out);
 
 /* Check GitHub Releases API for the latest Wii Tube version and download URL. */
 bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest_cap,
