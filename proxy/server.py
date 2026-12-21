@@ -498,6 +498,15 @@ def _ensure_cached_mp4(video_id: str, quality: str, pre_entry: dict | None = Non
         }, None
 
 
+@app.route("/_dbg")
+def _dbg_trace():
+    import datetime
+    t = request.args.get("t", "")
+    ts = datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
+    print(f"[WT_DBG {ts}] {t}", flush=True)
+    return "ok", 200
+
+
 @app.route("/health")
 def health():
     return jsonify({
