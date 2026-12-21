@@ -42,6 +42,7 @@
 #include "gx_supp.h"
 #include "../../utils/mem2_manager.h"
 #include "../../video.h"
+#include "../stream/tls_socket.h"
 
 #define HASPECT 320
 #define VASPECT 240
@@ -509,7 +510,10 @@ inline void DrawMPlayer()
 	DCFlushRange(Vtexture, UVtexsize);
 
 	if(need_wait == true) {
+		static int gx_wd = 0;
+		if (gx_wd == 0) { gx_wd = 1; wt_dbg("GX_wait_dd_s"); }
 		GX_WaitDrawDone();
+		if (gx_wd == 1) { gx_wd = 2; wt_dbg("GX_wait_dd_d"); }
 	}
 
 	GX_InvVtxCache();
@@ -525,8 +529,12 @@ inline void DrawMPlayer()
 		do VIDEO_WaitVSync();
 		while (VIDEO_GetNextField());
 	}
-	else*/ if(flip_pending)
+	else*/ if(flip_pending) {
+		static int gx_vs = 0;
+		if (gx_vs == 0) { gx_vs = 1; wt_dbg("GX_vsync_s"); }
 		VIDEO_WaitVSync();
+		if (gx_vs == 1) { gx_vs = 2; wt_dbg("GX_vsync_d"); }
+	}
 	//_CPU_ISR_Restore(level);
 
 	if(!wiiTiledRender || goBackto) {
@@ -550,7 +558,10 @@ inline void DrawMPlayer()
 	}
 	else
 	{
+		static int gx_dg = 0;
+		if (gx_dg == 0) { gx_dg = 1; wt_dbg("GX_dgui_s"); }
 		drawMode = DrawMPlayerGui();
+		if (gx_dg == 1) { gx_dg = 2; wt_dbg("GX_dgui_d"); }
 	}
 	
 	if(copyScreen == 2)
@@ -844,7 +855,10 @@ void GX_FillTextureYUV(u8 *buffer[3], int stride[3])
 	}
 
 	if(need_wait == true) {
+		static int gx_wd = 0;
+		if (gx_wd == 0) { gx_wd = 1; wt_dbg("GX_wait_dd_s"); }
 		GX_WaitDrawDone();
+		if (gx_wd == 1) { gx_wd = 2; wt_dbg("GX_wait_dd_d"); }
 	}
 
 	if (stride[0] & 7)

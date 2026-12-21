@@ -4510,7 +4510,7 @@ total_time_usage_start=GetTimer();
 #endif
                     double frame_time = update_video(&blit_frame);
 #ifdef GEKKO
-                    { static int wt_uv_d = 0; if (wt_uv_d == 0) { wt_uv_d = 1; wt_dbg("MP_upd_vid_d"); } }
+                    { static int wt_uv_d = 0; if (wt_uv_d == 0) { wt_uv_d = 1; char b[80]; snprintf(b,sizeof(b),"MP_uvd_bf=%d_ft=%.2f_rt=%d", blit_frame, frame_time, mpctx->startup_decode_retry); wt_dbg(b); } }
 #endif
                     while (!blit_frame && mpctx->startup_decode_retry > 0) {
                         double delay = mpctx->delay;
@@ -4520,6 +4520,9 @@ total_time_usage_start=GetTimer();
                         mpctx->delay = delay;
                         mpctx->startup_decode_retry--;
                     }
+#ifdef GEKKO
+                    { static int wt_rt_d = 0; if (wt_rt_d == 0) { wt_rt_d = 1; char b[80]; snprintf(b,sizeof(b),"MP_rtd_bf=%d_edl=%d_vo=%d", blit_frame, edl_needs_reset, vo_config_count); wt_dbg(b); } }
+#endif
                     mpctx->startup_decode_retry = 0;
                     mp_dbg(MSGT_AVSYNC, MSGL_DBG2, "*** ftime=%5.3f ***\n", frame_time);
                     if (mpctx->sh_video->vf_initialized < 0) {
@@ -4571,8 +4574,15 @@ total_time_usage_start=GetTimer();
                     }
                 }
 #endif
-                if (!skip_timing)
+                if (!skip_timing) {
+#ifdef GEKKO
+                    { static int wt_sl_s = 0; if (wt_sl_s == 0) { wt_sl_s = 1; wt_dbg("MP_sleep_s"); } }
+#endif
                     frame_time_remaining = sleep_until_update(&mpctx->time_frame, &aq_sleep_time);
+#ifdef GEKKO
+                    { static int wt_sl_d = 0; if (wt_sl_d == 0) { wt_sl_d = 1; char b[64]; snprintf(b,sizeof(b),"MP_sleep_d_ftr=%d_bf=%d", frame_time_remaining, blit_frame); wt_dbg(b); } }
+#endif
+                }
                 
 
 //====================== FLIP PAGE (VIDEO BLT): =========================
@@ -4585,6 +4595,9 @@ total_time_usage_start=GetTimer();
 						//if (vo_config_count)
 							//mpctx->video_out->flip_page();
                         if (vo_config_count) {
+#ifdef GEKKO
+							{ static int wt_fp_s = 0; if (wt_fp_s == 0) { wt_fp_s = 1; wt_dbg("MP_flip_0_S"); } }
+#endif
 							mpctx->video_out->flip_page();
 #ifdef GEKKO
 							{ static int wt_fp_d = 0; if (wt_fp_d == 0) { wt_fp_d = 1; wt_dbg("MP_flip_0_OK"); } }
