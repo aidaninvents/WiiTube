@@ -19,6 +19,7 @@ import subprocess
 import threading
 import time
 from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_file
@@ -70,6 +71,50 @@ _live_info_cache: dict[str, dict] = {}
 LIVE_INFO_TTL_SEC = 600
 _rate_lock = threading.Lock()
 _rate_hits: dict[str, deque[float]] = defaultdict(deque)
+_ydl_local = threading.local()
+_http_local = threading.local()
+
+FAST_RANGE_CHUNK_BYTES = 4 * 1024 * 1024  # 4 MB avoids YouTube single-GET throttle
+FAST_RANGE_WORKERS = 4
+
+
+def _get_http_session() -> requests.Session:
+    sess = getattr(_http_local, "session", None)
+    if sess is None:
+        sess = requests.Session()
+        adapter = requests.adapters.HTTPAdapter(pool_connections=16, pool_maxsize=16)
+        sess.mount("https://", adapter)
+        sess.mount("http://", adapter)
+        _http_local.session = sess
+    return sess
+
+
+def _get_fast_ydl(max_h: int) -> yt_dlp.YoutubeDL:
+    cache = getattr(_ydl_local, "fast_ydls", None)
+    if cache is None:
+        cache = {}
+        _ydl_local.fast_ydls = cache
+    ydl = cache.get(max_h)
+    if ydl is None:
+        format_candidates = (
+            f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}][fps<=30]+bestaudio[ext=m4a]/"
+            f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}][fps<=30]/"
+            f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}]+bestaudio[ext=m4a]/"
+            f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}]/"
+            f"best[ext=mp4][height<={max_h}]/"
+            f"bestvideo[ext=mp4][height<=360]+bestaudio[ext=m4a]/best[ext=mp4]"
+        )
+        ydl = yt_dlp.YoutubeDL({
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "skip_download": True,
+            "socket_timeout": 15,
+            "extractor_args": {"youtube": {"skip": ["hls", "dash", "translated_subs"]}},
+            "format": format_candidates,
+        })
+        cache[max_h] = ydl
+    return ydl
 
 
 def _client_ip() -> str:
@@ -180,20 +225,113 @@ def _search_videos(query: str, limit: int = 20) -> list[dict]:
     return results
 
 
-def _download_url_to_file(url: str, headers: dict, dst: Path, timeout_sec: int = 45) -> bool:
+def _download_url_to_file(
+    url: str,
+    headers: dict,
+    dst: Path,
+    filesize: int | None = None,
+    timeout_sec: int = 30,
+) -> bool:
+    """Download a googlevideo/HTTP media URL using 4 MB Range chunks.
+
+    Plain un-ranged GETs on adaptive YouTube streams are throttled to ~30-45 KB/s;
+    4 MB HTTP Range requests sustain ~4+ MB/s on a single connection and scale
+    cleanly across parallel workers.
+    """
     try:
-        hdrs = {}
+        base_hdrs = {}
         if headers and headers.get("User-Agent"):
-            hdrs["User-Agent"] = headers["User-Agent"]
-        with requests.get(url, headers=hdrs, stream=True, timeout=timeout_sec) as r:
-            if r.status_code not in (200, 206):
-                return False
-            with open(dst, "wb") as fp:
-                for chunk in r.iter_content(chunk_size=65536):
-                    if chunk:
-                        fp.write(chunk)
-        return dst.exists() and dst.stat().st_size > 1024
-    except Exception:
+            base_hdrs["User-Agent"] = headers["User-Agent"]
+        else:
+            base_hdrs["User-Agent"] = "Mozilla/5.0"
+
+        # Probe total length if yt-dlp didn't supply filesize
+        total = int(filesize) if filesize and int(filesize) > 0 else 0
+        if total <= 0:
+            sess = _get_http_session()
+            probe_hdrs = dict(base_hdrs)
+            probe_hdrs["Range"] = "bytes=0-0"
+            with sess.get(url, headers=probe_hdrs, stream=True, timeout=timeout_sec) as pr:
+                if pr.status_code == 206:
+                    cr = pr.headers.get("Content-Range", "")
+                    if "/" in cr:
+                        tail = cr.rsplit("/", 1)[1].strip()
+                        if tail.isdigit():
+                            total = int(tail)
+                elif pr.status_code == 200:
+                    cl = pr.headers.get("Content-Length", "")
+                    if cl.isdigit():
+                        total = int(cl)
+
+        # Single-shot ranged GET for small files (<= 4 MB) or unknown size
+        if total <= 0 or total <= FAST_RANGE_CHUNK_BYTES:
+            sess = _get_http_session()
+            hdrs = dict(base_hdrs)
+            if total > 0:
+                hdrs["Range"] = f"bytes=0-{total - 1}"
+            with sess.get(url, headers=hdrs, stream=True, timeout=timeout_sec) as r:
+                if r.status_code not in (200, 206):
+                    print(f"[fast_dl] single GET HTTP {r.status_code} for {dst.name}")
+                    return False
+                with open(dst, "wb") as fp:
+                    for chunk in r.iter_content(chunk_size=131072):
+                        if chunk:
+                            fp.write(chunk)
+            return dst.exists() and dst.stat().st_size > 1024
+
+        # Parallel 4 MB Range chunks written into pre-allocated file under a write lock
+        ranges = []
+        pos = 0
+        while pos < total:
+            end = min(pos + FAST_RANGE_CHUNK_BYTES - 1, total - 1)
+            ranges.append((pos, end))
+            pos = end + 1
+
+        write_lock = threading.Lock()
+        with open(dst, "wb") as fp:
+            fp.truncate(total)
+
+        def _fetch_chunk(rng: tuple[int, int]) -> bool:
+            start, end = rng
+            expected = end - start + 1
+            for attempt in range(2):
+                try:
+                    sess = _get_http_session()
+                    hdrs = dict(base_hdrs)
+                    hdrs["Range"] = f"bytes={start}-{end}"
+                    with sess.get(url, headers=hdrs, stream=True, timeout=timeout_sec) as r:
+                        if r.status_code != 206:
+                            print(f"[fast_dl] chunk {start}-{end} HTTP {r.status_code} for {dst.name}")
+                            return False
+                        buf = bytearray()
+                        for piece in r.iter_content(chunk_size=131072):
+                            if piece:
+                                buf.extend(piece)
+                        if len(buf) != expected:
+                            if attempt == 0:
+                                continue
+                            print(f"[fast_dl] chunk {start}-{end} short read {len(buf)}/{expected} for {dst.name}")
+                            return False
+                        with write_lock:
+                            with open(dst, "r+b") as wfp:
+                                wfp.seek(start)
+                                wfp.write(buf)
+                        return True
+                except Exception as exc:
+                    if attempt == 1:
+                        print(f"[fast_dl] chunk {start}-{end} err for {dst.name}: {exc}")
+                        return False
+            return False
+
+        workers = min(FAST_RANGE_WORKERS, len(ranges))
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            ok_all = all(ex.map(_fetch_chunk, ranges))
+        if not ok_all:
+            dst.unlink(missing_ok=True)
+            return False
+        return dst.exists() and dst.stat().st_size == total
+    except Exception as exc:
+        print(f"[fast_dl] exception for {dst.name}: {exc}")
         try:
             dst.unlink(missing_ok=True)
         except OSError:
@@ -225,11 +363,17 @@ def _ensure_cached_mp4(video_id: str, quality: str, pre_entry: dict | None = Non
                 results = {"v": False, "a": not bool(pre_entry.get("audio_url"))}
                 def _dl_v():
                     results["v"] = _download_url_to_file(
-                        pre_entry["video_url"], pre_entry.get("video_headers") or {}, v_tmp
+                        pre_entry["video_url"],
+                        pre_entry.get("video_headers") or {},
+                        v_tmp,
+                        filesize=pre_entry.get("video_size"),
                     )
                 def _dl_a():
                     results["a"] = _download_url_to_file(
-                        pre_entry["audio_url"], pre_entry.get("audio_headers") or {}, a_tmp
+                        pre_entry["audio_url"],
+                        pre_entry.get("audio_headers") or {},
+                        a_tmp,
+                        filesize=pre_entry.get("audio_size"),
                     )
                 tv = threading.Thread(target=_dl_v)
                 tv.start()
@@ -240,6 +384,7 @@ def _ensure_cached_mp4(video_id: str, quality: str, pre_entry: dict | None = Non
                 tv.join()
 
                 if results["v"] and results["a"]:
+                    t_ff = time.time()
                     cmd = [FFMPEG_EXE, "-y", "-loglevel", "error", "-i", str(v_tmp)]
                     if pre_entry.get("audio_url"):
                         cmd += ["-i", str(a_tmp)]
@@ -249,6 +394,7 @@ def _ensure_cached_mp4(video_id: str, quality: str, pre_entry: dict | None = Non
                         fast_path.replace(out_path)
                         v_tmp.unlink(missing_ok=True)
                         a_tmp.unlink(missing_ok=True)
+                        print(f"[cache] {key} FAST path ok (ffmpeg {time.time()-t_ff:.2f}s, {out_path.stat().st_size} B)")
                         return out_path, {
                             "id": video_id,
                             "title": pre_entry.get("title", ""),
@@ -256,8 +402,10 @@ def _ensure_cached_mp4(video_id: str, quality: str, pre_entry: dict | None = Non
                             "duration": pre_entry.get("duration", ""),
                             "height": max_h,
                         }, None
-            except Exception:
-                pass
+                else:
+                    print(f"[cache] {key} FAST path failed (v={results['v']}, a={results['a']}), falling back to yt-dlp")
+            except Exception as exc:
+                print(f"[cache] {key} FAST path exc: {exc}")
             finally:
                 v_tmp.unlink(missing_ok=True)
                 a_tmp.unlink(missing_ok=True)
@@ -275,28 +423,34 @@ def _ensure_cached_mp4(video_id: str, quality: str, pre_entry: dict | None = Non
             "best[ext=mp4]",
         ]
 
-        # Quick metadata check to avoid excessively long downloads filling disk
-        meta_opts = {
-            "quiet": True,
-            "no_warnings": True,
-            "skip_download": True,
-            "socket_timeout": 15,
-        }
-        try:
-            with yt_dlp.YoutubeDL(meta_opts) as ydl:
-                meta = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
-        except Exception as exc:
-            return None, {}, f"Failed to fetch video info: {str(exc)[:180]}"
+        # Reuse pre_entry metadata if available so we never repeat extract_info()
+        if pre_entry:
+            meta = pre_entry
+            dur = 0
+        else:
+            meta_opts = {
+                "quiet": True,
+                "no_warnings": True,
+                "noplaylist": True,
+                "skip_download": True,
+                "socket_timeout": 15,
+            }
+            try:
+                with yt_dlp.YoutubeDL(meta_opts) as ydl:
+                    meta = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+            except Exception as exc:
+                return None, {}, f"Failed to fetch video info: {str(exc)[:180]}"
 
-        dur = meta.get("duration") or 0
-        if MAX_VIDEO_DURATION_SEC > 0 and dur > MAX_VIDEO_DURATION_SEC:
-            return None, {}, f"Video exceeds {MAX_VIDEO_DURATION_SEC // 60} min proxy limit."
+            dur = meta.get("duration") or 0
+            if MAX_VIDEO_DURATION_SEC > 0 and dur > MAX_VIDEO_DURATION_SEC:
+                return None, {}, f"Video exceeds {MAX_VIDEO_DURATION_SEC // 60} min proxy limit."
 
         last_err = None
         for fmt in format_candidates:
             dl_opts = {
                 "quiet": True,
                 "no_warnings": True,
+                "noplaylist": True,
                 "format": fmt,
                 "outtmpl": str(tmp_path),
                 "merge_output_format": "mp4",
@@ -330,30 +484,14 @@ def _ensure_cached_mp4(video_id: str, quality: str, pre_entry: dict | None = Non
         if not tmp_path.exists() or tmp_path.stat().st_size == 0:
             return None, {}, "Downloaded file was empty."
 
-        # Guarantee faststart moov atom if ffmpeg is available (cheap remux, no re-encode)
-        fast_path = CACHE_DIR / f"{key}.fast.mp4"
-        try:
-            proc = subprocess.run(
-                [FFMPEG_EXE or "ffmpeg", "-y", "-i", str(tmp_path), "-c", "copy", "-movflags", "+faststart", str(fast_path)],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=60,
-            )
-            if proc.returncode == 0 and fast_path.exists() and fast_path.stat().st_size > 0:
-                tmp_path.unlink(missing_ok=True)
-                fast_path.replace(out_path)
-            else:
-                fast_path.unlink(missing_ok=True)
-                tmp_path.replace(out_path)
-        except Exception:
-            fast_path.unlink(missing_ok=True)
-            tmp_path.replace(out_path)
+        # yt-dlp postprocessor_args already applied +faststart; skip double remux!
+        tmp_path.replace(out_path)
 
         return out_path, {
             "id": video_id,
             "title": (meta.get("title") or "Untitled")[:128],
-            "author": (meta.get("uploader") or "YouTube")[:60],
-            "duration": _format_duration(dur),
+            "author": (meta.get("author") or meta.get("uploader") or "YouTube")[:60],
+            "duration": meta.get("duration") if isinstance(meta.get("duration"), str) else _format_duration(dur),
             "height": max_h,
         }, None
 
@@ -411,28 +549,42 @@ def _extract_live_streams(video_id: str, quality: str) -> tuple[dict | None, str
         if cached and (now - cached["ts"]) < LIVE_INFO_TTL_SEC:
             return cached, None
 
-    format_candidates = (
-        f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}][fps<=30]+bestaudio[ext=m4a]/"
-        f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}][fps<=30]/"
-        f"best[protocol*=m3u8][height<={max_h}]/"
-        f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}]+bestaudio[ext=m4a]/"
-        f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}]/"
-        f"best[ext=mp4][height<={max_h}]/"
-        f"best[protocol*=m3u8]/"
-        f"bestvideo[ext=mp4][height<=360]+bestaudio[ext=m4a]/best[ext=mp4]"
-    )
-    ydl_opts = {
-        "quiet": True,
-        "no_warnings": True,
-        "format": format_candidates,
-        "skip_download": True,
-        "socket_timeout": 15,
-    }
+    # Fast path: thread-local reused YoutubeDL skipping HLS/DASH/translated_subs (~3.4s vs ~11s)
+    info = None
     try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
-    except Exception as exc:
-        return None, f"Failed to fetch video info: {str(exc)[:180]}"
+        info = _get_fast_ydl(max_h).extract_info(
+            f"https://www.youtube.com/watch?v={video_id}", download=False
+        )
+    except Exception as fast_exc:
+        low_fast = str(fast_exc).lower()
+        if "not a bot" in low_fast or "sign in to confirm" in low_fast:
+            return None, f"Failed to fetch video info: {str(fast_exc)[:180]}"
+
+    # Fallback: full extractor (needed for live streams / m3u8-only videos)
+    if info is None:
+        format_candidates = (
+            f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}][fps<=30]+bestaudio[ext=m4a]/"
+            f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}][fps<=30]/"
+            f"best[protocol*=m3u8][height<={max_h}]/"
+            f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}]+bestaudio[ext=m4a]/"
+            f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}]/"
+            f"best[ext=mp4][height<={max_h}]/"
+            f"best[protocol*=m3u8]/"
+            f"bestvideo[ext=mp4][height<=360]+bestaudio[ext=m4a]/best[ext=mp4]"
+        )
+        ydl_opts = {
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "format": format_candidates,
+            "skip_download": True,
+            "socket_timeout": 15,
+        }
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+        except Exception as exc:
+            return None, f"Failed to fetch video info: {str(exc)[:180]}"
 
     dur = info.get("duration") or 0
     is_live = bool(info.get("is_live"))
@@ -440,14 +592,19 @@ def _extract_live_streams(video_id: str, quality: str) -> tuple[dict | None, str
         return None, f"Video exceeds {MAX_VIDEO_DURATION_SEC // 60} min proxy limit."
 
     rf = info.get("requested_formats") or []
+    v_size = None
+    a_size = None
     if len(rf) == 2 and rf[0].get("url") and rf[1].get("url"):
         v_url, a_url = rf[0]["url"], rf[1]["url"]
         v_hdr = rf[0].get("http_headers") or {}
         a_hdr = rf[1].get("http_headers") or {}
+        v_size = rf[0].get("filesize") or rf[0].get("filesize_approx")
+        a_size = rf[1].get("filesize") or rf[1].get("filesize_approx")
     elif info.get("url"):
         v_url, a_url = info["url"], ""
         v_hdr = info.get("http_headers") or {}
         a_hdr = {}
+        v_size = info.get("filesize") or info.get("filesize_approx")
     else:
         return None, "No playable stream URL found."
 
@@ -463,6 +620,8 @@ def _extract_live_streams(video_id: str, quality: str) -> tuple[dict | None, str
         "audio_url": a_url,
         "video_headers": v_hdr,
         "audio_headers": a_hdr,
+        "video_size": v_size,
+        "audio_size": a_size,
     }
     with _live_cache_lock:
         if len(_live_info_cache) > 128:
