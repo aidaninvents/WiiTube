@@ -2656,7 +2656,7 @@ static void CreditsWindow()
 	alignWindow.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
 	creditsWindow.Append(&alignWindow);
 
-	int numEntries = 15;
+	int numEntries = 14;
 	GuiText *txt[numEntries];
 
 	wchar_t appVersion[20];
@@ -2679,61 +2679,45 @@ static void CreditsWindow()
 	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
 	txt[i]->SetPosition(0,y); i++; y+=44;
 
-	txt[i] = new GuiText("Programming", 20, (GXColor){160, 160, 160, 255});
-	txt[i]->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-	txt[i]->SetPosition(-15,y); i++;
-	txt[i] = new GuiText(name, 20, (GXColor){255, 255, 255, 255});
-	txt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	txt[i]->SetPosition(15,y); i++; y+=26;
+	txt[i] = new GuiText("Wii Tube", 24, (GXColor){255, 255, 255, 255});
+	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+	txt[i]->SetPosition(0,y); i++; y+=34;
 
-	txt[i] = new GuiText("Tantric", 20, (GXColor){255, 255, 255, 255});
-	txt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	txt[i]->SetPosition(15,y); i++;
-	
-	txt[i] = new GuiText("|  rodries", 20, (GXColor){255, 255, 255, 255});
-	txt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	txt[i]->SetPosition(15+80,y); i++; y+=26;
-	
-	txt[i] = new GuiText("Extrems", 20, (GXColor){255, 255, 255, 255});
-	txt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	txt[i]->SetPosition(15,y); i++;
-	
-	txt[i] = new GuiText("|  FFmpeg", 20, (GXColor){255, 255, 255, 255});
-	txt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	txt[i]->SetPosition(15+80,y); i++; y+=26;
-	
-	//break
-	txt[i] = new GuiText(" ", 20, (GXColor){255, 255, 255, 255});
-	txt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	txt[i]->SetPosition(15,y); i++; y+=26;
-	
-	txt[i] = new GuiText("Menu artwork", 20, (GXColor){160, 160, 160, 255});
-	txt[i]->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-	txt[i]->SetPosition(-15,y); i++;
-	txt[i] = new GuiText("Sam Mularczyk", 20, (GXColor){255, 255, 255, 255});
-	txt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	txt[i]->SetPosition(15,y); i++; y+=26;
-	
-	txt[i] = new GuiText("Logo", 20, (GXColor){160, 160, 160, 255});
-	txt[i]->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-	txt[i]->SetPosition(-15,y); i++;
-	txt[i] = new GuiText("Psyche & drmr", 20, (GXColor){255, 255, 255, 255});
-	txt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	txt[i]->SetPosition(15,y); i++; y+=44;
-
-	txt[i] = new GuiText("\0Thanks to", 20, (GXColor){160, 160, 160, 255});
+	txt[i] = new GuiText("YouTube TV-inspired player for Nintendo Wii", 16, (GXColor){170, 170, 170, 255});
 	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
 	txt[i]->SetPosition(0,y); i++; y+=36;
 
-	txt[i] = new GuiText("\0Yuji Naka", 16, (GXColor){255, 255, 255, 255});
-	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
-	txt[i]->SetPosition(0,y); i++; y+=20;
+	txt[i] = new GuiText("Wii Tube Author", 20, (GXColor){160, 160, 160, 255});
+	txt[i]->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+	txt[i]->SetPosition(-15,y); i++;
+	txt[i] = new GuiText("aidaninvents", 20, (GXColor){255, 255, 255, 255});
+	txt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	txt[i]->SetPosition(15,y); i++; y+=32;
 
-	txt[i] = new GuiText("\0Makoto Raiku", 16, (GXColor){255, 255, 255, 255});
-	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
-	txt[i]->SetPosition(0,y); i++; y+=44;
+	txt[i] = new GuiText("Forked off of", 18, (GXColor){160, 160, 160, 255});
+	txt[i]->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+	txt[i]->SetPosition(-15,y); i++;
+	txt[i] = new GuiText("WiiMC-SS / WiiMC", 18, (GXColor){255, 255, 255, 255});
+	txt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	txt[i]->SetPosition(15,y); i++; y+=36;
 
-	txt[i] = new GuiText("\0Wii Tube - YouTube TV-inspired media player.", 14, (GXColor){160, 160, 160, 255});
+	txt[i] = new GuiText("Engine Credits", 16, (GXColor){160, 160, 160, 255});
+	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+	txt[i]->SetPosition(0,y); i++; y+=24;
+
+	txt[i] = new GuiText("Tantric | rodries | Extrems | Diego A. | FFmpeg", 14, (GXColor){220, 220, 220, 255});
+	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+	txt[i]->SetPosition(0,y); i++; y+=22;
+
+	txt[i] = new GuiText("Artwork: Sam Mularczyk | Original Logo: Psyche & drmr", 13, (GXColor){160, 160, 160, 255});
+	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+	txt[i]->SetPosition(0,y); i++; y+=26;
+
+	txt[i] = new GuiText("Thanks to: Yuji Naka | Makoto Raiku | BearSSL | libogc", 13, (GXColor){160, 160, 160, 255});
+	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+	txt[i]->SetPosition(0,y); i++; y+=36;
+
+	txt[i] = new GuiText("github.com/aidaninvents/WiiTube", 14, (GXColor){170, 170, 170, 255});
 	txt[i]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
 	txt[i]->SetPosition(0,y);
 	txt[i]->SetWrap(true, 500);

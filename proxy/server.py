@@ -915,6 +915,13 @@ def remote_ui():
 
 
 if __name__ == "__main__":
+    from werkzeug.serving import WSGIRequestHandler
+
+    class NoChunkedHandler(WSGIRequestHandler):
+        # MPlayer/WiiMC on Wii does not decode HTTP/1.1 Transfer-Encoding: chunked.
+        # Serving HTTP/1.0 guarantees raw unchunked stream bytes straight from byte 0.
+        protocol_version = "HTTP/1.0"
+
     port = int(os.environ.get("PORT", "8080"))
-    print(f"Wii Tube Proxy Server running on http://0.0.0.0:{port} (ffmpeg={FFMPEG_EXE or 'missing'})")
-    app.run(host="0.0.0.0", port=port, threaded=True)
+    print(f"Wii Tube Proxy Server running on http://0.0.0.0:{port} (ffmpeg={FFMPEG_EXE or 'missing'}, HTTP/1.0 raw streams)")
+    app.run(host="0.0.0.0", port=port, threaded=True, request_handler=NoChunkedHandler)
