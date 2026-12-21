@@ -3915,10 +3915,11 @@ goto_enable_cache:
         current_module = "enable_cache";
 #ifdef GEKKO
 if (filename && (strncmp(filename, "http:", 5) == 0 || strncmp(filename, "https:", 6) == 0 || strncmp(filename, "mms:", 4) == 0)) {
-    /* Fast start (~240 KB on 8 MB cache) without instant underrun */
-    float prefill = online_stream_cache_min_percent * 0.15f;
-    if (prefill < 2.0f) prefill = 2.0f;
-    if (prefill > 8.0f) prefill = 8.0f;
+    /* Fill above mplayer's 6.0% low-cache pause threshold (~576 KB on 8 MB cache)
+     * so playback does not immediately pause into low_cache_loop() on Frame 1. */
+    float prefill = online_stream_cache_min_percent * 0.35f;
+    if (prefill < 7.0f) prefill = 7.0f;
+    if (prefill > 12.0f) prefill = 12.0f;
     stream_cache_min_percent = prefill;
 } else {
     stream_cache_min_percent = 0.2;
@@ -4271,7 +4272,13 @@ if (filename && (strncmp(filename, "http:", 5) == 0 || strncmp(filename, "https:
 //================ SETUP AUDIO ==========================
 
         if (mpctx->sh_audio) {
+#ifdef GEKKO
+            wt_dbg("MP_aud_chain_start");
+#endif
             reinit_audio_chain();
+#ifdef GEKKO
+            wt_dbg("MP_aud_chain_done");
+#endif
             if (mpctx->sh_audio && mpctx->sh_audio->codec)
                 mp_msg(MSGT_IDENTIFY, MSGL_INFO, "ID_AUDIO_CODEC=%s\n", mpctx->sh_audio->codec->name);
         }
@@ -4443,6 +4450,10 @@ total_time_usage_start=GetTimer();
 
         while (!mpctx->eof) {
             float aq_sleep_time = 0;
+#ifdef GEKKO
+            static int wt_loop_dbg = 0;
+            if (wt_loop_dbg == 0) { wt_loop_dbg = 1; wt_dbg("MP_loop_0"); }
+#endif
 
             if (dvd_last_chapter > 0) {
                 int cur_chapter = demuxer_get_current_chapter(mpctx->demuxer);
@@ -4463,6 +4474,9 @@ total_time_usage_start=GetTimer();
                     // at eof, all audio at least written to ao
                     if (!mpctx->sh_video)
                         mpctx->eof = PT_NEXT_ENTRY;
+#ifdef GEKKO
+            { static int wt_af_dbg = 0; if (wt_af_dbg == 0) { wt_af_dbg = 1; wt_dbg("MP_aud_fill_0"); } }
+#endif
 
             if (!mpctx->sh_video) {
                 // handle audio-only case:
@@ -4491,7 +4505,13 @@ total_time_usage_start=GetTimer();
                 vo_fps = mpctx->sh_video->fps;
 
                 if (!mpctx->num_buffered_frames) {
+#ifdef GEKKO
+                    { static int wt_uv_s = 0; if (wt_uv_s == 0) { wt_uv_s = 1; wt_dbg("MP_upd_vid_s"); } }
+#endif
                     double frame_time = update_video(&blit_frame);
+#ifdef GEKKO
+                    { static int wt_uv_d = 0; if (wt_uv_d == 0) { wt_uv_d = 1; wt_dbg("MP_upd_vid_d"); } }
+#endif
                     while (!blit_frame && mpctx->startup_decode_retry > 0) {
                         double delay = mpctx->delay;
                         // these initial decode failures are probably due to codec delay,
@@ -4566,6 +4586,9 @@ total_time_usage_start=GetTimer();
 							//mpctx->video_out->flip_page();
                         if (vo_config_count) {
 							mpctx->video_out->flip_page();
+#ifdef GEKKO
+							{ static int wt_fp_d = 0; if (wt_fp_d == 0) { wt_fp_d = 1; wt_dbg("MP_flip_0_OK"); } }
+#endif
 							// 60fps duplication setting.
 							//if (dup_frames == 1 && mpctx->sh_video->fps > 28 && mpctx->sh_video->fps < 31)
 								//mpctx->video_out->flip_page();
@@ -5297,6 +5320,9 @@ static void low_cache_loop(void)
 	int progress;
 	//int brk_cmd;
 	mp_cmd_t* cmd=NULL;
+#ifdef GEKKO
+	wt_dbg("MP_low_cache_enter");
+#endif
 
 	if (mpctx->audio_out && mpctx->sh_audio)
 		mpctx->audio_out->pause(); // pause audio, keep data if possible
