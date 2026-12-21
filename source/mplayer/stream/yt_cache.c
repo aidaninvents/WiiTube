@@ -60,6 +60,7 @@ typedef struct yt_cache_slot {
     FILE    *fp;
     URL_t   *url;
     int      fd;
+    volatile int active_fd;
     char    *init_buf;
     int      init_len;
     off_t    total_size;
@@ -170,6 +171,9 @@ static void *yt_cache_thread(void *arg)
 
     fd = slot->fd;
     slot->fd = -1;
+    LWP_MutexLock(slot->lock);
+    slot->active_fd = fd;
+    LWP_MutexUnlock(slot->lock);
 
     /* 2. Download across 3 progressive sections while user watches */
     while (!slot->stop_flag && controlledbygui != 2) {
@@ -187,8 +191,16 @@ static void *yt_cache_thread(void *arg)
         }
 
         if (fd >= 0) {
-            closesocket(fd);
+            int close_fd = -1;
+            LWP_MutexLock(slot->lock);
+            if (slot->active_fd == fd) {
+                close_fd = fd;
+                slot->active_fd = -1;
+            }
+            LWP_MutexUnlock(slot->lock);
             fd = -1;
+            if (close_fd >= 0)
+                closesocket(close_fd);
         }
 
         /* Flush after every chunk / section boundary */
@@ -213,13 +225,30 @@ static void *yt_cache_thread(void *arg)
         fd = http_send_request(slot->url, slot->downloaded);
         if (fd < 0)
             break;
+        LWP_MutexLock(slot->lock);
+        if (slot->stop_flag) {
+            LWP_MutexUnlock(slot->lock);
+            closesocket(fd);
+            fd = -1;
+            break;
+        }
+        slot->active_fd = fd;
+        LWP_MutexUnlock(slot->lock);
 
         hdr = http_read_response(fd);
         if (!hdr || (hdr->status_code != 200 && hdr->status_code != 206)) {
+            int close_fd = -1;
             if (hdr)
                 http_free(hdr);
-            closesocket(fd);
+            LWP_MutexLock(slot->lock);
+            if (slot->active_fd == fd) {
+                close_fd = fd;
+                slot->active_fd = -1;
+            }
+            LWP_MutexUnlock(slot->lock);
             fd = -1;
+            if (close_fd >= 0)
+                closesocket(close_fd);
             break;
         }
 
@@ -232,8 +261,16 @@ static void *yt_cache_thread(void *arg)
     }
 
     if (fd >= 0) {
-        closesocket(fd);
+        int close_fd = -1;
+        LWP_MutexLock(slot->lock);
+        if (slot->active_fd == fd) {
+            close_fd = fd;
+            slot->active_fd = -1;
+        }
+        LWP_MutexUnlock(slot->lock);
         fd = -1;
+        if (close_fd >= 0)
+            closesocket(close_fd);
     }
 
     LWP_MutexLock(slot->lock);
@@ -323,6 +360,15 @@ static void yt_cache_close(stream_t *stream)
     stream->priv = NULL;
 
     slot->stop_flag = 1;
+    {
+        int afd = -1;
+        LWP_MutexLock(slot->lock);
+        afd = slot->active_fd;
+        slot->active_fd = -1;
+        LWP_MutexUnlock(slot->lock);
+        if (afd >= 0)
+            closesocket(afd);
+    }
     if (slot->thread_started) {
         LWP_JoinThread(slot->thread, &ret);
         slot->thread_started = 0;
@@ -402,6 +448,7 @@ int yt_cache_attach(struct stream *stream)
         return 0;
 
     slot->fd = -1;
+    slot->active_fd = -1;
     slot->fp = open_temp_cache_file(slot->path, sizeof(slot->path));
     if (!slot->fp) {
         free(slot);

@@ -1003,11 +1003,16 @@ static int fixup_open(stream_t *stream,int seekable) {
 		return STREAM_UNSUPPORTED;
 	}
 
-	int is_mp4_cacheable = (!is_icy && !is_ultravox && seekable && stream->end_pos > 0 &&
+	/* Proxy /stream/ URLs are already cached as faststart MP4s with HTTP 206
+	 * byte-range support. Stream them directly through MPlayer's RAM cache
+	 * instead of writing a duplicate copy to SD/USB (avoids FAT32 flush stalls
+	 * and mutex contention that caused 0.1s-0.5s freezes during playback). */
+	int is_proxy_stream = (stream->streaming_ctrl->url && stream->streaming_ctrl->url->file &&
+	                       strstr(stream->streaming_ctrl->url->file, "/stream/") != NULL);
+	int is_mp4_cacheable = (!is_proxy_stream && !is_icy && !is_ultravox && seekable && stream->end_pos > 0 &&
 	                        stream->streaming_ctrl->url && stream->streaming_ctrl->url->file &&
 	                        (strstr(stream->streaming_ctrl->url->file, ".mp4") != NULL ||
-	                         strstr(stream->streaming_ctrl->url->file, ".m4a") != NULL ||
-	                         strstr(stream->streaming_ctrl->url->file, "/stream/") != NULL));
+	                         strstr(stream->streaming_ctrl->url->file, ".m4a") != NULL));
 	if (is_gv || is_mp4_cacheable) {
 		if (!yt_cache_attach(stream) && is_gv) {
 			stream->streaming_ctrl->streaming_read = NULL;
