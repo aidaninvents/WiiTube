@@ -12,6 +12,7 @@
 #include <ogcsys.h>
 #include <unistd.h>
 #include <dirent.h>
+#include <wiikeyboard/keyboard.h>
 #include <wiiuse/wpad.h>
 #include <sys/iosupport.h>
 #include <di/di.h>
@@ -1127,6 +1128,7 @@ int main(int argc, char *argv[])
 
 	DI_Init();
 	WPAD_Init();
+	KEYBOARD_Init(NULL);
 	USBStorage_Initialize(); // to set aside MEM2 area
 
 	FindAppPath(); // Initialize SD and USB devices and look for apps/wiimc

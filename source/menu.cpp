@@ -18,6 +18,7 @@
 #include <ctype.h>
 #include <map>
 #include <libexif/exif-data.h>
+#include <wiikeyboard/keyboard.h>
 #include <wiiuse/wpad.h>
 #include <di/di.h>
 #include <iso9660.h>
@@ -2476,6 +2477,30 @@ bool OnScreenKeyboard(char *var, u32 maxlen)
 	while(save == -1)
 	{
 		usleep(THREAD_SLEEP);
+
+		/* Real Wii USB keyboard typing support */
+		keyboard_event ke;
+		while(KEYBOARD_GetEvent(&ke) > 0)
+		{
+			if(ke.type != KEYBOARD_PRESSED) continue;
+			u16 sym = ke.symbol;
+			size_t cur = strlen(keyboard.kbtextstr);
+			if(sym == KS_Return || sym == '\r' || sym == '\n')
+			{ save = 1; break; }
+			else if(sym == KS_Escape || sym == 0x1B)
+			{ save = 0; break; }
+			else if(sym == KS_BackSpace || sym == 0x08 || sym == 0x7F)
+			{
+				if(cur > 0) { keyboard.kbtextstr[cur - 1] = 0; keyboard.RefreshKbText(); }
+			}
+			else if(sym >= 0x20 && sym <= 0x7E && cur < maxlen && cur + 1 < sizeof(keyboard.kbtextstr))
+			{
+				keyboard.kbtextstr[cur] = (char)sym;
+				keyboard.kbtextstr[cur + 1] = 0;
+				keyboard.RefreshKbText();
+			}
+		}
+		if(save != -1) break;
 
 		if(okBtn.GetState() == STATE_CLICKED)
 			save = 1;

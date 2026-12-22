@@ -945,6 +945,7 @@ class GuiKeyboard : public GuiWindow
 		void operator delete[](void *p);		
 
 		void Update(GuiTrigger * t);
+		void RefreshKbText() { if(kbText) kbText->SetText(kbtextstr); }
 		char kbtextstr[256];
 	protected:
 		u32 kbtextmaxlen;
