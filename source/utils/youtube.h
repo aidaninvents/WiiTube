@@ -42,7 +42,7 @@ struct YTChannelInfo {
     char subscriberCount[32];
     char viewCount[32];
     char videoCount[32];
-    char description[256];
+    char description[1024];
     char avatarUrl[256];
     bool loaded;
 };
@@ -93,6 +93,14 @@ int YouTubeGetChannelTabCards(const YTChannelInfo *ch, const char *channel_id,
 
 /* Fetch public channel videos by channel title/id for clicking channel cards. */
 int YouTubeGetPublicChannelVideos(const char *channel_name, YTVideoCard *out, int max_out);
+
+/* Currently resolved YouTube video ID (11 chars, empty if not YouTube). */
+const char *YouTubeGetCurrentVideoId();
+
+/* Real YouTube Data API v3 private 'Save for Watch Later' playlist helpers. */
+bool YouTubeOAuthEnsureWatchLaterPlaylist(char *outPlaylistId, size_t outCap, char *outErr, size_t errCap);
+bool YouTubeOAuthAddToWatchLater(const char *videoId, char *outErr, size_t errCap);
+int YouTubeOAuthGetPlaylistVideos(const char *playlistId, YTVideoCard *out, int max_out);
 
 /* Check GitHub Releases API for the latest Wii Tube version and download URL. */
 bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest_cap,

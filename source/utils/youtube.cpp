@@ -29,7 +29,7 @@
 #define YT_PLAYER_URL       "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
 #define YT_OAUTH_DEVICE_URL "https://oauth2.googleapis.com/device/code"
 #define YT_OAUTH_TOKEN_URL  "https://oauth2.googleapis.com/token"
-#define YT_OAUTH_SCOPE      "https://www.googleapis.com/auth/youtube.readonly"
+#define YT_OAUTH_SCOPE      "https://www.googleapis.com/auth/youtube"
 #define YT_ANDROID_UA       "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
 #define YT_WEB_UA           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
@@ -44,6 +44,13 @@ static char g_oauth_refresh_token[512] = {0};
 static char g_oauth_access_token[1024] = {0};
 static u64  g_oauth_expires_at = 0;
 static YTChannelInfo g_oauth_channel = {0};
+static char g_current_video_id[16] = {0};
+static char g_watch_later_pl_id[48] = {0};
+
+const char *YouTubeGetCurrentVideoId()
+{
+    return g_current_video_id;
+}
 
 static void trim_ws(char *s)
 {
@@ -163,6 +170,7 @@ void YouTubeOAuthSignOut()
     g_oauth_refresh_token[0] = 0;
     g_oauth_expires_at = 0;
     memset(&g_oauth_channel, 0, sizeof(g_oauth_channel));
+    g_watch_later_pl_id[0] = 0;
     if (g_oauth_client_id[0])
         oauth_save_config();
 }
@@ -1006,6 +1014,7 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
     char id11[12];
     memcpy(id11, vid, 11);
     id11[11] = 0;
+    strcpy(g_current_video_id, id11);
 
     /* ytUseProxy: 0 = Off (Direct), 1 = Auto (Proxy -> Direct fallback), 2 = Proxy Only */
     static u64 g_proxy_cooldown_until_ms = 0;
@@ -2327,7 +2336,26 @@ bool YouTubeFetchPublicChannelInfo(const char *channel_id, const char *fallback_
         {
             char raw_av[256] = {0};
             if (json_find_string(av, mend, "url", raw_av, sizeof(raw_av)))
+            {
+                char *sz = strstr(raw_av, "=s");
+                if (sz)
+                {
+                    char *dash = strchr(sz + 2, '-');
+                    if (dash && (dash - (sz + 2)) >= 3)
+                    {
+                        char tmp_av[256];
+                        size_t pre = (size_t)(sz - raw_av);
+                        if (pre + 6 + strlen(dash) < sizeof(tmp_av))
+                        {
+                            memcpy(tmp_av, raw_av, pre);
+                            strcpy(tmp_av + pre, "=s176");
+                            strcat(tmp_av, dash);
+                            strcpy(raw_av, tmp_av);
+                        }
+                    }
+                }
                 normalize_thumb_url(raw_av, out->avatarUrl, sizeof(out->avatarUrl));
+            }
         }
     }
 
@@ -2431,12 +2459,28 @@ static int parse_channel_cards_from_browse(const char *resp, u32 n, int tab, YTV
                 json_find_string(pt, bend, "text", pub, sizeof(pub));
 
             char th[256] = {0};
-            const char *att = strstr(scan, "\"backstageAttachment\":");
-            if (att && att < bend)
+            const char *ps = scan;
+            while (ps < bend && !th[0])
             {
-                char raw[256] = {0};
-                if (json_find_string(att, bend, "url", raw, sizeof(raw)))
-                    normalize_thumb_url(raw, th, sizeof(th));
+                const char *u = strstr(ps, "\"url\":\"https://");
+                if (!u || u >= bend) break;
+                u += 7;
+                if (strncmp(u, "https://yt3.ggpht.com/", 22) == 0 ||
+                    strncmp(u, "https://yt3.googleusercontent.com/", 32) == 0 ||
+                    strncmp(u, "https://i.ytimg.com/", 20) == 0)
+                {
+                    const char *ue = strchr(u, '"');
+                    if (ue && ue < bend && (size_t)(ue - u) < sizeof(th) - 1)
+                    {
+                        size_t ulen = (size_t)(ue - u);
+                        memcpy(th, u, ulen);
+                        th[ulen] = 0;
+                        /* Skip tiny author avatar URLs if a bigger post image/poll exists later */
+                        if (strstr(th, "=s48-") || strstr(th, "=s88-") || strstr(th, "=s68-"))
+                            th[0] = 0;
+                    }
+                }
+                ps = u + 8;
             }
 
             memset(&out[count], 0, sizeof(out[count]));
@@ -2652,9 +2696,20 @@ int YouTubeGetChannelTabCards(const YTChannelInfo *ch, const char *channel_id,
             u32 n = http_post_json(YT_BROWSE_URL, YT_WEB_UA, body, resp, YT_MAX_RESPONSE, true);
             if (n > 0)
             {
-                int found = parse_channel_cards_from_browse(resp, n, tab, out, max_out);
+                int offset = 0;
+                if (tab == 4 && YouTubeOAuthIsSignedIn() && g_oauth_channel.loaded &&
+                    strcmp(cid, g_oauth_channel.channelId) == 0 && max_out > 1)
+                {
+                    memset(&out[0], 0, sizeof(out[0]));
+                    snprintf(out[0].videoId, sizeof(out[0].videoId), "%s",
+                             g_watch_later_pl_id[0] ? g_watch_later_pl_id : "wl_private");
+                    snprintf(out[0].title, sizeof(out[0].title), "Save for Watch Later");
+                    snprintf(out[0].meta, sizeof(out[0].meta), "PRIVATE PLAYLIST  |  Watch Later");
+                    offset = 1;
+                }
+                int found = parse_channel_cards_from_browse(resp, n, tab, out + offset, max_out - offset);
                 mem2_free(resp, MEM2_OTHER);
-                return found;
+                return found + offset;
             }
             mem2_free(resp, MEM2_OTHER);
         }
@@ -2680,4 +2735,163 @@ int YouTubeGetPublicChannelVideos(const char *channel_name, YTVideoCard *out, in
         out[kept++] = tmp[i];
     }
     return kept;
+}
+
+
+bool YouTubeOAuthEnsureWatchLaterPlaylist(char *outPlaylistId, size_t outCap, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in first to use Watch Later.");
+        return false;
+    }
+    if (g_watch_later_pl_id[0])
+    {
+        if (outPlaylistId && outCap) snprintf(outPlaylistId, outCap, "%s", g_watch_later_pl_id);
+        return true;
+    }
+    char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    u32 n = http_get_auth(
+        "https://www.googleapis.com/youtube/v3/playlists?part=snippet,status&mine=true&maxResults=50",
+        "WiiTube/1.0.5", tok, resp, 65536, &status);
+    if (n > 0 && status == 200)
+    {
+        const char *scan = resp;
+        const char *end = resp + n;
+        while (scan < end)
+        {
+            const char *it = strstr(scan, "\"kind\": \"youtube#playlist\"");
+            if (!it) it = strstr(scan, "\"kind\":\"youtube#playlist\"");
+            if (!it) break;
+            const char *next_it = strstr(it + 20, "youtube#playlist");
+            const char *bend = next_it ? next_it : end;
+            char pid[48] = {0}, ptitle[128] = {0};
+            json_find_string(it, bend, "id", pid, sizeof(pid));
+            json_find_string(it, bend, "title", ptitle, sizeof(ptitle));
+            if (pid[0] && (strcasecmp(ptitle, "Save for Watch Later") == 0 || strcasecmp(ptitle, "WiiTube Watch Later") == 0))
+            {
+                snprintf(g_watch_later_pl_id, sizeof(g_watch_later_pl_id), "%s", pid);
+                mem2_free(resp, MEM2_OTHER);
+                if (outPlaylistId && outCap) snprintf(outPlaylistId, outCap, "%s", g_watch_later_pl_id);
+                return true;
+            }
+            scan = bend;
+        }
+    }
+    /* Not found yet -> create a real private YouTube playlist */
+    const char *body = "{\"snippet\":{\"title\":\"Save for Watch Later\",\"description\":\"Private Watch Later playlist saved from Wii Tube.\"},\"status\":{\"privacyStatus\":\"private\"}}";
+    status = 0;
+    n = http_post_raw("https://www.googleapis.com/youtube/v3/playlists?part=snippet,status",
+        "WiiTube/1.0.5", "application/json", tok, body, resp, 65536, true, &status);
+    if (n > 0 && (status == 200 || status == 201))
+    {
+        json_find_string(resp, resp + n, "id", g_watch_later_pl_id, sizeof(g_watch_later_pl_id));
+        mem2_free(resp, MEM2_OTHER);
+        if (g_watch_later_pl_id[0])
+        {
+            if (outPlaylistId && outCap) snprintf(outPlaylistId, outCap, "%s", g_watch_later_pl_id);
+            return true;
+        }
+    }
+    if (outErr && errCap)
+    {
+        if (status == 403 || status == 401)
+            snprintf(outErr, errCap, "Sign out and sign in again to enable Watch Later.");
+        else
+            snprintf(outErr, errCap, "Could not create Watch Later (HTTP %u).", (unsigned)status);
+    }
+    mem2_free(resp, MEM2_OTHER);
+    return false;
+}
+
+bool YouTubeOAuthAddToWatchLater(const char *videoId, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    if (!videoId || strlen(videoId) != 11)
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Not a valid YouTube video.");
+        return false;
+    }
+    char pid[48] = {0};
+    if (!YouTubeOAuthEnsureWatchLaterPlaylist(pid, sizeof(pid), outErr, errCap))
+        return false;
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0]) return false;
+    char body[256];
+    snprintf(body, sizeof(body),
+        "{\"snippet\":{\"playlistId\":\"%s\",\"resourceId\":{\"kind\":\"youtube#video\",\"videoId\":\"%s\"}}}",
+        pid, videoId);
+    char *resp = (char *)mem2_malloc(16384, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    u32 n = http_post_raw("https://www.googleapis.com/youtube/v3/playlistItems?part=snippet",
+        "WiiTube/1.0.5", "application/json", tok, body, resp, 16384, true, &status);
+    mem2_free(resp, MEM2_OTHER);
+    if (n > 0 && (status == 200 || status == 201))
+        return true;
+    if (outErr && errCap)
+    {
+        if (status == 403 || status == 401)
+            snprintf(outErr, errCap, "Sign out and sign in again to enable Watch Later.");
+        else
+            snprintf(outErr, errCap, "Save failed (HTTP %u).", (unsigned)status);
+    }
+    return false;
+}
+
+int YouTubeOAuthGetPlaylistVideos(const char *playlistId, YTVideoCard *out, int max_out)
+{
+    if (!playlistId || !playlistId[0] || !out || max_out <= 0) return 0;
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0]) return 0;
+    char pid[48] = {0};
+    if (strcmp(playlistId, "wl_private") == 0)
+    {
+        char err[128] = {0};
+        if (!YouTubeOAuthEnsureWatchLaterPlaylist(pid, sizeof(pid), err, sizeof(err)))
+            return 0;
+    }
+    else snprintf(pid, sizeof(pid), "%s", playlistId);
+    char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
+    if (!resp) return 0;
+    char url[256];
+    snprintf(url, sizeof(url),
+        "https://www.googleapis.com/youtube/v3/playlistItems?part=snippet,contentDetails&maxResults=%d&playlistId=%s",
+        max_out > 25 ? 25 : max_out, pid);
+    u32 status = 0;
+    u32 n = http_get_auth(url, "WiiTube/1.0.5", tok, resp, 65536, &status);
+    if (n == 0 || status != 200)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return 0;
+    }
+    int count = 0;
+    const char *scan = resp;
+    const char *end = resp + n;
+    while (count < max_out && scan < end)
+    {
+        const char *snip = strstr(scan, "\"snippet\"");
+        if (!snip) break;
+        const char *next_snip = strstr(snip + 9, "\"snippet\"");
+        const char *bend = next_snip ? next_snip : end;
+        scan = bend;
+        char vid[24] = {0};
+        const char *rid = strstr(snip, "\"resourceId\"");
+        if (rid && rid < bend)
+            json_find_string(rid, bend, "videoId", vid, sizeof(vid));
+        if (strlen(vid) != 11) continue;
+        memset(&out[count], 0, sizeof(out[count]));
+        strcpy(out[count].videoId, vid);
+        json_find_string(snip, bend, "title", out[count].title, sizeof(out[count].title));
+        if (!out[count].title[0]) snprintf(out[count].title, sizeof(out[count].title), "Video %s", vid);
+        snprintf(out[count].meta, sizeof(out[count].meta), "Watch Later");
+        snprintf(out[count].thumbUrl, sizeof(out[count].thumbUrl), "https://i.ytimg.com/vi/%s/mqdefault.jpg", vid);
+        count++;
+    }
+    mem2_free(resp, MEM2_OTHER);
+    return count;
 }

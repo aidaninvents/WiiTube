@@ -218,6 +218,11 @@ static GuiButton *videobarVolumeLevelBtn = NULL;
 static GuiButton *videobarBackwardBtn = NULL;
 static GuiButton *videobarPauseBtn = NULL;
 static GuiButton *videobarForwardBtn = NULL;
+static GuiButton *videobarMoreBtn = NULL;
+static GuiImage *videobarMoreBg = NULL;
+static GuiImage *videobarMoreBgO = NULL;
+static GuiText *videobarMoreTxt = NULL;
+static volatile bool g_videoMoreRequested = false;
 
 static GuiText *videobarTime = NULL;
 static GuiText *videobarDropped = NULL;
@@ -4008,6 +4013,154 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount
 	return picked;
 }
 
+static void ShowChannelBioDialog(const char *title, const char *desc)
+{
+	if(!title) title = "Channel";
+	if(!desc || !desc[0]) desc = "No channel description.";
+
+	/* Word-wrap into up to 48 lines respecting real newlines and escaped \n */
+	static char lines[48][56];
+	int lineCount = 0;
+	const int maxCols = 46;
+	const char *src = desc;
+	while(*src && lineCount < 48)
+	{
+		int len = 0;
+		int lastSpace = -1;
+		while(*src && len < maxCols)
+		{
+			if(*src == '\n') { src++; break; }
+			if(*src == '\r') { src++; continue; }
+			if(src[0] == '\\' && src[1] == 'n') { src += 2; break; }
+			char ch = *src++;
+			if((unsigned char)ch < 32) ch = ' ';
+			lines[lineCount][len] = ch;
+			if(ch == ' ') lastSpace = len;
+			len++;
+		}
+		if(len == maxCols && *src && *src != ' ' && *src != '\n' && lastSpace > 12)
+		{
+			int back = len - lastSpace - 1;
+			src -= back;
+			len = lastSpace;
+		}
+		lines[lineCount][len] = 0;
+		lineCount++;
+	}
+	if(lineCount == 0) { strcpy(lines[0], "No channel description."); lineCount = 1; }
+
+	const int visibleLines = 8;
+	int maxScroll = (lineCount > visibleLines) ? (lineCount - visibleLines) : 0;
+	int scroll = 0;
+	while(!guiShutdown)
+	{
+		GuiWindow dlg(screenwidth, screenheight);
+		GuiImage dim(4, 4, (GXColor){0, 0, 0, 195});
+		dim.SetScaleX((float)screenwidth / 4.0f);
+		dim.SetScaleY((float)screenheight / 4.0f);
+		dlg.Append(&dim);
+
+		GuiImage panel(4, 4, (GXColor){24, 24, 28, 255});
+		panel.SetScaleX(510.0f / 4.0f);
+		panel.SetScaleY(316.0f / 4.0f);
+		panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		dlg.Append(&panel);
+
+		GuiText hdr(title, 20, (GXColor){255, 255, 255, 255});
+		hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		hdr.SetPosition(0, -132);
+		hdr.SetMaxWidth(450);
+		dlg.Append(&hdr);
+
+		GuiImage div(4, 4, (GXColor){70, 74, 86, 255});
+		div.SetScaleX(476.0f / 4.0f);
+		div.SetScaleY(1.0f / 4.0f);
+		div.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		div.SetPosition(0, -106);
+		dlg.Append(&div);
+
+		GuiText *rowTxt[8] = {NULL};
+		for(int i = 0; i < visibleLines && (scroll + i) < lineCount; i++)
+		{
+			rowTxt[i] = new GuiText(lines[scroll + i], 14, (GXColor){225, 228, 235, 255});
+			rowTxt[i]->SetAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+			rowTxt[i]->SetPosition((screenwidth - 510) / 2 + 22, -82 + i * 24);
+			rowTxt[i]->SetMaxWidth(424);
+			dlg.Append(rowTxt[i]);
+		}
+
+		/* Scrollbar track + thumb + Up/Down arrow buttons */
+		GuiImage trackBg(4, 4, (GXColor){50, 52, 60, 255});
+		trackBg.SetScaleX(10.0f / 4.0f);
+		trackBg.SetScaleY(128.0f / 4.0f);
+		trackBg.SetAlignment(ALIGN_RIGHT, ALIGN_MIDDLE);
+		trackBg.SetPosition(-((screenwidth - 510) / 2 + 22), -2);
+		dlg.Append(&trackBg);
+
+		int thumbH = (maxScroll > 0) ? (128 * visibleLines / lineCount) : 128;
+		if(thumbH < 22) thumbH = 22;
+		int thumbTravel = 128 - thumbH;
+		int thumbY = -66 + (thumbH / 2) + ((maxScroll > 0) ? (scroll * thumbTravel / maxScroll) : 0);
+		GuiImage thumbImg(4, 4, (GXColor){185, 190, 200, 255});
+		thumbImg.SetScaleX(10.0f / 4.0f);
+		thumbImg.SetScaleY((float)thumbH / 4.0f);
+		thumbImg.SetAlignment(ALIGN_RIGHT, ALIGN_MIDDLE);
+		thumbImg.SetPosition(-((screenwidth - 510) / 2 + 22), thumbY);
+		dlg.Append(&thumbImg);
+
+		GuiImage arrowBg(4, 4, (GXColor){58, 62, 72, 255});
+		arrowBg.SetScaleX(28.0f / 4.0f); arrowBg.SetScaleY(26.0f / 4.0f);
+		GuiImage arrowBgO(4, 4, (GXColor){115, 122, 138, 255});
+		arrowBgO.SetScaleX(28.0f / 4.0f); arrowBgO.SetScaleY(26.0f / 4.0f);
+		GuiText upTxt("^", 15, (GXColor){255, 255, 255, 255});
+		GuiButton upBtn(28, 26);
+		upBtn.SetAlignment(ALIGN_RIGHT, ALIGN_MIDDLE);
+		upBtn.SetPosition(-((screenwidth - 510) / 2 + 13), -84);
+		upBtn.SetImage(&arrowBg); upBtn.SetImageOver(&arrowBgO);
+		upBtn.SetLabel(&upTxt); upBtn.SetTrigger(trigA);
+		if(maxScroll > 0) dlg.Append(&upBtn);
+
+		GuiText dnTxt("v", 14, (GXColor){255, 255, 255, 255});
+		GuiButton dnBtn(28, 26);
+		dnBtn.SetAlignment(ALIGN_RIGHT, ALIGN_MIDDLE);
+		dnBtn.SetPosition(-((screenwidth - 510) / 2 + 13), 80);
+		dnBtn.SetImage(&arrowBg); dnBtn.SetImageOver(&arrowBgO);
+		dnBtn.SetLabel(&dnTxt); dnBtn.SetTrigger(trigA);
+		if(maxScroll > 0) dlg.Append(&dnBtn);
+
+		GuiImage okBg(4, 4, (GXColor){200, 28, 28, 255});
+		okBg.SetScaleX(132.0f / 4.0f); okBg.SetScaleY(34.0f / 4.0f);
+		GuiImage okBgO(4, 4, (GXColor){235, 58, 58, 255});
+		okBgO.SetScaleX(132.0f / 4.0f); okBgO.SetScaleY(34.0f / 4.0f);
+		GuiText okTxt("Close (B)", 16, (GXColor){255, 255, 255, 255});
+		GuiButton okBtn(132, 34);
+		okBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		okBtn.SetPosition(0, 126);
+		okBtn.SetImage(&okBg); okBtn.SetImageOver(&okBgO);
+		okBtn.SetLabel(&okTxt); okBtn.SetTrigger(trigA); okBtn.SetTrigger(trigB);
+		dlg.Append(&okBtn);
+
+		SuspendGui();
+		mainWindow->Append(&dlg);
+		ResumeGui();
+		int act = 0;
+		while(act == 0 && !guiShutdown)
+		{
+			usleep(THREAD_SLEEP);
+			if(okBtn.GetState() == STATE_CLICKED) act = 1;
+			else if(maxScroll > 0 && (upBtn.GetState() == STATE_CLICKED || (userInput[0].wpad->btns_d & WPAD_BUTTON_UP) || (userInput[0].pad.btns_d & PAD_BUTTON_UP))) act = 2;
+			else if(maxScroll > 0 && (dnBtn.GetState() == STATE_CLICKED || (userInput[0].wpad->btns_d & WPAD_BUTTON_DOWN) || (userInput[0].pad.btns_d & PAD_BUTTON_DOWN))) act = 3;
+		}
+		SuspendGui();
+		mainWindow->Remove(&dlg);
+		ResumeGui();
+		for(int i = 0; i < visibleLines; i++) if(rowTxt[i]) delete rowTxt[i];
+		if(act == 1) break;
+		if(act == 2 && scroll > 0) scroll--;
+		if(act == 3 && scroll < maxScroll) scroll++;
+	}
+}
+
 static void SetChromeVisible(bool vis)
 {
 	GuiElement *els[] = {
@@ -4041,15 +4194,15 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 
 	GuiImageData *cardThumbData[6] = {NULL};
 	GuiImage *cardThumbImg[6] = {NULL};
-	char fetchedUrl[6][128] = {{0}};
+	char fetchedUrl[6][256] = {{0}};
 	GuiImageData *chAvData = NULL;
 	if(outTab) *outTab = activeTab;
 	if(chHeader && chHeader->avatarUrl[0])
 	{
-		char *abuf = (char *)mem2_malloc(65536, MEM2_OTHER);
+		char *abuf = (char *)mem2_malloc(196608, MEM2_OTHER);
 		if(abuf)
 		{
-			u32 an = http_get_fast(chHeader->avatarUrl, abuf, 65536);
+			u32 an = http_get_fast(chHeader->avatarUrl, abuf, 196608);
 			if(an > 128)
 			{
 				GuiImageData *ad = new GuiImageData((u8 *)abuf, (int)an, GX_TF_RGBA8);
@@ -4077,10 +4230,10 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 				fetchedUrl[k][sizeof(fetchedUrl[k]) - 1] = 0;
 				if(cardThumbImg[k]) { delete cardThumbImg[k]; cardThumbImg[k] = NULL; }
 				if(cardThumbData[k]) { delete cardThumbData[k]; cardThumbData[k] = NULL; }
-				char *tbuf = (char *)mem2_malloc(65536, MEM2_OTHER);
+				char *tbuf = (char *)mem2_malloc(196608, MEM2_OTHER);
 				if(tbuf)
 				{
-					u32 tn = http_get_fast(cards[ci].thumbUrl, tbuf, 65536);
+					u32 tn = http_get_fast(cards[ci].thumbUrl, tbuf, 196608);
 					if(tn > 128)
 					{
 						GuiImageData *td = new GuiImageData((u8 *)tbuf, (int)tn, GX_TF_RGBA8);
@@ -4469,7 +4622,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		if(action == 3) { page++; continue; }
 		if(action == 30)
 		{
-			InfoPrompt(chHeader->title, chHeader->description[0] ? chHeader->description : "No channel description.");
+			ShowChannelBioDialog(chHeader->title, chHeader->description);
 			continue;
 		}
 		if(action >= 20 && action < 26)
@@ -4483,6 +4636,32 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			if(strcmp(cards[ci].videoId, "post") == 0)
 			{
 				InfoPrompt(cards[ci].meta[0] ? cards[ci].meta : "Post", cards[ci].title);
+				continue;
+			}
+			if(strcmp(cards[ci].videoId, "wl_private") == 0 || strncmp(cards[ci].videoId, "PL", 2) == 0)
+			{
+				if(YouTubeOAuthIsSignedIn())
+				{
+					ShowAction("Loading playlist...");
+					YTVideoCard pcards[18];
+					int pcnt = YouTubeOAuthGetPlaylistVideos(cards[ci].videoId, pcards, 18);
+					CancelAction();
+					if(pcnt > 0)
+					{
+						char pvid[32] = {0}, ptitle[128] = {0};
+						if(ShowYouTubeCardGrid(cards[ci].title, NULL, pcards, pcnt, pvid, sizeof(pvid), ptitle, sizeof(ptitle)) && pvid[0])
+						{
+							snprintf(outVid, outVidCap, "%s", pvid);
+							snprintf(outTitle, outTitleCap, "%s", ptitle);
+							picked = true;
+							break;
+						}
+						continue;
+					}
+					InfoPrompt(cards[ci].title, "Playlist is empty (or sign out & in again for Watch Later access).");
+					continue;
+				}
+				InfoPrompt("Playlist", cards[ci].title);
 				continue;
 			}
 			if(strlen(cards[ci].videoId) != 11 && strncmp(cards[ci].videoId, "UC", 2) != 0)
@@ -9024,6 +9203,17 @@ static void VideoForwardCallback(void *ptr)
 	}
 }
 
+static void VideoMoreCallback(void *ptr)
+{
+	GuiButton *b = (GuiButton *)ptr;
+	if(b->GetState() == STATE_CLICKED)
+	{
+		b->ResetState();
+		ShutoffRumble();
+		g_videoMoreRequested = true;
+	}
+}
+
 static void AudioProgressCallback(void *ptr)
 {
 	GuiButton *b = (GuiButton *)ptr;
@@ -9665,6 +9855,24 @@ static void SetupGui()
 	videobar->Append(videobarBackwardBtn);
 	videobar->Append(videobarPauseBtn);
 	videobar->Append(videobarForwardBtn);
+	videobarMoreBg = new GuiImage(4, 4, (GXColor){48, 48, 54, 210});
+	videobarMoreBg->SetScaleX(42.0f / 4.0f);
+	videobarMoreBg->SetScaleY(34.0f / 4.0f);
+	videobarMoreBgO = new GuiImage(4, 4, (GXColor){96, 100, 112, 240});
+	videobarMoreBgO->SetScaleX(42.0f / 4.0f);
+	videobarMoreBgO->SetScaleY(34.0f / 4.0f);
+	videobarMoreTxt = new GuiText("...", 20, (GXColor){255, 255, 255, 255});
+	videobarMoreBtn = new GuiButton(42, 34);
+	videobarMoreBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+	videobarMoreBtn->SetPosition(-108, 6);
+	videobarMoreBtn->SetImage(videobarMoreBg);
+	videobarMoreBtn->SetImageOver(videobarMoreBgO);
+	videobarMoreBtn->SetLabel(videobarMoreTxt);
+	videobarMoreBtn->SetTrigger(trigA);
+	videobarMoreBtn->SetSelectable(false);
+	videobarMoreBtn->SetUpdateCallback(VideoMoreCallback);
+	videobarMoreBtn->SetEffectGrow();
+	videobar->Append(videobarMoreBtn);
 	videobar->Append(videobarTime);
 	videobar->Append(videobarDropped);
 	videobar->Append(videobarMemory);
@@ -10526,6 +10734,152 @@ void SetBufferingStatus(int s)
 /****************************************************************************
  * MPlayer Menu
  ***************************************************************************/
+static void ShowVideoMoreDialog()
+{
+	bool wasPaused = wiiIsPaused();
+	if(!wasPaused) wiiPause();
+
+	bool signedInYt = (YouTubeOAuthIsSignedIn() && strlen(YouTubeGetCurrentVideoId()) == 11);
+	GuiWindow dlg(screenwidth, screenheight);
+	GuiImage dim(4, 4, (GXColor){0, 0, 0, 185});
+	dim.SetScaleX((float)screenwidth / 4.0f);
+	dim.SetScaleY((float)screenheight / 4.0f);
+	dlg.Append(&dim);
+
+	int panelH = signedInYt ? 268 : 218;
+	GuiImage panel(4, 4, (GXColor){24, 24, 28, 255});
+	panel.SetScaleX(390.0f / 4.0f);
+	panel.SetScaleY((float)panelH / 4.0f);
+	panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	dlg.Append(&panel);
+
+	GuiText hdr("Video Options", 20, (GXColor){255, 255, 255, 255});
+	hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	hdr.SetPosition(0, -(panelH / 2 - 26));
+	dlg.Append(&hdr);
+
+	GuiImage btnBg(4, 4, (GXColor){48, 52, 62, 255});
+	btnBg.SetScaleX(330.0f / 4.0f); btnBg.SetScaleY(40.0f / 4.0f);
+	GuiImage btnBgO(4, 4, (GXColor){90, 96, 112, 255});
+	btnBgO.SetScaleX(330.0f / 4.0f); btnBgO.SetScaleY(40.0f / 4.0f);
+	GuiImage exitBg(4, 4, (GXColor){190, 32, 32, 255});
+	exitBg.SetScaleX(330.0f / 4.0f); exitBg.SetScaleY(40.0f / 4.0f);
+	GuiImage exitBgO(4, 4, (GXColor){230, 62, 62, 255});
+	exitBgO.SetScaleX(330.0f / 4.0f); exitBgO.SetScaleY(40.0f / 4.0f);
+
+	int y = -(panelH / 2 - 74);
+	GuiText dlTxt("Download to Storage Media", 16, (GXColor){255, 255, 255, 255});
+	GuiButton dlBtn(330, 40);
+	dlBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); dlBtn.SetPosition(0, y);
+	dlBtn.SetImage(&btnBg); dlBtn.SetImageOver(&btnBgO); dlBtn.SetLabel(&dlTxt); dlBtn.SetTrigger(trigA);
+	dlg.Append(&dlBtn);
+	y += 50;
+
+	GuiText wlTxt("Save for Watch Later", 16, (GXColor){255, 255, 255, 255});
+	GuiButton wlBtn(330, 40);
+	wlBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); wlBtn.SetPosition(0, y);
+	wlBtn.SetImage(&btnBg); wlBtn.SetImageOver(&btnBgO); wlBtn.SetLabel(&wlTxt); wlBtn.SetTrigger(trigA);
+	if(signedInYt) { dlg.Append(&wlBtn); y += 50; }
+
+	GuiText exTxt("Exit Video", 16, (GXColor){255, 255, 255, 255});
+	GuiButton exBtn(330, 40);
+	exBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); exBtn.SetPosition(0, y);
+	exBtn.SetImage(&exitBg); exBtn.SetImageOver(&exitBgO); exBtn.SetLabel(&exTxt); exBtn.SetTrigger(trigA);
+	dlg.Append(&exBtn);
+	y += 48;
+
+	GuiText cTxt("Cancel (B)", 15, (GXColor){210, 214, 224, 255});
+	GuiButton cBtn(180, 34);
+	cBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cBtn.SetPosition(0, y);
+	cBtn.SetLabel(&cTxt); cBtn.SetTrigger(trigA); cBtn.SetTrigger(trigB);
+	dlg.Append(&cBtn);
+
+	SuspendGui();
+	mainWindow->SetVisible(true);
+	mainWindow->SetState(STATE_DEFAULT);
+	mainWindow->Append(&dlg);
+	ResumeGui();
+
+	int act = 0;
+	while(act == 0 && !guiShutdown && controlledbygui == 0)
+	{
+		usleep(THREAD_SLEEP);
+		if(dlBtn.GetState() == STATE_CLICKED) act = 1;
+		else if(signedInYt && wlBtn.GetState() == STATE_CLICKED) act = 2;
+		else if(exBtn.GetState() == STATE_CLICKED) act = 3;
+		else if(cBtn.GetState() == STATE_CLICKED) act = 4;
+	}
+
+	SuspendGui();
+	mainWindow->Remove(&dlg);
+	ResumeGui();
+
+	if(act == 1)
+	{
+		char saveDir[256];
+		const char *ap = appPath;
+		const char *colon = strchr(ap, ':');
+		if(colon && (size_t)(colon - ap) < 16)
+		{
+			size_t plen = (size_t)(colon - ap) + 1;
+			memcpy(saveDir, ap, plen);
+			strcpy(saveDir + plen, "/wiitube");
+		}
+		else strcpy(saveDir, "sd:/wiitube");
+		mkdir(saveDir, 0777);
+		char safeName[64];
+		int si = 0;
+		for(const char *p = loadedFileDisplay; *p && si < 48; p++)
+		{
+			char c = *p;
+			if((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == ' ')
+				safeName[si++] = (c == ' ') ? '_' : c;
+		}
+		safeName[si] = 0;
+		if(!safeName[0]) snprintf(safeName, sizeof(safeName), "wiitube_%s", YouTubeGetCurrentVideoId()[0] ? YouTubeGetCurrentVideoId() : "video");
+		char outPath[340];
+		snprintf(outPath, sizeof(outPath), "%s/%s.mp4", saveDir, safeName);
+		FILE *f = fopen(outPath, "wb");
+		if(!f)
+			ErrorPrompt("Could not create file on SD/USB storage.");
+		else
+		{
+			http_set_read_timeout_ms(120000);
+			u32 got = http_request(loadedFile, f, NULL, 250 * 1024 * 1024, false);
+			http_set_read_timeout_ms(15000);
+			fclose(f);
+			if(got > 1024)
+			{
+				char msg[200];
+				snprintf(msg, sizeof(msg), "Saved to %s (%u KB).", outPath, (unsigned)(got / 1024));
+				InfoPrompt("Downloaded", msg);
+			}
+			else
+			{
+				remove(outPath);
+				const char *he = http_last_error();
+				ErrorPrompt((he && he[0]) ? he : "Download failed.");
+			}
+		}
+	}
+	else if(act == 2)
+	{
+		char err[128] = {0};
+		ShowAction("Saving to Watch Later...");
+		bool ok = YouTubeOAuthAddToWatchLater(YouTubeGetCurrentVideoId(), err, sizeof(err));
+		CancelAction();
+		if(ok) InfoPrompt("Watch Later", "Saved to your private Watch Later playlist on YouTube!");
+		else ErrorPrompt(err[0] ? err : "Could not save to Watch Later.");
+	}
+	else if(act == 3)
+	{
+		StopMPlayerFile();
+		return;
+	}
+
+	if(!wasPaused && controlledbygui == 0) wiiPause();
+}
+
 void MPlayerMenu()
 {
 	guiShutdown = false;
@@ -10563,6 +10917,12 @@ void MPlayerMenu()
 	while(controlledbygui == 0)
 	{
 		CheckSleepTimer();
+		if(g_videoMoreRequested)
+		{
+			g_videoMoreRequested = false;
+			ShowVideoMoreDialog();
+			if(controlledbygui != 0) break;
+		}
 		usleep(500000);
 		activeCode = YouTubeGetActiveRemoteCode();
 		if(activeCode && (++remoteTick >= 10) && (remoteTick % 10 == 0))
