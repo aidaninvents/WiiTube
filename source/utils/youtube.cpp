@@ -2094,8 +2094,13 @@ static int parse_shorts_lockup_cards(const char *resp, const char *resp_end,
         if (ps) *ps = 0;
 
         char views[64] = {0};
-        /* Pull trailing ", <views>" if it mentions view */
+        /* Strip trailing ", <time> ago" if present, then pull ", <views>" */
         char *comma = strrchr(acc, ',');
+        if (comma && str_contains_ci(comma + 1, "ago"))
+        {
+            *comma = 0;
+            comma = strrchr(acc, ',');
+        }
         if (comma && str_contains_ci(comma + 1, "view"))
         {
             const char *vp = comma + 1;
@@ -2374,6 +2379,22 @@ static int parse_channel_cards_from_browse(const char *resp, u32 n, int tab, YTV
 {
     int count = 0;
     const char *end = resp + n;
+
+    /* Verify YouTube returned the requested tab instead of silently falling back to Home */
+    if (tab >= 1 && tab <= 5)
+    {
+        static const char *kExpectSel[] = {
+            "",
+            "\"title\":\"Videos\",\"selected\":true",
+            "\"title\":\"Shorts\",\"selected\":true",
+            "\"title\":\"Live\",\"selected\":true",
+            "\"title\":\"Playlists\",\"selected\":true",
+            "\"title\":\"Posts\",\"selected\":true"
+        };
+        if (strstr(resp, kExpectSel[tab]) == NULL &&
+            strstr(resp, "\"title\":\"Home\",\"selected\":true") != NULL)
+            return 0;
+    }
 
     if (tab == 2) /* Shorts tab: YouTube 2026 returns shortsLockupViewModel */
     {

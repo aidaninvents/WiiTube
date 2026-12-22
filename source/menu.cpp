@@ -4008,6 +4008,22 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount
 	return picked;
 }
 
+static void SetChromeVisible(bool vis)
+{
+	GuiElement *els[] = {
+		tvBtn, searchBtn, accountBtn, accountNameTxt,
+		videosBtn, musicBtn, dvdBtn, onlineBtn, settingsBtn, logoBtn,
+		railHomeBtn, railFireBtn, railShortsBtn, railMusicBtn, railGamingBtn,
+		navDividerImg
+	};
+	for(size_t i = 0; i < sizeof(els) / sizeof(els[0]); i++)
+	{
+		if(!els[i]) continue;
+		els[i]->SetVisible(vis);
+		els[i]->SetState(vis ? STATE_DEFAULT : STATE_DISABLED);
+	}
+}
+
 static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHeader,
                                 YTVideoCard *cards, int count,
                                 char *outVid, size_t outVidCap,
@@ -4369,7 +4385,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 
 		/* Hide & disable menuWindow while full-screen Channel Page is open so clicks never bleed to tvBtn/searchBtn! */
 		SuspendGui();
-		if(chHeader && menuWindow) { menuWindow->SetVisible(false); menuWindow->SetState(STATE_DISABLED); }
+		if(chHeader) SetChromeVisible(false);
 		mainWindow->Append(&gridWin);
 		ResumeGui();
 		if(g_startupSplashWin)
@@ -4419,7 +4435,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 
 		SuspendGui();
 		mainWindow->Remove(&gridWin);
-		if(chHeader && menuWindow) { menuWindow->SetVisible(true); menuWindow->SetState(STATE_DEFAULT); }
+		if(chHeader) SetChromeVisible(true);
 		ResumeGui();
 
 		for(int k = 0; k < onPage; k++)
