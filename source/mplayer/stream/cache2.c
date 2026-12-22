@@ -619,10 +619,7 @@ int stream_enable_cache(stream_t *stream,int size,int min,int seek_limit){
 		//return -1; //it's unlikely but let's assume in case of edgecases
 	//}
 	
-#ifdef GEKKO
-	if(s->stream->type == STREAMTYPE_STREAM && cntReconnect == 0)
-		ShowProgress("Buffering...", (int)(100.0*(float)(s->max_filepos)/(float)(min)), 100);
-#endif
+	/* Buffering progress popup removed to prevent GUI/progressthread freeze on real Wii. */
 	if(s->eof) break; // file is smaller than prefill size
 	if(s->max_filepos > last_max_pos) {
 	    last_max_pos = s->max_filepos;

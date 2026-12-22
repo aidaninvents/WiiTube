@@ -5303,7 +5303,8 @@ static void low_cache_loop(void)
 		if(progress >= 100 || cache_fill_status < 0)
 			break; // let's get out of here!
 
-		SetBufferingStatus(progress);
+		/* Buffering status overlay removed to prevent GUI lock contention on real Wii. */
+		(void)progress;
 
 		if (mpctx->sh_video && mpctx->video_out && vo_config_count)
 			mpctx->video_out->check_events();
