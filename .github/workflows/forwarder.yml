@@ -1,0 +1,26 @@
+name: Wii Tube Forwarder Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build_forwarder:
+    name: Build Forwarder DOL
+    runs-on: ubuntu-latest
+    container: ghcr.io/extremscorner/libogc2:latest
+
+    steps:
+    - name: Checkout WiiTube repo
+      uses: actions/checkout@v4
+
+    - name: Build forwarder
+      run: |
+        cd libs/forwarder
+        make -j1
+        ls -lh *.dol
+
+    - name: Upload forwarder.dol
+      uses: actions/upload-artifact@v4
+      with:
+        name: WiiTubeForwarder
+        path: libs/forwarder/*.dol

@@ -71,7 +71,7 @@ int main(int argc, char **argv)
 			if(part[i][j].type == 0)
 				continue;
 
-			sprintf(filepath, "%s:/apps/wiimc/boot.dol", part[i][j].mount);
+			sprintf(filepath, "%s:/apps/wiitube/boot.dol", part[i][j].mount);
 			fp = fopen(filepath, "rb");
 			if(fp)
 				goto found;
