@@ -4331,6 +4331,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			chNamePtr->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 			chNamePtr->SetPosition(74, 16);
 			chNamePtr->SetMaxWidth(leftInfoW - 20);
+			chNamePtr->SetScroll(SCROLL_HORIZONTAL);
 			gridWin.Append(chNamePtr);
 
 			const char *handle = chHeader->customUrl[0] ? chHeader->customUrl : chHeader->title;
@@ -4340,6 +4341,8 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 				snprintf(subLine, sizeof(subLine), "%s  |  %s  |  %s", handle, subs, vids);
 			else if(subs[0])
 				snprintf(subLine, sizeof(subLine), "%s  |  %s", handle, subs);
+			else if(vids[0])
+				snprintf(subLine, sizeof(subLine), "%s  |  %s", handle, vids);
 			else
 				snprintf(subLine, sizeof(subLine), "%s", handle);
 
@@ -4347,6 +4350,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			chStatsPtr->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 			chStatsPtr->SetPosition(74, 39);
 			chStatsPtr->SetMaxWidth(leftInfoW - 10);
+			chStatsPtr->SetScroll(SCROLL_HORIZONTAL);
 			gridWin.Append(chStatsPtr);
 
 			snprintf(bioBuf, sizeof(bioBuf), "%.52s%s",
