@@ -8,8 +8,10 @@
 #include <ogc/machine/processor.h>
 #include <sys/iosupport.h>
 
+#include <fat.h>
+#include <sdcard/wiisd_io.h>
+#include <ogc/usbstorage.h>
 #include "pngu.h"
-#include "fileop.h"
 
 extern void __exception_closeall();
 typedef void (*entrypoint) (void);
@@ -57,24 +59,24 @@ int main(int argc, char **argv)
 		Menu_Render();
 	}
 
-	// mount devices and look for file
+	// mount FAT32 SD & USB and look for Wii Tube
 	char filepath[1024] = { 0 };
 	FILE *fp = NULL;
+	static const char *kPaths[] = {
+		"sd:/apps/wiitube/boot.dol",
+		"usb:/apps/wiitube/boot.dol",
+		"usb1:/apps/wiitube/boot.dol",
+		NULL
+	};
 
-	for(i=0; i < 2; i++)
+	fatInitDefault();
+	for(i = 0; kPaths[i]; i++)
 	{
-		if(!MountDevice(i))
-			continue;
-
-		for(j=0; j < MAX_DEVICES; j++)
+		fp = fopen(kPaths[i], "rb");
+		if(fp)
 		{
-			if(part[i][j].type == 0)
-				continue;
-
-			sprintf(filepath, "%s:/apps/wiitube/boot.dol", part[i][j].mount);
-			fp = fopen(filepath, "rb");
-			if(fp)
-				goto found;
+			strcpy(filepath, kPaths[i]);
+			goto found;
 		}
 	}
 
@@ -89,7 +91,8 @@ found:
 	fseek (fp, 0, SEEK_SET);
 	fread(buffer, 1, len, fp);
 	fclose (fp);
-	UnmountAllDevices();
+	fatUnmount("sd");
+	fatUnmount("usb");
 	USB_Deinitialize();
 
 	// load entry point

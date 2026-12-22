@@ -16,6 +16,7 @@ jobs:
     - name: Build forwarder
       run: |
         cd libs/forwarder
+        rm -f source/fileop.c source/fileop.h
         make -j1
         ls -lh *.dol
 
