@@ -4209,7 +4209,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 				tabBgO[t] = new GuiImage(4, 4, (GXColor){38, 46, 62, 255});
 				tabBgO[t]->SetScaleX((float)tabW / 4.0f);
 				tabBgO[t]->SetScaleY(36.0f / 4.0f);
-				tabTxt[t] = new GuiText(kChTabNames[t], 14, tc);
+				tabTxt[t] = new GuiText(kChTabNames[t], 12, tc);
 				tabBtn[t] = new GuiButton(tabW, 36);
 				tabBtn[t]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 				tabBtn[t]->SetPosition(tabsX + t * tabW, 20);
@@ -5082,7 +5082,14 @@ static void MenuBrowse(int menu)
 			}
 			else if(scnt == 0)
 			{
-				ErrorPrompt("No YouTube Shorts found.");
+				const char *he = http_last_error();
+				if(he && he[0]) {
+					char emsg[160];
+					snprintf(emsg, sizeof(emsg), "No YouTube Shorts found (%s).", he);
+					ErrorPrompt(emsg);
+				} else {
+					ErrorPrompt("No YouTube Shorts found.");
+				}
 			}
 			continue;
 		}
@@ -5103,7 +5110,14 @@ static void MenuBrowse(int menu)
 			YTVideoCard cards[18];
 			int cnt = YouTubeSearchCards(fq, cards, 18);
 			if(!g_startupSplashWin) CancelAction();
-			if(cnt == 0) CloseStartupLogoSplash();
+			if(cnt == 0) {
+				CloseStartupLogoSplash();
+				const char *he = http_last_error();
+				char emsg[160];
+				if(he && he[0]) snprintf(emsg, sizeof(emsg), "Could not load %s (%s).", ft, he);
+				else snprintf(emsg, sizeof(emsg), "Could not load %s.", ft);
+				ErrorPrompt(emsg);
+			}
 			char fvid[32] = {0}, ftitle[128] = {0};
 			if(cnt > 0 && ShowYouTubeCardGrid(ft, NULL, cards, cnt, fvid, sizeof(fvid), ftitle, sizeof(ftitle)) && fvid[0])
 			{
