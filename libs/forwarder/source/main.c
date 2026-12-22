@@ -4,7 +4,12 @@
  ***************************************************************************/
 
 #include <malloc.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <gccore.h>
+#include <ogcsys.h>
 #include <ogc/machine/processor.h>
 #include <sys/iosupport.h>
 
@@ -27,7 +32,7 @@ void StopGX();
 void Menu_Render();
 void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[], f32 degrees, f32 scaleX, f32 scaleY, u8 alphaF );
 
-static ssize_t __out_write(struct _reent *r, int fd, const char *ptr, size_t len)
+static ssize_t __out_write(struct _reent *r, void *fd, const char *ptr, size_t len)
 {
 	return -1;
 }
@@ -46,7 +51,7 @@ int main(int argc, char **argv)
 
 	u8 *bg;
 	int bgWidth, bgHeight;
-	int a,i,j;
+	int a, i;
 
 	if (CONF_GetAspectRatio() == CONF_ASPECT_16_9)
 		bg = DecodePNG(background_wide_png, &bgWidth, &bgHeight);
