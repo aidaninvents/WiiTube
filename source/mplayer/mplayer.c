@@ -3911,16 +3911,7 @@ goto_enable_cache:
         int res;
         current_module = "enable_cache";
 #ifdef GEKKO
-if (filename && (strncmp(filename, "http:", 5) == 0 || strncmp(filename, "https:", 6) == 0 || strncmp(filename, "mms:", 4) == 0)) {
-    /* Fill above mplayer's 6.0% low-cache pause threshold (~576 KB on 8 MB cache)
-     * so playback does not immediately pause into low_cache_loop() on Frame 1. */
-    float prefill = online_stream_cache_min_percent * 0.35f;
-    if (prefill < 7.0f) prefill = 7.0f;
-    if (prefill > 12.0f) prefill = 12.0f;
-    stream_cache_min_percent = prefill;
-} else {
-    stream_cache_min_percent = 0.2;
-}
+stream_cache_min_percent=0.2;
 #endif
         res = stream_enable_cache(mpctx->stream, stream_cache_size * 1024,
                                   stream_cache_size * 1024 * (stream_cache_min_percent / 100.0),

@@ -22,7 +22,7 @@
 // Note it runs in 2 processes (using fork()), but doesn't require locking!!
 // TODO: seeking, data consistency checking
 
-#define READ_USLEEP_TIME 5000
+#define READ_USLEEP_TIME 10000
 #define FILL_USLEEP_TIME 50000
 #define PREFILL_SLEEP_TIME 200
 #define CONTROL_SLEEP_TIME 200
@@ -267,7 +267,7 @@ static int cache_fill(cache_vars_t *s)
 
   // limit one-time block size
   read_chunk = s->stream->read_chunk;
-  if (!read_chunk) read_chunk = 16*s->sector_size;
+  if (!read_chunk) read_chunk = 4*s->sector_size;
   space = FFMIN(space, read_chunk);
 
 #if 1
@@ -606,6 +606,8 @@ int stream_enable_cache(stream_t *stream,int size,int min,int seek_limit){
     mp_msg(MSGT_CACHE,MSGL_V,"CACHE_PRE_INIT: %"PRId64" [%"PRId64"] %"PRId64"  pre:%d  eof:%d  \n",
 	(int64_t)s->min_filepos,(int64_t)s->read_filepos,(int64_t)s->max_filepos,min,s->eof);
 
+    off_t last_max_pos = s->max_filepos;
+    unsigned last_prog_ms = GetTimerMS();
     while(s->read_filepos<s->min_filepos || s->max_filepos-s->read_filepos<min){
 	mp_msg(MSGT_CACHE,MSGL_STATUS,MSGTR_CacheFill,
 	    100.0*(float)(s->max_filepos-s->read_filepos)/(float)(s->buffer_size),
@@ -622,6 +624,12 @@ int stream_enable_cache(stream_t *stream,int size,int min,int seek_limit){
 		ShowProgress("Buffering...", (int)(100.0*(float)(s->max_filepos)/(float)(min)), 100);
 #endif
 	if(s->eof) break; // file is smaller than prefill size
+	if(s->max_filepos > last_max_pos) {
+	    last_max_pos = s->max_filepos;
+	    last_prog_ms = GetTimerMS();
+	} else if((GetTimerMS() - last_prog_ms) > 8000) {
+	    break; // avoid infinite hang on stalled Wii Wi-Fi
+	}
 	if(stream_check_interrupt(PREFILL_SLEEP_TIME)) {
 	  res = 0;
 	  goto err_out;
