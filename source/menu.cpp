@@ -3625,6 +3625,47 @@ static int LoadNewFile()
 
 	if(!wiiAudioOnly())
 	{
+		/* Automatic Download-Then-Play fallback if HTTP/HTTPS streaming fails */
+		static bool g_inDlFallback = false;
+		if(!g_inDlFallback && wii_error != 1 &&
+		   (strncmp(loadedFile, "http://", 7) == 0 || strncmp(loadedFile, "https://", 8) == 0))
+		{
+			char saveDir[256];
+			const char *ap = appPath;
+			const char *colon = strchr(ap, ':');
+			if(colon && (size_t)(colon - ap) < 16)
+			{
+				size_t plen = (size_t)(colon - ap) + 1;
+				memcpy(saveDir, ap, plen);
+				strcpy(saveDir + plen, "/wiitube");
+			}
+			else strcpy(saveDir, "sd:/wiitube");
+			mkdir(saveDir, 0777);
+			char tmpPath[300];
+			snprintf(tmpPath, sizeof(tmpPath), "%s/tmp_play.mp4", saveDir);
+			remove(tmpPath);
+			FILE *f = fopen(tmpPath, "wb");
+			if(f)
+			{
+				http_set_read_timeout_ms(120000);
+				u32 got = http_request(loadedFile, f, NULL, 250 * 1024 * 1024, false);
+				http_set_read_timeout_ms(15000);
+				fclose(f);
+				if(got > 4096)
+				{
+					strncpy(loadedFile, tmpPath, 2047);
+					loadedFile[2047] = 0;
+					strcpy(loadedDevice, "sd");
+					wiiSetAudioStream(NULL);
+					g_inDlFallback = true;
+					int r2 = LoadNewFile();
+					g_inDlFallback = false;
+					if(r2 == 1) return 1;
+				}
+				else remove(tmpPath);
+			}
+		}
+
 		browserMusic.selIndex = NULL;
 
 		if(wii_error == 1)

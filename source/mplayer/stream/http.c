@@ -1003,13 +1003,14 @@ static int fixup_open(stream_t *stream,int seekable) {
 		return STREAM_UNSUPPORTED;
 	}
 
-	/* Restore v1.0.4.6 behavior: allow /stream/ proxy MP4s to use progressive SD/USB
-	 * download-while-watching cache (yt_cache_attach) on real Wii hardware! */
-	int is_mp4_cacheable = (!is_icy && !is_ultravox && seekable && stream->end_pos > 0 &&
+	/* Proxy /stream/ URLs stream directly like v1.0.0 (avoid yt_cache dual-socket / FAT32 stalls).
+	 * If direct playback fails, LoadNewFile() falls back to Download-Then-Play automatically. */
+	int is_proxy_stream = (stream->streaming_ctrl->url && stream->streaming_ctrl->url->file &&
+	                       strstr(stream->streaming_ctrl->url->file, "/stream/") != NULL);
+	int is_mp4_cacheable = (!is_proxy_stream && !is_icy && !is_ultravox && seekable && stream->end_pos > 0 &&
 	                        stream->streaming_ctrl->url && stream->streaming_ctrl->url->file &&
 	                        (strstr(stream->streaming_ctrl->url->file, ".mp4") != NULL ||
-	                         strstr(stream->streaming_ctrl->url->file, ".m4a") != NULL ||
-	                         strstr(stream->streaming_ctrl->url->file, "/stream/") != NULL));
+	                         strstr(stream->streaming_ctrl->url->file, ".m4a") != NULL));
 	if (is_gv || is_mp4_cacheable) {
 		if (!yt_cache_attach(stream) && is_gv) {
 			stream->streaming_ctrl->streaming_read = NULL;
