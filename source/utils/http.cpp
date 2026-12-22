@@ -871,7 +871,9 @@ static u32 http_do_request(const char *method, const char *url, const char *user
 
 	/* Fast buffered header + body reader (avoids 1-byte-at-a-time tcp_readln overhead) */
 	u32 raw_cap = maxsize + 8192;
-	char *raw = (char *)http_malloc(raw_cap);
+	int raw_area = (raw_cap > 512 * 1024) ? MEM2_BROWSER : MEM2_OTHER;
+	char *raw = (char *)mem2_malloc(raw_cap, raw_area);
+	if (!raw && raw_area != MEM2_OTHER) { raw_area = MEM2_OTHER; raw = (char *)mem2_malloc(raw_cap, MEM2_OTHER); }
 	if (!raw)
 	{
 		snprintf(g_http_last_error, sizeof(g_http_last_error), "Out of memory");
@@ -972,7 +974,7 @@ static u32 http_do_request(const char *method, const char *url, const char *user
 			snprintf(g_http_last_error, sizeof(g_http_last_error), "HTTP error %u", (unsigned)http_status);
 		else
 			snprintf(g_http_last_error, sizeof(g_http_last_error), "Bad HTTP headers (%uB)", (unsigned)raw_len);
-		http_free(raw);
+		mem2_free(raw, raw_area);
 		return 0;
 	}
 
@@ -1010,7 +1012,7 @@ static u32 http_do_request(const char *method, const char *url, const char *user
 	}
 
 	out_buf[sizeread] = 0;
-	http_free(raw);
+	mem2_free(raw, raw_area);
 	return sizeread;
 }
 
