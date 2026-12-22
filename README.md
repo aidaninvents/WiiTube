@@ -19,12 +19,13 @@ A dark, YouTube TV-inspired homebrew app that lets you browse and watch YouTube 
 
 ## Getting Started
 
-1. Download **`WiiTube.zip`** from the [v1.0.4.11 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.11).
+1. Download **`WiiTube.zip`** from the [v1.0.5 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.5).
 2. Extract it to the root of your SD card or FAT32 USB drive (`apps/wiitube/`).
 3. Launch it from the Homebrew Channel (or Dolphin Emulator). (we’re fixing the ai stuff and rewriting the mds)
 
 ## Changelog
 
+* **v1.0.5:** Added infinite YouTube Shorts (using `shortsLockupViewModel` with view counts and no `2/2` cap), redesigned the full-screen Channel Page with 6 inline tabs (**Home / Videos / Shorts / Live / Playlists / Posts**) strictly scoped per channel ID, added a scrollable channel bio dialog, fixed channel avatar & Post thumbnail loading, fixed the `MEM2_OTHER` memory squeeze (`5 MB` → `7 MB`), added an in-player **`...`** menu (**Download to Storage Media**, **Save for Watch Later** synced to a real private YouTube playlist, and **Exit Video**), lowered live MPEG-TS startup latency, expanded left-rail hitboxes with **`Q` (`-`)** Search and **`E` (`+`)** Shorts shortcuts, and fixed the dangling grid title pointer.
 * **v1.0.4.11:** Fixed `"Error loading file"` right after `10% → 50%` on live proxy streams by serving `HTTP/1.0` raw unchunked bytes from `proxy/server.py` (MPlayer/WiiMC on Wii does not decode `Transfer-Encoding: chunked`, which was prepending ASCII `8000\r\n` before the Matroska header), and updated the logo Credits screen to feature **Wii Tube** / `aidaninvents` at the top with upstream WiiMC-SS / WiiMC engine attribution below.
 * **v1.0.4.10:** Rewrote the in-app updater to stage downloads into a sibling `wiitube_new` folder, copy `oauth.cfg`, `settings.xml`, `onlinemedia.xml`, and `restore_points`, atomically swap `apps/wiitube` → `wiitube_old` and `wiitube_new` → `apps/wiitube` (with rollback and a verified file-copy fallback if USB/FAT32 blocks folder rename), verify the final `boot.dol` size on disk before reporting success, and clean up `wiitube_old` automatically on next launch. Also throttled download progress bar redraws to whole-percent changes.
 * **v1.0.4.9:** Added instant live proxy streaming (`ffmpeg -c copy -f matroska` piping after a single `extract_info()` call instead of downloading the whole MP4 first), tuned online initial prefill to `3%` (~240 KB) with a 60s `Auto` proxy cooldown, auto-loaded the **Recommended** feed on startup, routed **Device Connect** through the public HTTPS Railway relay (`https://wiitube-proxy-production.up.railway.app`) so phones can connect from any network, and added a full-screen pure black **`Loading...`** + percentage screen.
