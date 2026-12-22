@@ -36,7 +36,7 @@ LDFLAGS = -g $(MACHDEP) -Wl,-Map,$(notdir $@).map -Wl,--section-start,.init=0x81
 #---------------------------------------------------------------------------------
 # any extra libraries we wish to link with the project
 #---------------------------------------------------------------------------------
-LIBS	:=	-logc -lfat -lpng -lm -lz
+LIBS	:=	-lfat -lpng -lz -lm -logc
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing
