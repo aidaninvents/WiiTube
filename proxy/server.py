@@ -1007,13 +1007,13 @@ def stream_video(video_id: str):
                 cmd += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "2"]
                 cmd += _build_ffmpeg_header_args(entry.get("audio_headers") or {})
                 cmd += ["-i", entry["audio_url"]]
-            cmd += ["-c", "copy", "-f", "mpegts", "pipe:1"]
+            cmd += ["-fflags", "+nobuffer", "-c", "copy", "-f", "mpegts", "pipe:1"]
 
             def generate():
                 proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=65536)
                 try:
                     while True:
-                        chunk = proc.stdout.read(32768)
+                        chunk = proc.stdout.read(4096)
                         if not chunk:
                             break
                         yield chunk

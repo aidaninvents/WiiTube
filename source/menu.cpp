@@ -9867,8 +9867,8 @@ static void SetupGui()
 	videobarMoreBgO->SetScaleY(34.0f / 4.0f);
 	videobarMoreTxt = new GuiText("...", 20, (GXColor){255, 255, 255, 255});
 	videobarMoreBtn = new GuiButton(42, 34);
-	videobarMoreBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-	videobarMoreBtn->SetPosition(-108, 6);
+	videobarMoreBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	videobarMoreBtn->SetPosition(58, 6);
 	videobarMoreBtn->SetImage(videobarMoreBg);
 	videobarMoreBtn->SetImageOver(videobarMoreBgO);
 	videobarMoreBtn->SetLabel(videobarMoreTxt);
@@ -10762,10 +10762,14 @@ static void ShowVideoMoreDialog()
 	hdr.SetPosition(0, -(panelH / 2 - 26));
 	dlg.Append(&hdr);
 
-	GuiImage btnBg(4, 4, (GXColor){48, 52, 62, 255});
-	btnBg.SetScaleX(330.0f / 4.0f); btnBg.SetScaleY(40.0f / 4.0f);
-	GuiImage btnBgO(4, 4, (GXColor){90, 96, 112, 255});
-	btnBgO.SetScaleX(330.0f / 4.0f); btnBgO.SetScaleY(40.0f / 4.0f);
+	GuiImage dlBg(4, 4, (GXColor){48, 52, 62, 255});
+	dlBg.SetScaleX(330.0f / 4.0f); dlBg.SetScaleY(40.0f / 4.0f);
+	GuiImage dlBgO(4, 4, (GXColor){90, 96, 112, 255});
+	dlBgO.SetScaleX(330.0f / 4.0f); dlBgO.SetScaleY(40.0f / 4.0f);
+	GuiImage wlBg(4, 4, (GXColor){48, 52, 62, 255});
+	wlBg.SetScaleX(330.0f / 4.0f); wlBg.SetScaleY(40.0f / 4.0f);
+	GuiImage wlBgO(4, 4, (GXColor){90, 96, 112, 255});
+	wlBgO.SetScaleX(330.0f / 4.0f); wlBgO.SetScaleY(40.0f / 4.0f);
 	GuiImage exitBg(4, 4, (GXColor){190, 32, 32, 255});
 	exitBg.SetScaleX(330.0f / 4.0f); exitBg.SetScaleY(40.0f / 4.0f);
 	GuiImage exitBgO(4, 4, (GXColor){230, 62, 62, 255});
@@ -10775,14 +10779,14 @@ static void ShowVideoMoreDialog()
 	GuiText dlTxt("Download to Storage Media", 16, (GXColor){255, 255, 255, 255});
 	GuiButton dlBtn(330, 40);
 	dlBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); dlBtn.SetPosition(0, y);
-	dlBtn.SetImage(&btnBg); dlBtn.SetImageOver(&btnBgO); dlBtn.SetLabel(&dlTxt); dlBtn.SetTrigger(trigA);
+	dlBtn.SetImage(&dlBg); dlBtn.SetImageOver(&dlBgO); dlBtn.SetLabel(&dlTxt); dlBtn.SetTrigger(trigA);
 	dlg.Append(&dlBtn);
 	y += 50;
 
 	GuiText wlTxt("Save for Watch Later", 16, (GXColor){255, 255, 255, 255});
 	GuiButton wlBtn(330, 40);
 	wlBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); wlBtn.SetPosition(0, y);
-	wlBtn.SetImage(&btnBg); wlBtn.SetImageOver(&btnBgO); wlBtn.SetLabel(&wlTxt); wlBtn.SetTrigger(trigA);
+	wlBtn.SetImage(&wlBg); wlBtn.SetImageOver(&wlBgO); wlBtn.SetLabel(&wlTxt); wlBtn.SetTrigger(trigA);
 	if(signedInYt) { dlg.Append(&wlBtn); y += 50; }
 
 	GuiText exTxt("Exit Video", 16, (GXColor){255, 255, 255, 255});
