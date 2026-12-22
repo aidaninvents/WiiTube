@@ -424,16 +424,17 @@ def _ensure_cached_mp4(video_id: str, quality: str, pre_entry: dict | None = Non
                 a_tmp.unlink(missing_ok=True)
                 fast_path.unlink(missing_ok=True)
 
-        # Fallback: standard yt-dlp format candidates
+        # Fallback: standard yt-dlp format candidates (always prefer H.264 avc1 — Wii has no AV1/VP9 decoder!)
         format_candidates = [
             f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}][fps<=30]+bestaudio[ext=m4a]",
             f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}][fps<=30]",
             f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}]+bestaudio[ext=m4a]",
             f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}]",
-            f"best[ext=mp4][height<={max_h}]",
-            "bestvideo[ext=mp4][height<=360][fps<=30]+bestaudio[ext=m4a]",
-            "bestvideo[ext=mp4][height<=360]+bestaudio[ext=m4a]",
-            "best[ext=mp4]",
+            "bestvideo[ext=mp4][vcodec^=avc1][height<=360][fps<=30]+bestaudio[ext=m4a]",
+            "bestvideo[ext=mp4][vcodec^=avc1][height<=360]+bestaudio[ext=m4a]",
+            "best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<=360]",
+            "bestvideo[ext=mp4][vcodec^=avc1][height<=480]+bestaudio[ext=m4a]",
+            "best[ext=mp4][vcodec^=avc1]",
         ]
 
         # Reuse pre_entry metadata if available so we never repeat extract_info()
