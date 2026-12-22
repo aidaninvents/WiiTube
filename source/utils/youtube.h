@@ -102,6 +102,21 @@ bool YouTubeOAuthEnsureWatchLaterPlaylist(char *outPlaylistId, size_t outCap, ch
 bool YouTubeOAuthAddToWatchLater(const char *videoId, char *outErr, size_t errCap);
 int YouTubeOAuthGetPlaylistVideos(const char *playlistId, YTVideoCard *out, int max_out);
 
+struct YTPlaylistItem {
+    char id[48];
+    char title[128];
+    char privacy[24];
+};
+
+/* Manage own YouTube playlists, private/unlisted videos, title editing, and MP4 uploads. */
+int YouTubeOAuthListMyPlaylists(YTPlaylistItem *out, int max_out);
+bool YouTubeOAuthAddToPlaylist(const char *playlistId, const char *videoId, char *outErr, size_t errCap);
+int YouTubeOAuthGetAllMyVideos(YTVideoCard *out, int max_out);
+bool YouTubeOAuthUpdateVideoTitle(const char *videoId, const char *newTitle, char *outErr, size_t errCap);
+bool YouTubeOAuthUploadVideo(const char *filePath, const char *title, const char *privacy,
+                             char *outVideoId, size_t vidCap, char *outErr, size_t errCap,
+                             void (*status_cb)(const char *));
+
 /* Check GitHub Releases API for the latest Wii Tube version and download URL. */
 bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest_cap,
                         char *dl_url_out, size_t dl_url_cap, bool *update_avail);

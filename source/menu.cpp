@@ -122,6 +122,11 @@ static GuiButton *searchBtn = NULL;
 static bool ytSearchRequested = false;
 static GuiButton *accountBtn = NULL;
 static bool ytAccountRequested = false;
+static bool ytUploadRequested = false;
+static GuiButton *uploadBtn = NULL;
+static GuiImage *uploadBg = NULL;
+static GuiImage *uploadBgO = NULL;
+static GuiText *uploadTxt = NULL;
 static bool ytShortsRequested = false;
 static GuiImage *accountBtnImg = NULL;
 static GuiImage *accountBtnOverImg = NULL;
@@ -655,6 +660,7 @@ static void UpdateAccountButton()
 		{
 			accountNameTxt->SetText((ch && ch->title[0]) ? ch->title : "Account");
 			accountNameTxt->SetVisible(true);
+			if(uploadBtn) uploadBtn->SetVisible(true);
 		}
 	}
 	else
@@ -671,6 +677,7 @@ static void UpdateAccountButton()
 		{
 			accountNameTxt->SetText(NULL);
 			accountNameTxt->SetVisible(false);
+			if(uploadBtn) uploadBtn->SetVisible(false);
 		}
 	}
 }
@@ -680,6 +687,20 @@ static void TriggerYouTubeAccount(void *ptr)
 		return;
 	accountBtn->ResetState();
 	ytAccountRequested = true;
+	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
+	{
+		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
+		menuPrevious = menuCurrent;
+		menuCurrent = MENU_BROWSE_ONLINEMEDIA;
+		guiShutdown = true;
+	}
+}
+static void UploadBtnCallback(void *ptr)
+{
+	if(!uploadBtn || uploadBtn->GetState() != STATE_CLICKED) return;
+	uploadBtn->ResetState();
+	ShutoffRumble();
+	ytUploadRequested = true;
 	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
 	{
 		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
@@ -3648,7 +3669,9 @@ static int LoadNewFile()
 			if(f)
 			{
 				http_set_read_timeout_ms(120000);
-				u32 got = http_request(loadedFile, f, NULL, 250 * 1024 * 1024, false);
+				ShowAction("Downloading video...");
+			u32 got = http_request(loadedFile, f, NULL, 250 * 1024 * 1024, true);
+			CancelAction();
 				http_set_read_timeout_ms(15000);
 				fclose(f);
 				if(got > 4096)
@@ -4205,7 +4228,7 @@ static void ShowChannelBioDialog(const char *title, const char *desc)
 static void SetChromeVisible(bool vis)
 {
 	GuiElement *els[] = {
-		tvBtn, searchBtn, accountBtn, accountNameTxt,
+		tvBtn, searchBtn, accountBtn, accountNameTxt, uploadBtn,
 		videosBtn, musicBtn, dvdBtn, onlineBtn, settingsBtn, logoBtn,
 		railHomeBtn, railFireBtn, railShortsBtn, railMusicBtn, railGamingBtn,
 		navDividerImg
@@ -4717,6 +4740,38 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			{
 				InfoPrompt("Playlist", cards[ci].title);
 				continue;
+			}
+			const YTChannelInfo *me = YouTubeOAuthGetChannel();
+			if(chHeader && activeTab == 1 && YouTubeOAuthIsSignedIn() && me && me->channelId[0] &&
+			   strcmp(chHeader->channelId, me->channelId) == 0 && strlen(cards[ci].videoId) == 11)
+			{
+				GuiWindow edDlg(screenwidth, screenheight);
+				GuiImage eDim(4, 4, (GXColor){0, 0, 0, 190}); eDim.SetScaleX((float)screenwidth / 4.0f); eDim.SetScaleY((float)screenheight / 4.0f); edDlg.Append(&eDim);
+				GuiImage ePan(4, 4, (GXColor){24, 24, 28, 255}); ePan.SetScaleX(360.0f / 4.0f); ePan.SetScaleY(190.0f / 4.0f); ePan.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); edDlg.Append(&ePan);
+				GuiText eHdr("Your Video", 18, (GXColor){255, 255, 255, 255}); eHdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); eHdr.SetPosition(0, -68); edDlg.Append(&eHdr);
+				GuiImage wBg(4, 4, (GXColor){48, 52, 62, 255}); wBg.SetScaleX(280.0f / 4.0f); wBg.SetScaleY(36.0f / 4.0f);
+				GuiImage wBgO(4, 4, (GXColor){90, 96, 112, 255}); wBgO.SetScaleX(280.0f / 4.0f); wBgO.SetScaleY(36.0f / 4.0f);
+				GuiImage tBg(4, 4, (GXColor){48, 52, 62, 255}); tBg.SetScaleX(280.0f / 4.0f); tBg.SetScaleY(36.0f / 4.0f);
+				GuiImage tBgO(4, 4, (GXColor){90, 96, 112, 255}); tBgO.SetScaleX(280.0f / 4.0f); tBgO.SetScaleY(36.0f / 4.0f);
+				GuiText wTxt("Watch Video", 15, (GXColor){255, 255, 255, 255}); GuiButton wBtn(280, 36); wBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); wBtn.SetPosition(0, -22); wBtn.SetImage(&wBg); wBtn.SetImageOver(&wBgO); wBtn.SetLabel(&wTxt); wBtn.SetTrigger(trigA); edDlg.Append(&wBtn);
+				GuiText tTxt("Edit Title", 15, (GXColor){255, 255, 255, 255}); GuiButton tBtn(280, 36); tBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); tBtn.SetPosition(0, 24); tBtn.SetImage(&tBg); tBtn.SetImageOver(&tBgO); tBtn.SetLabel(&tTxt); tBtn.SetTrigger(trigA); edDlg.Append(&tBtn);
+				GuiText cTxt("Cancel (B)", 14, (GXColor){210, 214, 224, 255}); GuiButton cBtn(150, 28); cBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cBtn.SetPosition(0, 70); cBtn.SetLabel(&cTxt); cBtn.SetTrigger(trigA); cBtn.SetTrigger(trigB); edDlg.Append(&cBtn);
+				SuspendGui(); mainWindow->Append(&edDlg); ResumeGui();
+				int ea = 0; while(ea == 0 && !guiShutdown) { usleep(THREAD_SLEEP); if(wBtn.GetState() == STATE_CLICKED) ea = 1; else if(tBtn.GetState() == STATE_CLICKED) ea = 2; else if(cBtn.GetState() == STATE_CLICKED) ea = 3; }
+				SuspendGui(); mainWindow->Remove(&edDlg); ResumeGui();
+				if(ea == 3) continue;
+				if(ea == 2)
+				{
+					char nt[104] = {0}; snprintf(nt, sizeof(nt), "%s", cards[ci].title);
+					if(OnScreenKeyboard(nt, 100) && nt[0])
+					{
+						char err[128] = {0}; ShowAction("Updating title...");
+						bool ok = YouTubeOAuthUpdateVideoTitle(cards[ci].videoId, nt, err, sizeof(err)); CancelAction();
+						if(ok) { snprintf(cards[ci].title, sizeof(cards[ci].title), "%s", nt); InfoPrompt("Updated", "Video title updated on YouTube!"); }
+						else ErrorPrompt(err[0] ? err : "Could not update title.");
+					}
+					continue;
+				}
 			}
 			snprintf(outVid, outVidCap, "%s", cards[ci].videoId);
 			snprintf(outTitle, outTitleCap, "%s", cards[ci].title);
@@ -5400,6 +5455,71 @@ static void MenuBrowse(int menu)
 				else
 				{
 					ErrorPrompt(yt.error[0] ? yt.error : "Error loading video.");
+				}
+			}
+			continue;
+		}
+		if(ytUploadRequested && menu == MENU_BROWSE_ONLINEMEDIA)
+		{
+			ytUploadRequested = false;
+			if(!YouTubeOAuthIsSignedIn()) { ErrorPrompt("Sign in first to upload videos."); continue; }
+			static const char *kDirs[] = {"usb1:/wiitube", "usb1:", "sd:/wiitube", "sd:", NULL};
+			char foundPaths[8][260]; char foundNames[8][64]; int fcnt = 0;
+			for(int d = 0; kDirs[d] && fcnt < 8; d++)
+			{
+				DIR *dp = opendir(kDirs[d]);
+				if(!dp) continue;
+				struct dirent *de;
+				while((de = readdir(dp)) != NULL && fcnt < 8)
+				{
+					size_t nl2 = strlen(de->d_name);
+					if(nl2 > 4 && strcasecmp(de->d_name + nl2 - 4, ".mp4") == 0)
+					{
+						snprintf(foundPaths[fcnt], sizeof(foundPaths[fcnt]), "%s/%s", kDirs[d], de->d_name);
+						snprintf(foundNames[fcnt], sizeof(foundNames[fcnt]), "%s", de->d_name);
+						fcnt++;
+					}
+				}
+				closedir(dp);
+			}
+			if(fcnt == 0) { ErrorPrompt("No .mp4 files found on USB or SD (try /wiitube/ or root)."); continue; }
+			GuiWindow upDlg(screenwidth, screenheight);
+			GuiImage uDim(4, 4, (GXColor){0, 0, 0, 195}); uDim.SetScaleX((float)screenwidth / 4.0f); uDim.SetScaleY((float)screenheight / 4.0f); upDlg.Append(&uDim);
+			GuiImage uPan(4, 4, (GXColor){24, 24, 28, 255}); uPan.SetScaleX(440.0f / 4.0f); uPan.SetScaleY(320.0f / 4.0f); uPan.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); upDlg.Append(&uPan);
+			GuiText uHdr("Upload MP4 to YouTube", 18, (GXColor){255, 255, 255, 255}); uHdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); uHdr.SetPosition(0, -134); upDlg.Append(&uHdr);
+			GuiButton *uBtn[8] = {NULL}; GuiImage *uBg[8] = {NULL}; GuiImage *uBgO[8] = {NULL}; GuiText *uTxt[8] = {NULL};
+			for(int i = 0; i < fcnt; i++)
+			{
+				uBg[i] = new GuiImage(4, 4, (GXColor){48, 52, 62, 255}); uBg[i]->SetScaleX(380.0f / 4.0f); uBg[i]->SetScaleY(28.0f / 4.0f);
+				uBgO[i] = new GuiImage(4, 4, (GXColor){90, 96, 112, 255}); uBgO[i]->SetScaleX(380.0f / 4.0f); uBgO[i]->SetScaleY(28.0f / 4.0f);
+				uTxt[i] = new GuiText(foundNames[i], 13, (GXColor){255, 255, 255, 255});
+				uBtn[i] = new GuiButton(380, 28); uBtn[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); uBtn[i]->SetPosition(0, -96 + i * 32);
+				uBtn[i]->SetImage(uBg[i]); uBtn[i]->SetImageOver(uBgO[i]); uBtn[i]->SetLabel(uTxt[i]); uBtn[i]->SetTrigger(trigA); upDlg.Append(uBtn[i]);
+			}
+			GuiText uCanTxt("Cancel (B)", 14, (GXColor){210, 214, 224, 255}); GuiButton uCanBtn(160, 28);
+			uCanBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); uCanBtn.SetPosition(0, 140); uCanBtn.SetLabel(&uCanTxt); uCanBtn.SetTrigger(trigA); uCanBtn.SetTrigger(trigB); upDlg.Append(&uCanBtn);
+			SuspendGui(); mainWindow->Append(&upDlg); ResumeGui();
+			int pick = -1;
+			while(pick == -1 && !guiShutdown)
+			{
+				usleep(THREAD_SLEEP);
+				if(uCanBtn.GetState() == STATE_CLICKED) pick = -2;
+				for(int i = 0; i < fcnt; i++) if(uBtn[i]->GetState() == STATE_CLICKED) { pick = i; break; }
+			}
+			SuspendGui(); mainWindow->Remove(&upDlg); ResumeGui();
+			for(int i = 0; i < fcnt; i++) { delete uBtn[i]; delete uBg[i]; delete uBgO[i]; delete uTxt[i]; }
+			if(pick >= 0)
+			{
+				char vtitle[104] = {0}; snprintf(vtitle, sizeof(vtitle), "%s", foundNames[pick]);
+				char *dot = strrchr(vtitle, '.'); if(dot) *dot = 0;
+				if(OnScreenKeyboard(vtitle, 100) && vtitle[0])
+				{
+					char upVid[24] = {0}, upErr[128] = {0};
+					ShowAction("Starting upload...");
+					bool ok = YouTubeOAuthUploadVideo(foundPaths[pick], vtitle, "private", upVid, sizeof(upVid), upErr, sizeof(upErr), ShowAction);
+					CancelAction();
+					if(ok) { char msg[160]; snprintf(msg, sizeof(msg), "Uploaded as private! ID: %s", upVid[0] ? upVid : "ok"); InfoPrompt("Upload Complete", msg); }
+					else ErrorPrompt(upErr[0] ? upErr : "Upload failed.");
 				}
 			}
 			continue;
@@ -10501,6 +10621,19 @@ static void SetupGui()
 	accountNameTxt->SetVisible(false);
 	menuWindow->Append(accountNameTxt);
 	menuWindow->Append(accountBtn);
+	uploadBg = new GuiImage(4, 4, (GXColor){48, 52, 62, 255});
+	uploadBg->SetScaleX(30.0f / 4.0f); uploadBg->SetScaleY(30.0f / 4.0f);
+	uploadBgO = new GuiImage(4, 4, (GXColor){96, 102, 118, 255});
+	uploadBgO->SetScaleX(30.0f / 4.0f); uploadBgO->SetScaleY(30.0f / 4.0f);
+	uploadTxt = new GuiText("+", 20, (GXColor){255, 255, 255, 255});
+	uploadBtn = new GuiButton(30, 30);
+	uploadBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+	uploadBtn->SetPosition(-208, 27);
+	uploadBtn->SetImage(uploadBg); uploadBtn->SetImageOver(uploadBgO); uploadBtn->SetLabel(uploadTxt);
+	uploadBtn->SetTrigger(trigA); uploadBtn->SetSelectable(false);
+	uploadBtn->SetUpdateCallback(UploadBtnCallback);
+	uploadBtn->SetVisible(false);
+	menuWindow->Append(uploadBtn);
 
 	nowPlaying = new GuiText(NULL, 18, (GXColor){255, 255, 255, 255});
 	nowPlaying->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
@@ -10795,7 +10928,7 @@ static void ShowVideoMoreDialog()
 	dim.SetScaleY((float)screenheight / 4.0f);
 	dlg.Append(&dim);
 
-	int panelH = signedInYt ? 268 : 218;
+	int panelH = signedInYt ? 316 : 218;
 	GuiImage panel(4, 4, (GXColor){24, 24, 28, 255});
 	panel.SetScaleX(390.0f / 4.0f);
 	panel.SetScaleY((float)panelH / 4.0f);
@@ -10833,6 +10966,13 @@ static void ShowVideoMoreDialog()
 	wlBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); wlBtn.SetPosition(0, y);
 	wlBtn.SetImage(&wlBg); wlBtn.SetImageOver(&wlBgO); wlBtn.SetLabel(&wlTxt); wlBtn.SetTrigger(trigA);
 	if(signedInYt) { dlg.Append(&wlBtn); y += 50; }
+	GuiImage plBg(4, 4, (GXColor){48, 52, 62, 255}); plBg.SetScaleX(330.0f / 4.0f); plBg.SetScaleY(40.0f / 4.0f);
+	GuiImage plBgO(4, 4, (GXColor){90, 96, 112, 255}); plBgO.SetScaleX(330.0f / 4.0f); plBgO.SetScaleY(40.0f / 4.0f);
+	GuiText plTxt("Save to Other Playlist", 16, (GXColor){255, 255, 255, 255});
+	GuiButton plBtn(330, 40);
+	plBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); plBtn.SetPosition(0, y);
+	plBtn.SetImage(&plBg); plBtn.SetImageOver(&plBgO); plBtn.SetLabel(&plTxt); plBtn.SetTrigger(trigA);
+	if(signedInYt) { dlg.Append(&plBtn); y += 50; }
 
 	GuiText exTxt("Exit Video", 16, (GXColor){255, 255, 255, 255});
 	GuiButton exBtn(330, 40);
@@ -10859,6 +10999,7 @@ static void ShowVideoMoreDialog()
 		usleep(THREAD_SLEEP);
 		if(dlBtn.GetState() == STATE_CLICKED) act = 1;
 		else if(signedInYt && wlBtn.GetState() == STATE_CLICKED) act = 2;
+		else if(signedInYt && plBtn.GetState() == STATE_CLICKED) act = 5;
 		else if(exBtn.GetState() == STATE_CLICKED) act = 3;
 		else if(cBtn.GetState() == STATE_CLICKED) act = 4;
 	}
@@ -10923,6 +11064,44 @@ static void ShowVideoMoreDialog()
 		CancelAction();
 		if(ok) InfoPrompt("Watch Later", "Saved to your private Watch Later playlist on YouTube!");
 		else ErrorPrompt(err[0] ? err : "Could not save to Watch Later.");
+	}
+	else if(act == 5)
+	{
+		YTPlaylistItem pls[12];
+		ShowAction("Loading playlists...");
+		int pcnt = YouTubeOAuthListMyPlaylists(pls, 12);
+		CancelAction();
+		if(pcnt <= 0) ErrorPrompt("No playlists found (or sign out & in again).");
+		else
+		{
+			GuiWindow pDlg(screenwidth, screenheight);
+			GuiImage pDim(4, 4, (GXColor){0, 0, 0, 195}); pDim.SetScaleX((float)screenwidth / 4.0f); pDim.SetScaleY((float)screenheight / 4.0f); pDlg.Append(&pDim);
+			GuiImage pPan(4, 4, (GXColor){24, 24, 28, 255}); pPan.SetScaleX(420.0f / 4.0f); pPan.SetScaleY(320.0f / 4.0f); pPan.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pDlg.Append(&pPan);
+			GuiText pHdr("Save to Playlist", 18, (GXColor){255, 255, 255, 255}); pHdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pHdr.SetPosition(0, -134); pDlg.Append(&pHdr);
+			int showN = pcnt > 6 ? 6 : pcnt;
+			GuiButton *pBtn[6] = {NULL}; GuiImage *pBg[6] = {NULL}; GuiImage *pBgO[6] = {NULL}; GuiText *pTxt[6] = {NULL};
+			for(int i = 0; i < showN; i++)
+			{
+				pBg[i] = new GuiImage(4, 4, (GXColor){48, 52, 62, 255}); pBg[i]->SetScaleX(360.0f / 4.0f); pBg[i]->SetScaleY(32.0f / 4.0f);
+				pBgO[i] = new GuiImage(4, 4, (GXColor){90, 96, 112, 255}); pBgO[i]->SetScaleX(360.0f / 4.0f); pBgO[i]->SetScaleY(32.0f / 4.0f);
+				pTxt[i] = new GuiText(pls[i].title, 14, (GXColor){255, 255, 255, 255});
+				pBtn[i] = new GuiButton(360, 32); pBtn[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pBtn[i]->SetPosition(0, -90 + i * 38);
+				pBtn[i]->SetImage(pBg[i]); pBtn[i]->SetImageOver(pBgO[i]); pBtn[i]->SetLabel(pTxt[i]); pBtn[i]->SetTrigger(trigA); pDlg.Append(pBtn[i]);
+			}
+			GuiText pCanTxt("Cancel (B)", 14, (GXColor){210, 214, 224, 255}); GuiButton pCanBtn(160, 28);
+			pCanBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pCanBtn.SetPosition(0, 140); pCanBtn.SetLabel(&pCanTxt); pCanBtn.SetTrigger(trigA); pCanBtn.SetTrigger(trigB); pDlg.Append(&pCanBtn);
+			SuspendGui(); mainWindow->Append(&pDlg); ResumeGui();
+			int pk = -1; while(pk == -1 && !guiShutdown) { usleep(THREAD_SLEEP); if(pCanBtn.GetState() == STATE_CLICKED) pk = -2; for(int i = 0; i < showN; i++) if(pBtn[i]->GetState() == STATE_CLICKED) { pk = i; break; } }
+			SuspendGui(); mainWindow->Remove(&pDlg); ResumeGui();
+			for(int i = 0; i < showN; i++) { delete pBtn[i]; delete pBg[i]; delete pBgO[i]; delete pTxt[i]; }
+			if(pk >= 0)
+			{
+				char err[128] = {0}; ShowAction("Saving to playlist...");
+				bool ok = YouTubeOAuthAddToPlaylist(pls[pk].id, YouTubeGetCurrentVideoId(), err, sizeof(err)); CancelAction();
+				if(ok) InfoPrompt("Playlist", "Saved to playlist on YouTube!");
+				else ErrorPrompt(err[0] ? err : "Save failed.");
+			}
+		}
 	}
 	else if(act == 3)
 	{

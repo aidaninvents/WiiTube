@@ -1023,6 +1023,233 @@ u32 http_post_raw(const char *url, const char *user_agent, const char *content_t
 	return http_do_request("POST", url, user_agent, content_type, auth_bearer, body ? body : "", out_buf, maxsize, silent, out_status);
 }
 
+u32 http_put_json_auth(const char *url, const char *user_agent, const char *auth_bearer,
+                       const char *body, char *out_buf, u32 maxsize, u32 *out_status)
+{
+	return http_do_request("PUT", url, user_agent, "application/json", auth_bearer, body ? body : "", out_buf, maxsize, true, out_status);
+}
+
+bool http_upload_youtube_mp4(const char *init_url, const char *auth_bearer, const char *json_meta,
+                             const char *file_path, char *out_resp, u32 resp_cap, u32 *out_status,
+                             char *out_err, size_t err_cap, void (*status_cb)(const char *))
+{
+	if (out_status) *out_status = 0;
+	if (out_err && err_cap) out_err[0] = 0;
+	if (!init_url || !auth_bearer || !auth_bearer[0] || !json_meta || !file_path || !file_path[0])
+	{
+		if (out_err && err_cap) snprintf(out_err, err_cap, "Invalid upload parameters.");
+		return false;
+	}
+
+	FILE *f = fopen(file_path, "rb");
+	if (!f)
+	{
+		if (out_err && err_cap) snprintf(out_err, err_cap, "Could not open MP4 file.");
+		return false;
+	}
+	fseek(f, 0, SEEK_END);
+	long fsz_l = ftell(f);
+	fseek(f, 0, SEEK_SET);
+	if (fsz_l <= 0)
+	{
+		fclose(f);
+		if (out_err && err_cap) snprintf(out_err, err_cap, "MP4 file is empty.");
+		return false;
+	}
+	u32 file_size = (u32)fsz_l;
+
+	/* Step 1: Start resumable upload session and extract Location header */
+	URL_t *tmp = url_new(init_url);
+	if (!tmp || !tmp->hostname || !tmp->file)
+	{
+		if (tmp) url_free(tmp);
+		fclose(f);
+		if (out_err && err_cap) snprintf(out_err, err_cap, "Bad upload URL.");
+		return false;
+	}
+	char host[512], path[1024];
+	strncpy(host, tmp->hostname, sizeof(host) - 1); host[sizeof(host) - 1] = 0;
+	strncpy(path, tmp->file, sizeof(path) - 1); path[sizeof(path) - 1] = 0;
+	u16 port = tmp->port ? tmp->port : 443;
+	url_free(tmp);
+
+	if (status_cb) status_cb("Starting upload session...");
+	int s = tcp_connect(host, port);
+	if (s < 0 || tls_attach(s, host) < 0)
+	{
+		if (s >= 0) tls_close(s);
+		fclose(f);
+		if (out_err && err_cap) snprintf(out_err, err_cap, "Could not connect to YouTube.");
+		return false;
+	}
+
+	char *req = (char *)http_malloc(4096);
+	if (!req) { tls_close(s); fclose(f); return false; }
+	u32 mlen = strlen(json_meta);
+	int rlen = snprintf(req, 4096,
+		"POST %s HTTP/1.1\r\n"
+		"Host: %s\r\n"
+		"User-Agent: WiiTube/1.0.6\r\n"
+		"Authorization: Bearer %s\r\n"
+		"Content-Type: application/json; charset=UTF-8\r\n"
+		"Content-Length: %u\r\n"
+		"X-Upload-Content-Length: %u\r\n"
+		"X-Upload-Content-Type: video/mp4\r\n"
+		"Connection: close\r\n\r\n%s",
+		path, host, auth_bearer, (unsigned)mlen, (unsigned)file_size, json_meta);
+	bool sent = (rlen > 0 && rlen < 4096 && tcp_write(s, (u8 *)req, (u32)rlen));
+	http_free(req);
+	if (!sent)
+	{
+		tls_close(s);
+		fclose(f);
+		if (out_err && err_cap) snprintf(out_err, err_cap, "Failed sending upload metadata.");
+		return false;
+	}
+
+	char location[1024] = {0};
+	u32 st1 = 0;
+	char line[2055];
+	for (int i = 0; i < 64; i++)
+	{
+		memset(line, 0, sizeof(line));
+		if (tcp_readln(s, line, 2054) != 0) break;
+		if (strlen(line) < 1) break;
+		if (i == 0) sscanf(line, "HTTP/1.%*u %u", &st1);
+		if (strncasecmp(line, "Location:", 9) == 0)
+		{
+			const char *lv = line + 9;
+			while (*lv == ' ' || *lv == '\t') lv++;
+			strncpy(location, lv, sizeof(location) - 1);
+			location[sizeof(location) - 1] = 0;
+		}
+	}
+	tls_close(s);
+
+	if ((st1 != 200 && st1 != 201) || !location[0])
+	{
+		fclose(f);
+		if (out_status) *out_status = st1;
+		if (out_err && err_cap)
+		{
+			if (st1 == 401 || st1 == 403)
+				snprintf(out_err, err_cap, "Sign out and back in for upload permission.");
+			else
+				snprintf(out_err, err_cap, "Upload init failed (HTTP %u).", (unsigned)st1);
+		}
+		return false;
+	}
+
+	/* Step 2: Stream MP4 file in 16KB chunks to Google's resumable upload URL */
+	URL_t *u2 = url_new(location);
+	if (!u2 || !u2->hostname || !u2->file)
+	{
+		if (u2) url_free(u2);
+		fclose(f);
+		if (out_err && err_cap) snprintf(out_err, err_cap, "Bad upload Location URL.");
+		return false;
+	}
+	char host2[512], path2[1024];
+	strncpy(host2, u2->hostname, sizeof(host2) - 1); host2[sizeof(host2) - 1] = 0;
+	strncpy(path2, u2->file, sizeof(path2) - 1); path2[sizeof(path2) - 1] = 0;
+	u16 port2 = u2->port ? u2->port : 443;
+	url_free(u2);
+
+	int s2 = tcp_connect(host2, port2);
+	if (s2 < 0 || tls_attach(s2, host2) < 0)
+	{
+		if (s2 >= 0) tls_close(s2);
+		fclose(f);
+		if (out_err && err_cap) snprintf(out_err, err_cap, "Upload stream connect failed.");
+		return false;
+	}
+
+	char *hdr = (char *)http_malloc(2048);
+	u8 *chunk = (u8 *)http_malloc(16384);
+	if (!hdr || !chunk)
+	{
+		if (hdr) http_free(hdr);
+		if (chunk) http_free(chunk);
+		tls_close(s2);
+		fclose(f);
+		return false;
+	}
+	int hlen = snprintf(hdr, 2048,
+		"PUT %s HTTP/1.1\r\n"
+		"Host: %s\r\n"
+		"User-Agent: WiiTube/1.0.6\r\n"
+		"Content-Type: video/mp4\r\n"
+		"Content-Length: %u\r\n"
+		"Connection: close\r\n\r\n",
+		path2, host2, (unsigned)file_size);
+	bool ok2 = (hlen > 0 && hlen < 2048 && tcp_write(s2, (u8 *)hdr, (u32)hlen));
+	http_free(hdr);
+
+	u32 total_sent = 0;
+	int last_pct = -1;
+	while (ok2 && total_sent < file_size)
+	{
+		size_t got = fread(chunk, 1, 16384, f);
+		if (got == 0) break;
+		if (!tcp_write(s2, chunk, (u32)got)) { ok2 = false; break; }
+		total_sent += (u32)got;
+		if (status_cb)
+		{
+			int pct = (int)((u64)total_sent * 100ULL / (u64)file_size);
+			if (pct != last_pct)
+			{
+				last_pct = pct;
+				char msg[64];
+				snprintf(msg, sizeof(msg), "Uploading video... %d%%", pct);
+				status_cb(msg);
+			}
+		}
+	}
+	http_free(chunk);
+	fclose(f);
+
+	if (!ok2)
+	{
+		tls_close(s2);
+		if (out_err && err_cap) snprintf(out_err, err_cap, "Upload interrupted at %u KB.", (unsigned)(total_sent / 1024));
+		return false;
+	}
+
+	if (status_cb) status_cb("Finalizing upload...");
+	u32 st2 = 0;
+	u32 rlen2 = 0;
+	char *raw2 = (char *)http_malloc(16384);
+	if (raw2)
+	{
+		u64 t0 = gettime();
+		while (rlen2 < 16383 && ticks_to_millisecs(gettime() - t0) < 30000)
+		{
+			s32 g = tls_recv(s2, raw2 + rlen2, (int)(16383 - rlen2), 0);
+			if (g == -56 || g == -11) { usleep(10000); continue; }
+			if (g <= 0) break;
+			rlen2 += (u32)g;
+			raw2[rlen2] = 0;
+		}
+		sscanf(raw2, "HTTP/1.%*u %u", &st2);
+		char *bp = strstr(raw2, "\r\n\r\n");
+		if (bp && out_resp && resp_cap > 1)
+		{
+			bp += 4;
+			strncpy(out_resp, bp, resp_cap - 1);
+			out_resp[resp_cap - 1] = 0;
+		}
+		http_free(raw2);
+	}
+	tls_close(s2);
+
+	if (out_status) *out_status = st2;
+	if (st2 == 200 || st2 == 201)
+		return true;
+	if (out_err && err_cap)
+		snprintf(out_err, err_cap, "Upload failed (HTTP %u).", (unsigned)st2);
+	return false;
+}
+
 u32 http_post_json(const char *url, const char *user_agent, const char *body, char *out_buf, u32 maxsize, bool silent)
 {
 	return http_post_raw(url, user_agent, "application/json", NULL, body, out_buf, maxsize, silent, NULL);

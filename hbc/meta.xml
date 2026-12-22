@@ -2,7 +2,7 @@
 <app version="1">
   <name>Wii Tube</name>
   <coder>aidaninvents</coder>
-  <version>1.0.5.4</version>
+  <version>1.0.6</version>
   <release_date>20261220</release_date>
   <short_description>YouTube TV-style Media Player</short_description>
   <long_description>YouTube TV-style media player for Nintendo Wii.</long_description>

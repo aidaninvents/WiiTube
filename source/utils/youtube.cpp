@@ -2672,6 +2672,14 @@ int YouTubeGetChannelTabCards(const YTChannelInfo *ch, const char *channel_id,
     if (!out || max_out <= 0) return 0;
     const char *cid = (channel_id && channel_id[0]) ? channel_id : (ch ? ch->channelId : "");
 
+    /* Signed-in own channel Videos tab: include private & unlisted uploads via Data API v3 */
+    if (tab == 1 && YouTubeOAuthIsSignedIn() && g_oauth_channel.loaded && cid &&
+        strcmp(cid, g_oauth_channel.channelId) == 0)
+    {
+        int mine = YouTubeOAuthGetAllMyVideos(out, max_out);
+        if (mine > 0) return mine;
+    }
+
     /* Use InnerTube channel browse strictly scoped to this channel's UC... ID (never mix other creators!) */
     if (cid && strncmp(cid, "UC", 2) == 0 && strlen(cid) >= 20)
     {
@@ -2894,4 +2902,215 @@ int YouTubeOAuthGetPlaylistVideos(const char *playlistId, YTVideoCard *out, int 
     }
     mem2_free(resp, MEM2_OTHER);
     return count;
+}
+
+static void json_escape_str(const char *src, char *dst, size_t cap)
+{
+    size_t j = 0;
+    for (size_t i = 0; src && src[i] && j + 2 < cap; i++)
+    {
+        unsigned char c = (unsigned char)src[i];
+        if (c == '"' || c == '\\') { dst[j++] = '\\'; dst[j++] = (char)c; }
+        else if (c < 32) { dst[j++] = ' '; }
+        else dst[j++] = (char)c;
+    }
+    dst[j] = 0;
+}
+
+int YouTubeOAuthListMyPlaylists(YTPlaylistItem *out, int max_out)
+{
+    if (!out || max_out <= 0) return 0;
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0]) return 0;
+    char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
+    if (!resp) return 0;
+    u32 status = 0;
+    u32 n = http_get_auth(
+        "https://www.googleapis.com/youtube/v3/playlists?part=snippet,status&mine=true&maxResults=25",
+        "WiiTube/1.0.6", tok, resp, 65536, &status);
+    if (n == 0 || status != 200)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return 0;
+    }
+    int count = 0;
+    const char *scan = resp;
+    const char *end = resp + n;
+    while (count < max_out && scan < end)
+    {
+        const char *it = strstr(scan, "\"kind\": \"youtube#playlist\"");
+        if (!it) it = strstr(scan, "\"kind\":\"youtube#playlist\"");
+        if (!it) break;
+        const char *next_it = strstr(it + 20, "youtube#playlist");
+        const char *bend = next_it ? next_it : end;
+        memset(&out[count], 0, sizeof(out[count]));
+        json_find_string(it, bend, "id", out[count].id, sizeof(out[count].id));
+        json_find_string(it, bend, "title", out[count].title, sizeof(out[count].title));
+        json_find_string(it, bend, "privacyStatus", out[count].privacy, sizeof(out[count].privacy));
+        if (out[count].id[0] && out[count].title[0]) count++;
+        scan = bend;
+    }
+    mem2_free(resp, MEM2_OTHER);
+    return count;
+}
+
+bool YouTubeOAuthAddToPlaylist(const char *playlistId, const char *videoId, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    if (!playlistId || !playlistId[0] || !videoId || strlen(videoId) != 11)
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Invalid playlist or video ID.");
+        return false;
+    }
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in first.");
+        return false;
+    }
+    char body[256];
+    snprintf(body, sizeof(body),
+        "{\"snippet\":{\"playlistId\":\"%s\",\"resourceId\":{\"kind\":\"youtube#video\",\"videoId\":\"%s\"}}}",
+        playlistId, videoId);
+    char *resp = (char *)mem2_malloc(16384, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    u32 n = http_post_raw("https://www.googleapis.com/youtube/v3/playlistItems?part=snippet",
+        "WiiTube/1.0.6", "application/json", tok, body, resp, 16384, true, &status);
+    mem2_free(resp, MEM2_OTHER);
+    if (n > 0 && (status == 200 || status == 201))
+        return true;
+    if (outErr && errCap)
+        snprintf(outErr, errCap, (status == 401 || status == 403) ? "Sign out & in again for playlist access." : "Save failed (HTTP %u).", (unsigned)status);
+    return false;
+}
+
+int YouTubeOAuthGetAllMyVideos(YTVideoCard *out, int max_out)
+{
+    int count = YouTubeGetChannelVideos(out, max_out);
+    if (count <= 0) return 0;
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0]) return count;
+
+    char ids[400] = {0};
+    for (int i = 0; i < count && i < 20; i++)
+    {
+        if (i > 0) strcat(ids, ",");
+        strncat(ids, out[i].videoId, 12);
+    }
+    char url[512];
+    snprintf(url, sizeof(url),
+        "https://www.googleapis.com/youtube/v3/videos?part=status&id=%s", ids);
+    char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
+    if (!resp) return count;
+    u32 status = 0;
+    u32 n = http_get_auth(url, "WiiTube/1.0.6", tok, resp, 65536, &status);
+    if (n > 0 && status == 200)
+    {
+        const char *scan = resp;
+        const char *end = resp + n;
+        while (scan < end)
+        {
+            const char *it = strstr(scan, "youtube#video");
+            if (!it) break;
+            const char *next_it = strstr(it + 16, "youtube#video");
+            const char *bend = next_it ? next_it : end;
+            char vid[24] = {0}, priv[24] = {0};
+            json_find_string(it, bend, "id", vid, sizeof(vid));
+            json_find_string(it, bend, "privacyStatus", priv, sizeof(priv));
+            for (int i = 0; i < count; i++)
+            {
+                if (strcmp(out[i].videoId, vid) == 0 && priv[0])
+                {
+                    if (strcmp(priv, "private") == 0)
+                        snprintf(out[i].meta, sizeof(out[i].meta), "PRIVATE  |  Click to Edit/Watch");
+                    else if (strcmp(priv, "unlisted") == 0)
+                        snprintf(out[i].meta, sizeof(out[i].meta), "UNLISTED  |  Click to Edit/Watch");
+                    else
+                        snprintf(out[i].meta, sizeof(out[i].meta), "PUBLIC  |  Click to Edit/Watch");
+                }
+            }
+            scan = bend;
+        }
+    }
+    mem2_free(resp, MEM2_OTHER);
+    return count;
+}
+
+bool YouTubeOAuthUpdateVideoTitle(const char *videoId, const char *newTitle, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    if (!videoId || strlen(videoId) != 11 || !newTitle || !newTitle[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Invalid video ID or title.");
+        return false;
+    }
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in first.");
+        return false;
+    }
+    char *resp = (char *)mem2_malloc(32768, MEM2_OTHER);
+    if (!resp) return false;
+    char gurl[192];
+    snprintf(gurl, sizeof(gurl), "https://www.googleapis.com/youtube/v3/videos?part=snippet&id=%s", videoId);
+    u32 status = 0;
+    u32 n = http_get_auth(gurl, "WiiTube/1.0.6", tok, resp, 32768, &status);
+    char catId[16] = "22";
+    char desc[256] = {0};
+    if (n > 0 && status == 200)
+    {
+        json_find_string(resp, resp + n, "categoryId", catId, sizeof(catId));
+        if (!catId[0]) strcpy(catId, "22");
+        json_find_string(resp, resp + n, "description", desc, sizeof(desc));
+    }
+    char escTitle[256], escDesc[512], body[1024];
+    json_escape_str(newTitle, escTitle, sizeof(escTitle));
+    json_escape_str(desc, escDesc, sizeof(escDesc));
+    snprintf(body, sizeof(body),
+        "{\"id\":\"%s\",\"snippet\":{\"title\":\"%s\",\"description\":\"%s\",\"categoryId\":\"%s\"}}",
+        videoId, escTitle, escDesc, catId);
+    status = 0;
+    n = http_put_json_auth("https://www.googleapis.com/youtube/v3/videos?part=snippet",
+        "WiiTube/1.0.6", tok, body, resp, 32768, &status);
+    mem2_free(resp, MEM2_OTHER);
+    if (n > 0 && status == 200)
+        return true;
+    if (outErr && errCap)
+        snprintf(outErr, errCap, (status == 401 || status == 403) ? "Sign out & in again for edit permission." : "Edit failed (HTTP %u).", (unsigned)status);
+    return false;
+}
+
+bool YouTubeOAuthUploadVideo(const char *filePath, const char *title, const char *privacy,
+                             char *outVideoId, size_t vidCap, char *outErr, size_t errCap,
+                             void (*status_cb)(const char *))
+{
+    if (outVideoId && vidCap) outVideoId[0] = 0;
+    if (outErr && errCap) outErr[0] = 0;
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in first to upload videos.");
+        return false;
+    }
+    char escTitle[256], meta[512];
+    json_escape_str((title && title[0]) ? title : "Wii Tube Upload", escTitle, sizeof(escTitle));
+    const char *pv = (privacy && privacy[0]) ? privacy : "private";
+    snprintf(meta, sizeof(meta),
+        "{\"snippet\":{\"title\":\"%s\",\"description\":\"Uploaded from Nintendo Wii via Wii Tube.\",\"categoryId\":\"22\"},"
+        "\"status\":{\"privacyStatus\":\"%s\"}}",
+        escTitle, pv);
+
+    char *resp = (char *)mem2_malloc(16384, MEM2_OTHER);
+    if (!resp) return false;
+    resp[0] = 0;
+    u32 status = 0;
+    bool ok = http_upload_youtube_mp4(
+        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
+        tok, meta, filePath, resp, 16384, &status, outErr, errCap, status_cb);
+    if (ok && outVideoId && vidCap)
+        json_find_string(resp, resp + strlen(resp), "id", outVideoId, vidCap);
+    mem2_free(resp, MEM2_OTHER);
+    return ok;
 }
