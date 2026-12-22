@@ -4285,6 +4285,9 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		GuiText *chNamePtr = NULL;
 		GuiText *chStatsPtr = NULL;
 		GuiText *chBioPtr = NULL;
+		GuiText *titleTxtPtr = NULL;
+		GuiText *pageLblPtr = NULL;
+		char pgTxt[32] = {0};
 		char subLine[160] = {0};
 		char bioBuf[120] = {0};
 
@@ -4404,17 +4407,16 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		}
 		else
 		{
-			GuiText titleTxt(heading, 20, (GXColor){255, 255, 255, 255});
-			titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			titleTxt.SetPosition(12, titleY);
-			gridWin.Append(&titleTxt);
+			titleTxtPtr = new GuiText(heading, 20, (GXColor){255, 255, 255, 255});
+			titleTxtPtr->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			titleTxtPtr->SetPosition(12, titleY);
+			gridWin.Append(titleTxtPtr);
 
-			char pgTxt[32];
 			snprintf(pgTxt, sizeof(pgTxt), "Page %d / %d", page + 1, totalPages);
-			GuiText pageLbl(pgTxt, 13, (GXColor){175, 175, 175, 255});
-			pageLbl.SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-			pageLbl.SetPosition(-16, titleY + 4);
-			gridWin.Append(&pageLbl);
+			pageLblPtr = new GuiText(pgTxt, 13, (GXColor){175, 175, 175, 255});
+			pageLblPtr->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+			pageLblPtr->SetPosition(-16, titleY + 4);
+			gridWin.Append(pageLblPtr);
 		}
 
 		int marginX = chHeader ? 24 : 10;
@@ -4604,6 +4606,8 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		if(chNamePtr) delete chNamePtr;
 		if(chStatsPtr) delete chStatsPtr;
 		if(chBioPtr) delete chBioPtr;
+		if(titleTxtPtr) delete titleTxtPtr;
+		if(pageLblPtr) delete pageLblPtr;
 		if(bioBtn) delete bioBtn;
 		if(bioBtnO) delete bioBtnO;
 		if(tabUl) delete tabUl;
