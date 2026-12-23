@@ -1,6 +1,6 @@
 # Wii Tube
 
-A dark, YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a Nintendo Wii. It works right out of the box without needing a PC, though you can optionally pair it with a local computer proxy for smoother, full-length streaming.
+A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a Nintendo Wii. It works right out of the box without needing a PC, though you can optionally pair it with a local computer proxy for smoother, full-length streaming.
 
 ## Screenshots
 
