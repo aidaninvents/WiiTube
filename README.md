@@ -8,12 +8,6 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 | :---: | :---: |
 | ![Wii Tube 1.0.6 Home](docs/screenshots/v106_home.png) | ![Wii Tube 1.0.6 Watch Later](docs/screenshots/v106_watch_later.jpg) |
 
-| Earlier Home (v1.0.4.6) | Earlier Recommended (v1.0.4.4) |
-| :---: | :---: |
-| ![Wii Tube 1.0.4.6 Home](docs/screenshots/v1046_home.png) | ![Wii Tube 1.0.4.4 Recommended](docs/screenshots/recommended.png) |
-
-![Wii Tube 1.0.4.4 Browse Results](docs/screenshots/trending.png)
-
 ## Key Highlights
 
 * **Direct or Proxied Playback:** Connects directly to YouTube over TLS 1.2 with selectable quality (`144p`–`480p`), AAC audio support, and a temporary USB/SD video cache that cleans itself up. For full-length, uninterrupted streams (without 1 MB caps or cloud-IP bot blocks), you can run the included one-click local PC server (`proxy\Start-WiiTube-Server.bat`).
