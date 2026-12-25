@@ -100,6 +100,35 @@ def _get_http_session() -> requests.Session:
     return sess
 
 
+def _init_cookiefile() -> str | None:
+    raw = os.environ.get("YOUTUBE_COOKIES") or os.environ.get("YTDLP_COOKIES") or ""
+    raw = raw.strip()
+    if not raw:
+        return None
+    cookie_path = Path(tempfile.gettempdir()) / "wiitube_yt_cookies.txt"
+    try:
+        cookie_path.write_text(raw + "\n", encoding="utf-8")
+        try:
+            os.chmod(cookie_path, 0o600)
+        except Exception:
+            pass
+        print("[auth] Loaded YouTube cookies from environment variable.")
+        return str(cookie_path)
+    except Exception as exc:
+        print(f"[auth] Failed to write cookiefile: {exc}")
+        return None
+
+
+_COOKIEFILE = _init_cookiefile()
+
+
+def _with_cookies(opts: dict) -> dict:
+    if _COOKIEFILE:
+        opts = dict(opts)
+        opts["cookiefile"] = _COOKIEFILE
+    return opts
+
+
 def _get_fast_ydl(max_h: int) -> yt_dlp.YoutubeDL:
     cache = getattr(_ydl_local, "fast_ydls", None)
     if cache is None:
@@ -115,7 +144,7 @@ def _get_fast_ydl(max_h: int) -> yt_dlp.YoutubeDL:
             f"best[ext=mp4][height<={max_h}]/"
             f"bestvideo[ext=mp4][height<=360]+bestaudio[ext=m4a]/best[ext=mp4]"
         )
-        ydl = yt_dlp.YoutubeDL({
+        ydl = yt_dlp.YoutubeDL(_with_cookies({
             "quiet": True,
             "no_warnings": True,
             "noplaylist": True,
@@ -123,7 +152,7 @@ def _get_fast_ydl(max_h: int) -> yt_dlp.YoutubeDL:
             "socket_timeout": 15,
             "extractor_args": {"youtube": {"skip": ["hls", "dash", "translated_subs"]}},
             "format": format_candidates,
-        })
+        }))
         cache[max_h] = ydl
     return ydl
 
@@ -216,7 +245,7 @@ def _search_videos(query: str, limit: int = 20) -> list[dict]:
         "skip_download": True,
         "socket_timeout": 15,
     }
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+    with yt_dlp.YoutubeDL(_with_cookies(ydl_opts)) as ydl:
         info = ydl.extract_info(f"ytsearch{limit}:{query}", download=False)
     entries = info.get("entries") if isinstance(info, dict) else None
     results = []
@@ -450,7 +479,7 @@ def _ensure_cached_mp4(video_id: str, quality: str, pre_entry: dict | None = Non
                 "socket_timeout": 15,
             }
             try:
-                with yt_dlp.YoutubeDL(meta_opts) as ydl:
+                with yt_dlp.YoutubeDL(_with_cookies(meta_opts)) as ydl:
                     meta = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
             except Exception as exc:
                 return None, {}, f"Failed to fetch video info: {str(exc)[:180]}"
@@ -479,7 +508,7 @@ def _ensure_cached_mp4(video_id: str, quality: str, pre_entry: dict | None = Non
             try:
                 if tmp_path.exists():
                     tmp_path.unlink()
-                with yt_dlp.YoutubeDL(dl_opts) as ydl:
+                with yt_dlp.YoutubeDL(_with_cookies(dl_opts)) as ydl:
                     ydl.download([f"https://www.youtube.com/watch?v={video_id}"])
                 if tmp_path.exists() and tmp_path.stat().st_size > 1024:
                     last_err = None
@@ -595,7 +624,7 @@ def _extract_live_streams(video_id: str, quality: str) -> tuple[dict | None, str
             "socket_timeout": 15,
         }
         try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            with yt_dlp.YoutubeDL(_with_cookies(ydl_opts)) as ydl:
                 info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
         except Exception as exc:
             return None, f"Failed to fetch video info: {str(exc)[:180]}"
