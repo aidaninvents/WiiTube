@@ -6,7 +6,7 @@
 	<meta name="theme-color" content="#7f7f7f">
 	<title>Wii Tube</title>
 	<meta name="description" content="Wii Tube — YouTube TV-inspired homebrew media player for Nintendo Wii.">
-	<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%237f7f7f'/%3E%3Ctext x='32' y='43' font-family='Arial,Helvetica,sans-serif' font-size='30' font-weight='900' fill='%23f5f5f5' text-anchor='middle' letter-spacing='-1.5'%3EWT%3C/text%3E%3C/svg%3E">
+	<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 44'%3E%3Crect width='64' height='44' rx='11' fill='%237f7f7f'/%3E%3Cpolygon points='25,12 45,22 25,32' fill='%23f5f5f5'/%3E%3C/svg%3E">
 	<link rel="alternate" type="application/atom+xml" title="Wii Tube Releases Feed" href="https://github.com/aidaninvents/WiiTube/releases.atom">
 	<style>
 		@font-face {
@@ -754,6 +754,9 @@
 					<li class="menu-item">
 						<a href="#archive" data-tab="archive">Archive</a>
 					</li>
+					<li class="menu-item">
+						<a href="#faq" data-tab="faq">FAQ</a>
+					</li>
 					<li class="menu-item has-children">
 						<button class="submenu-toggle" type="button" aria-expanded="false" aria-controls="submenu-support">
 							Support
@@ -834,6 +837,7 @@
 							<li><a href="#gallery" data-tab="gallery">Screenshots Gallery</a></li>
 							<li><a href="#downloads" data-tab="downloads">Downloads</a></li>
 							<li><a href="#archive" data-tab="archive">Release Archive</a></li>
+							<li><a href="#faq" data-tab="faq">FAQ</a></li>
 							<li><a href="#setup" data-tab="setup">Setup Guide</a></li>
 							<li><a href="https://github.com/aidaninvents/WiiTube-Channel-Installer" target="_blank" rel="noopener">Channel Installer</a></li>
 							<li><a href="https://github.com/aidaninvents/WiiTube" target="_blank" rel="noopener">GitHub Repository</a></li>
@@ -962,6 +966,36 @@
 				<div id="archive-installer">
 					<div class="notice"><p>Loading Channel Installer archive from GitHub...</p></div>
 				</div>
+			</div>
+		</section>
+
+		<!-- FAQ -->
+		<section id="faq" class="page-section">
+			<div class="entry-content">
+				<h1 class="page-title">Frequently Asked Questions</h1>
+				<p>Common questions about Wii Tube, its releases, and how it works.</p>
+
+				<article class="entry">
+					<header class="entry-header">
+						<h3 style="margin-top:0.5rem;">Why was the v1.0.4 release chain so long?</h3>
+					</header>
+					<p>Each point release (<code>v1.0.4.x</code>) focused on fixing specific bugs as they came up, and the <code>v1.0.4</code> line was actively used for testing on real Wii hardware and Dolphin Emulator before everything was rolled into a larger release.</p>
+				</article>
+
+				<hr>
+
+				<h2>Submit a Question</h2>
+				<p>Have a question that isn't answered here? Send it in and it may be added to the FAQ.</p>
+				<form id="faq-submit-form" style="max-width:36rem;">
+					<p>
+						<label for="faq-question" style="display:block;font-weight:600;margin-bottom:0.35rem;">Your Question</label>
+						<textarea id="faq-question" name="question" rows="4" required placeholder="Type your question about Wii Tube..." style="width:100%;padding:0.65rem 0.75rem;background:var(--panel);border:1px solid var(--panel-edge);border-radius:6px;color:var(--text);font:inherit;"></textarea>
+					</p>
+					<div class="download-actions">
+						<button type="submit" class="btn">Submit Question</button>
+						<span id="faq-submit-status" style="font-size:0.88rem;color:var(--text-soft);"></span>
+					</div>
+				</form>
 			</div>
 		</section>
 
@@ -1405,6 +1439,24 @@
 			const active = document.querySelector(".page-section.is-active");
 			if (!active || (active.id !== "home" && active.id !== "archive")) {
 				switchTab("home");
+			}
+		});
+	}
+
+	// FAQ submission (opens pre-filled email since site is static GitHub Pages)
+	const faqForm = document.getElementById("faq-submit-form");
+	const faqInput = document.getElementById("faq-question");
+	const faqStatus = document.getElementById("faq-submit-status");
+	if (faqForm && faqInput) {
+		faqForm.addEventListener("submit", function (e) {
+			e.preventDefault();
+			const q = faqInput.value.trim();
+			if (!q) return;
+			const subject = encodeURIComponent("Wii Tube FAQ Question");
+			const body = encodeURIComponent("Question:\n" + q + "\n\n---\nSubmitted from wiitube.org");
+			window.location.href = "mailto:gaberaidan@gmail.com?subject=" + subject + "&body=" + body;
+			if (faqStatus) {
+				faqStatus.textContent = "Opening your email app to send your question...";
 			}
 		});
 	}
