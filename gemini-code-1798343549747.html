@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wii Tube — YouTube TV-Inspired Homebrew for Nintendo Wii</title>
+  <style>
+    @font-face {
+      font-family: "TitilliumMaps26L";
+      src: url("font.ttf") format("opentype"),
+           url("TitilliumMaps26L-999wt.otf") format("opentype");
+      font-weight: 900;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #0c0c0c;
+      --surface: #161616;
+      --surface-hover: #202020;
+      --border: #2a2a2a;
+      --text: #f2f2f2;
+      --muted: #9e9e9e;
+      --accent: #7f7f7f;
+      --btn-primary-bg: #e6e6e6;
+      --btn-primary-text: #0c0c0c;
+      --btn-primary-hover: #ffffff;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    a {
+      color: #d4d4d4;
+      text-decoration: none;
+    }
+
+    a:hover {
+      color: #ffffff;
+      text-decoration: underline;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 24px;
+      width: 100%;
+    }
+
+    /* Header */
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 14px 0;
+      position: sticky;
+      top: 0;
+      background: rgba(12, 12, 12, 0.94);
+      backdrop-filter: blur(12px);
+      z-index: 20;
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      text-decoration: none;
+      font-family: "TitilliumMaps26L", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-weight: 900;
+      font-size: 1.2rem;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+    }
+
+    .brand:hover {
+      text-decoration: none;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      font-size: 0.94rem;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      font-family: inherit;
+    }
+
+    .nav-btn:hover {
+      color: var(--text);
+      background: var(--surface);
+    }
+
+    .nav-btn.active {
+      color: var(--text);
+      background: var(--surface-hover);
+      border-color: var(--border);
+    }
+
+    /* Sections */
+    main {
+      flex: 1;
+    }
+
+    .page-section {
+      display: none;
+      padding: 56px 0 72px;
+      animation: fadeIn 0.18s ease;
+    }
+
+    .page-section.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Hero */
+    .hero {
+      text-align: center;
+      padding: 20px 0 44px;
+    }
+
+    .hero-banner {
+      display: flex;
+      justify-content: center;
+      margin: 0 auto 24px;
+    }
+
+    .hero-banner svg {
+      width: min(100%, 440px);
+      height: auto;
+      display: block;
+      filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.65));
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: #d4d4d4;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 18px;
+    }
+
+    h1, .section-title {
+      font-family: "TitilliumMaps26L", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    h1 {
+      font-size: clamp(2.1rem, 4.8vw, 3.4rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      margin-bottom: 16px;
+    }
+
+    .hero p {
+      max-width: 640px;
+      margin: 0 auto 28px;
+      color: var(--muted);
+      font-size: 1.06rem;
+    }
+
+    .cta-group {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      border: 1px solid transparent;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-text);
+    }
+
+    .btn-primary:hover {
+      background: var(--btn-primary-hover);
+      color: var(--btn-primary-text);
+      text-decoration: none;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-hover);
+      border-color: #444444;
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .btn-sm {
+      padding: 8px 16px;
+      font-size: 0.87rem;
+    }
+
+    /* Headings & Cards */
+    .section-title {
+      font-size: 1.95rem;
+      font-weight: 900;
+      letter-spacing: -0.015em;
+      margin-bottom: 8px;
+    }
+
+    .section-subtitle {
+      color: var(--muted);
+      margin-bottom: 28px;
+      font-size: 1rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 18px;
+      margin-top: 24px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+
+    .card h3 {
+      font-size: 1.12rem;
+      margin-bottom: 8px;
+    }
+
+    .card p {
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    /* Downloads */
+    .download-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+    }
+
+    .download-card {
+      background: linear-gradient(180deg, #1b1b1b 0%, #131313 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .download-tag {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: #242424;
+      color: #d4d4d4;
+      border: 1px solid #333333;
+      margin-bottom: 10px;
+    }
+
+    .download-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .download-meta {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .download-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* Archive */
+    .archive-group {
+      margin-bottom: 36px;
+    }
+
+    .archive-group h3 {
+      font-size: 1.25rem;
+      margin-bottom: 14px;
+    }
+
+    .archive-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .archive-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .archive-info h4 {
+      font-size: 1.05rem;
+      margin-bottom: 2px;
+    }
+
+    .archive-date {
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    .pre-badge {
+      font-size: 0.74rem;
+      color: #d4d4d4;
+      background: #2b2b2b;
+      border: 1px solid #404040;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+
+    .status-note {
+      color: var(--muted);
+      font-size: 0.94rem;
+      padding: 18px;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+
+    /* Steps */
+    .steps {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-top: 20px;
+    }
+
+    .step {
+      display: flex;
+      gap: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+    }
+
+    .step-num {
+      flex-shrink: 0;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: #262626;
+      color: #f2f2f2;
+      border: 1px solid #3a3a3a;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: #262626;
+      color: #e5e5e5;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 0.88em;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a href="#home" class="brand" data-tab="home">
+        <!-- Tiny #7f7f7f YouTube-style logo -->
+        <svg width="32" height="22" viewBox="0 0 32 22" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Wii Tube Logo">
+          <rect width="32" height="22" rx="6" fill="#7f7f7f"/>
+          <path d="M13 6.5L21 11L13 15.5V6.5Z" fill="#f5f5f5"/>
+        </svg>
+        <span>Wii Tube</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <button type="button" class="nav-btn active" data-tab="home">Home</button>
+        <button type="button" class="nav-btn" data-tab="about">About</button>
+        <button type="button" class="nav-btn" data-tab="downloads">Downloads</button>
+        <button type="button" class="nav-btn" data-tab="archive">Archive</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- HOME -->
+    <section id="home" class="page-section active">
+      <div class="hero">
+        <!-- 4K Vector Banner matching icon.png (TitilliumMaps26L font, no red bar) -->
+        <div class="hero-banner">
+          <svg viewBox="0 0 512 192" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Wii Tube">
+            <rect x="4" y="4" width="504" height="184" rx="26" fill="#0d0d0d" stroke="#7f7f7f" stroke-width="5"/>
+            <rect x="26" y="44" width="118" height="104" rx="24" fill="#7f7f7f"/>
+            <polygon points="72,72 110,96 72,120" fill="#f5f5f5"/>
+            <text x="164" y="128" fill="#c8c8c8" font-family="'TitilliumMaps26L', 'Arial Narrow', 'Roboto Condensed', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="94" font-weight="900" letter-spacing="-1.5" textLength="318" lengthAdjust="spacingAndGlyphs">Wii Tube</text>
+          </svg>
+        </div>
+        <span class="badge" id="hero-latest-badge">Latest Release · Checking GitHub...</span>
+        <h1>YouTube on Your Nintendo Wii.</h1>
+        <p>
+          Wii Tube is a YouTube TV-inspired homebrew app featuring direct TLS 1.2 playback,
+          AAC audio, USB/SD temp caching, optional proxy streaming, and phone remote pairing.
+        </p>
+        <div class="cta-group">
+          <button type="button" class="btn btn-primary" data-tab="downloads">Go to Downloads</button>
+          <button type="button" class="btn btn-secondary" data-tab="archive">View Release Archive</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h3>Direct TLS 1.2 Playback</h3>
+          <p>Stream videos directly from 144p to 480p with AAC audio and automatic temp caching to your SD card or USB drive.</p>
+        </div>
+        <div class="card">
+          <h3>Channel Installer Included</h3>
+          <p>Install Wii Tube directly to your Wii Menu with the official <strong>Wii Tube Channel Installer</strong>.</p>
+        </div>
+        <div class="card">
+          <h3>Stable Release Tracking</h3>
+          <p>Download titles and <code>WiiTube.zip</code> links automatically pull from stable GitHub Releases (pre-releases are never shown as Latest).</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section id="about" class="page-section">
+      <h2 class="section-title">About Wii Tube</h2>
+      <p class="section-subtitle">Built for real Nintendo Wii hardware and Dolphin Emulator testing.</p>
+
+      <div class="grid">
+        <div class="card">
+          <h3>YouTube TV-Style Interface</h3>
+          <p>Navigate Home and Feeds grids, Settings, and a built-in <strong>Check for Updates</strong> option designed specifically for your TV screen.</p>
+        </div>
+        <div class="card">
+          <h3>Optional Proxy Streaming</h3>
+          <p>Run a local PC proxy (<code>Start-WiiTube-Server.bat</code>) or connect to a Railway proxy with a built-in <strong>Test Server</strong> check and -10s/+10s seeking on <code>/stream/</code> MP4s.</p>
+        </div>
+        <div class="card">
+          <h3>Device Connect &amp; Sign-In</h3>
+          <p>Pair your phone as a remote using Device Connect, and optionally sign in with your own <code>oauth.cfg</code> file.</p>
+        </div>
+      </div>
+
+      <h3 style="margin-top:36px; font-size:1.3rem;">Quick Setup</h3>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div>
+            <h3>Extract WiiTube.zip</h3>
+            <p>Download <code>WiiTube.zip</code> from the Downloads tab and extract it to <code>/apps/wiitube/</code> on your SD card or USB drive.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div>
+            <h3>Launch via Homebrew Channel</h3>
+            <p>Insert your SD card or USB drive into your Wii, open the Homebrew Channel, and launch <strong>Wii Tube</strong> (or run the Channel Installer to add a Wii Menu forwarder).</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div>
+            <h3>Optional Proxy or Account Sign-In</h3>
+            <p>Run <code>Start-WiiTube-Server.bat</code> on your PC for local proxy streaming, then enter your server address in Settings and hit <strong>Test Server</strong>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOWNLOADS -->
+    <section id="downloads" class="page-section">
+      <h2 class="section-title">Downloads</h2>
+      <p class="section-subtitle">Automatically pulled from the latest stable releases on GitHub (pre-releases are excluded).</p>
+
+      <div class="download-grid">
+        <div class="download-card">
+          <div>
+            <span class="download-tag">Homebrew App</span>
+            <h3 class="download-title" id="wiitube-latest-title">Wii Tube</h3>
+            <p class="download-meta" id="wiitube-latest-meta">
+              Checking <code>aidaninvents/wiitube</code> for the latest stable release...
+            </p>
+          </div>
+          <div class="download-actions">
+            <a id="wiitube-latest-btn" href="https://github.com/aidaninvents/wiitube/releases/latest" class="btn btn-primary" target="_blank" rel="noopener">
+              Download WiiTube.zip
+            </a>
+            <a href="https://github.com/aidaninvents/wiitube/releases" class="btn btn-secondary" target="_blank" rel="noopener">
+              Release Notes
+            </a>
+          </div>
+        </div>
+
+        <div class="download-card">
+          <div>
+            <span class="download-tag">Wii Menu Channel</span>
+            <h3 class="download-title" id="installer-latest-title">Wii Tube Channel Installer</h3>
+            <p class="download-meta" id="installer-latest-meta">
+              Checking <code>aidaninvents/WiiTube-Channel-Installer</code> for the latest stable release...
+            </p>
+          </div>
+          <div class="download-actions">
+            <a id="installer-latest-btn" href="https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/latest" class="btn btn-primary" target="_blank" rel="noopener">
+              Download Installer
+            </a>
+            <a href="https://github.com/aidaninvents/WiiTube-Channel-Installer/releases" class="btn btn-secondary" target="_blank" rel="noopener">
+              Release Notes
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ARCHIVE -->
+    <section id="archive" class="page-section">
+      <h2 class="section-title">Release Archive</h2>
+      <p class="section-subtitle">Browse and download current, previous, and pre-release versions of Wii Tube and the Channel Installer.</p>
+
+      <div class="archive-group">
+        <h3>Wii Tube Releases</h3>
+        <div class="archive-list" id="archive-wiitube">
+          <div class="status-note">Loading Wii Tube archive from GitHub...</div>
+        </div>
+      </div>
+
+      <div class="archive-group">
+        <h3>Wii Tube Channel Installer Releases</h3>
+        <div class="archive-list" id="archive-installer">
+          <div class="status-note">Loading Channel Installer archive from GitHub...</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p>Wii Tube · Unofficial Nintendo Wii homebrew project · Not affiliated with Nintendo or YouTube.</p>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const sections = document.querySelectorAll(".page-section");
+      const navBtns = document.querySelectorAll(".nav-btn");
+
+      function switchTab(tabId) {
+        if (!tabId) return;
+        sections.forEach(function (sec) {
+          sec.classList.toggle("active", sec.id === tabId);
+        });
+        navBtns.forEach(function (btn) {
+          btn.classList.toggle("active", btn.getAttribute("data-tab") === tabId);
+        });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      document.querySelectorAll("[data-tab]").forEach(function (el) {
+        el.addEventListener("click", function (e) {
+          e.preventDefault();
+          switchTab(el.getAttribute("data-tab"));
+        });
+      });
+
+      function escapeHtml(str) {
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function formatDate(iso) {
+        if (!iso) return "";
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return "";
+        return d.toLocaleDateString(undefined, {
+          year: "numeric",
+          month: "short",
+          day: "numeric"
+        });
+      }
+
+      function pickDownloadAsset(release, preferredName) {
+        const assets = Array.isArray(release.assets) ? release.assets : [];
+        if (preferredName) {
+          const exact = assets.find(function (a) {
+            return a.name && a.name.toLowerCase() === preferredName.toLowerCase();
+          });
+          if (exact) return { url: exact.browser_download_url, name: exact.name };
+        }
+        const anyZip = assets.find(function (a) {
+          return a.name && a.name.toLowerCase().endsWith(".zip");
+        });
+        if (anyZip) return { url: anyZip.browser_download_url, name: anyZip.name };
+        if (assets.length > 0) {
+          return { url: assets[0].browser_download_url, name: assets[0].name };
+        }
+        return { url: release.html_url, name: "Release" };
+      }
+
+      function renderArchive(containerId, releases, preferredAsset) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+
+        const visible = (Array.isArray(releases) ? releases : []).filter(function (r) {
+          return !r.draft;
+        });
+
+        if (visible.length === 0) {
+          container.innerHTML = '<div class="status-note">No releases found yet.</div>';
+          return;
+        }
+
+        container.innerHTML = visible.map(function (rel) {
+          const title = rel.name || rel.tag_name || "Untitled Release";
+          const date = formatDate(rel.published_at);
+          const asset = pickDownloadAsset(rel, preferredAsset);
+          const preBadge = rel.prerelease ? '<span class="pre-badge">Pre-release</span>' : "";
+          return (
+            '<div class="archive-item">' +
+              '<div class="archive-info">' +
+                '<h4>' + escapeHtml(title) + preBadge + '</h4>' +
+                '<div class="archive-date">Tag: <code>' + escapeHtml(rel.tag_name) + '</code>' +
+                (date ? ' · Released ' + escapeHtml(date) : '') + '</div>' +
+              '</div>' +
+              '<div class="download-actions">' +
+                '<a href="' + escapeHtml(asset.url) + '" class="btn btn-primary btn-sm" target="_blank" rel="noopener">' +
+                  'Download ' + escapeHtml(asset.name) +
+                '</a>' +
+                '<a href="' + escapeHtml(rel.html_url) + '" class="btn btn-secondary btn-sm" target="_blank" rel="noopener">' +
+                  'Notes' +
+                '</a>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join("");
+      }
+
+      async function loadRepoReleases(repo, opts) {
+        const titleEl = document.getElementById(opts.titleId);
+        const metaEl = document.getElementById(opts.metaId);
+        const btnEl = document.getElementById(opts.btnId);
+        const heroBadgeEl = opts.heroBadgeId ? document.getElementById(opts.heroBadgeId) : null;
+        const archiveEl = document.getElementById(opts.archiveId);
+
+        try {
+          const res = await fetch("https://api.github.com/repos/" + repo + "/releases");
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const releases = await res.json();
+          if (!Array.isArray(releases) || releases.length === 0) {
+            throw new Error("No releases");
+          }
+
+          const stable = releases.filter(function (r) {
+            return !r.draft && !r.prerelease;
+          });
+          const latest = stable[0];
+
+          if (latest) {
+            const title = latest.name || latest.tag_name;
+            const asset = pickDownloadAsset(latest, opts.preferredAsset);
+            if (titleEl) titleEl.textContent = title;
+            if (metaEl) {
+              metaEl.innerHTML =
+                'Tag: <code>' + escapeHtml(latest.tag_name) + '</code> · Released ' +
+                escapeHtml(formatDate(latest.published_at));
+            }
+            if (btnEl) {
+              btnEl.href = asset.url;
+              btnEl.textContent = "Download " + asset.name;
+            }
+            if (heroBadgeEl) {
+              heroBadgeEl.textContent = "Latest Release · " + title;
+            }
+          } else {
+            if (titleEl) titleEl.textContent = opts.fallbackTitle;
+            if (metaEl) {
+              metaEl.textContent = "No stable release published yet. Check Archive for pre-releases.";
+            }
+            if (heroBadgeEl) {
+              heroBadgeEl.textContent = "Latest Release · Pending";
+            }
+          }
+
+          renderArchive(opts.archiveId, releases, opts.preferredAsset);
+        } catch (err) {
+          if (titleEl) titleEl.textContent = opts.fallbackTitle;
+          if (metaEl) {
+            metaEl.textContent = "Could not load live release info right now. Use the button below to download from GitHub.";
+          }
+          if (heroBadgeEl) {
+            heroBadgeEl.textContent = "Latest Release · GitHub";
+          }
+          if (archiveEl) {
+            archiveEl.innerHTML =
+              '<div class="status-note">Unable to load archive automatically. Visit ' +
+              '<a href="https://github.com/' + escapeHtml(repo) + '/releases" target="_blank" rel="noopener">' +
+              'github.com/' + escapeHtml(repo) + '/releases</a>.</div>';
+          }
+        }
+      }
+
+      loadRepoReleases("aidaninvents/wiitube", {
+        preferredAsset: "WiiTube.zip",
+        titleId: "wiitube-latest-title",
+        metaId: "wiitube-latest-meta",
+        btnId: "wiitube-latest-btn",
+        heroBadgeId: "hero-latest-badge",
+        archiveId: "archive-wiitube",
+        fallbackTitle: "Wii Tube (Latest)"
+      });
+
+      loadRepoReleases("aidaninvents/WiiTube-Channel-Installer", {
+        preferredAsset: null,
+        titleId: "installer-latest-title",
+        metaId: "installer-latest-meta",
+        btnId: "installer-latest-btn",
+        heroBadgeId: null,
+        archiveId: "archive-installer",
+        fallbackTitle: "Wii Tube Channel Installer (Latest)"
+      });
+    })();
+  </script>
+</body>
+</html>
