@@ -13,8 +13,8 @@
       --text: #f5f5f5;
       --muted: #a3a3a3;
       --accent: #3ea6ff;
-      --accent-dark: #2587db;
-      --red: #ff3b3b;
+      --accent-hover: #62b7ff;
+      --red: #ff2d2d;
       --radius: 14px;
     }
 
@@ -30,6 +30,9 @@
       color: var(--text);
       line-height: 1.6;
       -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
     }
 
     a {
@@ -42,20 +45,21 @@
     }
 
     .container {
-      max-width: 1020px;
+      max-width: 1040px;
       margin: 0 auto;
       padding: 0 24px;
+      width: 100%;
     }
 
-    /* Header */
+    /* Header & Navigation */
     header {
       border-bottom: 1px solid var(--border);
-      padding: 18px 0;
+      padding: 14px 0;
       position: sticky;
       top: 0;
-      background: rgba(15, 15, 15, 0.9);
+      background: rgba(15, 15, 15, 0.92);
       backdrop-filter: blur(10px);
-      z-index: 10;
+      z-index: 20;
     }
 
     .nav {
@@ -63,45 +67,88 @@
       align-items: center;
       justify-content: space-between;
       gap: 16px;
+      flex-wrap: wrap;
     }
 
     .brand {
       display: flex;
       align-items: center;
       gap: 10px;
-      font-weight: 700;
-      font-size: 1.2rem;
       color: var(--text);
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand:hover {
       text-decoration: none;
     }
 
-    .brand-dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: var(--red);
-      box-shadow: 0 0 12px rgba(255, 59, 59, 0.6);
+    .logo-svg {
+      display: block;
+      flex-shrink: 0;
     }
 
     .nav-links {
       display: flex;
-      gap: 20px;
-      font-size: 0.95rem;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
-    .nav-links a {
+    .nav-btn {
+      background: transparent;
+      border: 1px solid transparent;
       color: var(--muted);
+      font-size: 0.95rem;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
     }
 
-    .nav-links a:hover {
+    .nav-btn:hover {
       color: var(--text);
-      text-decoration: none;
+      background: var(--surface);
+    }
+
+    .nav-btn.active {
+      color: var(--text);
+      background: var(--surface-hover);
+      border-color: var(--border);
+    }
+
+    /* Page Sections */
+    main {
+      flex: 1;
+    }
+
+    .page-section {
+      display: none;
+      padding: 52px 0 64px;
+      animation: fadeIn 0.2s ease;
+    }
+
+    .page-section.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
     }
 
     /* Hero */
     .hero {
-      padding: 84px 0 64px;
       text-align: center;
+      padding: 28px 0 40px;
+    }
+
+    .hero-logo {
+      margin: 0 auto 20px;
+      display: flex;
+      justify-content: center;
     }
 
     .badge {
@@ -113,40 +160,43 @@
       color: var(--accent);
       font-size: 0.85rem;
       font-weight: 600;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
 
     h1 {
-      font-size: clamp(2.2rem, 5vw, 3.6rem);
+      font-size: clamp(2.2rem, 5vw, 3.5rem);
       font-weight: 800;
       letter-spacing: -0.02em;
       line-height: 1.1;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     .hero p {
       max-width: 640px;
-      margin: 0 auto 32px;
+      margin: 0 auto 28px;
       color: var(--muted);
-      font-size: 1.1rem;
+      font-size: 1.08rem;
     }
 
     .cta-group {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
-      gap: 14px;
+      gap: 12px;
     }
 
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 13px 26px;
+      gap: 8px;
+      padding: 12px 24px;
       border-radius: 999px;
       font-weight: 600;
-      font-size: 0.98rem;
-      transition: background 0.2s, border-color 0.2s, transform 0.1s;
+      font-size: 0.96rem;
+      border: none;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
     }
 
     .btn:active {
@@ -159,7 +209,7 @@
     }
 
     .btn-primary:hover {
-      background: #62b7ff;
+      background: var(--accent-hover);
       text-decoration: none;
     }
 
@@ -174,27 +224,29 @@
       text-decoration: none;
     }
 
-    /* Sections */
-    section {
-      padding: 56px 0;
+    .btn-sm {
+      padding: 8px 16px;
+      font-size: 0.88rem;
     }
 
+    /* Headings & Grids */
     .section-title {
-      font-size: 1.8rem;
-      font-weight: 700;
-      margin-bottom: 10px;
+      font-size: 1.9rem;
+      font-weight: 800;
+      margin-bottom: 8px;
     }
 
     .section-subtitle {
       color: var(--muted);
-      margin-bottom: 32px;
+      margin-bottom: 28px;
+      font-size: 1rem;
     }
 
-    /* Feature Grid */
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
       gap: 18px;
+      margin-top: 24px;
     }
 
     .card {
@@ -205,7 +257,7 @@
     }
 
     .card h3 {
-      font-size: 1.1rem;
+      font-size: 1.15rem;
       margin-bottom: 8px;
     }
 
@@ -214,23 +266,102 @@
       font-size: 0.95rem;
     }
 
-    /* Download Box */
-    .download-box {
+    /* Download Cards */
+    .download-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+    }
+
+    .download-card {
       background: linear-gradient(180deg, #1d1d1d 0%, #151515 100%);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 32px;
+      padding: 28px;
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
+      flex-direction: column;
       justify-content: space-between;
-      gap: 24px;
+      gap: 20px;
+    }
+
+    .download-tag {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(62, 166, 255, 0.14);
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .download-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      margin-bottom: 6px;
     }
 
     .download-meta {
       color: var(--muted);
       font-size: 0.92rem;
-      margin-top: 6px;
+    }
+
+    .download-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* Archive List */
+    .archive-group {
+      margin-bottom: 36px;
+    }
+
+    .archive-group h3 {
+      font-size: 1.3rem;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .archive-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .archive-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .archive-info h4 {
+      font-size: 1.05rem;
+      margin-bottom: 2px;
+    }
+
+    .archive-date {
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    .status-note {
+      color: var(--muted);
+      font-size: 0.95rem;
+      padding: 18px;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
     }
 
     /* Steps */
@@ -238,6 +369,7 @@
       display: flex;
       flex-direction: column;
       gap: 14px;
+      margin-top: 20px;
     }
 
     .step {
@@ -260,17 +392,6 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.95rem;
-    }
-
-    .step h3 {
-      font-size: 1.05rem;
-      margin-bottom: 4px;
-    }
-
-    .step p {
-      color: var(--muted);
-      font-size: 0.95rem;
     }
 
     code {
@@ -285,67 +406,80 @@
     /* Footer */
     footer {
       border-top: 1px solid var(--border);
-      padding: 32px 0;
-      margin-top: 40px;
+      padding: 28px 0;
       text-align: center;
       color: var(--muted);
       font-size: 0.9rem;
-    }
-
-    @media (max-width: 640px) {
-      .nav-links {
-        display: none;
-      }
-      .hero {
-        padding: 56px 0 40px;
-      }
-      .download-box {
-        padding: 24px;
-      }
     }
   </style>
 </head>
 <body>
   <header>
     <div class="container nav">
-      <a href="#" class="brand">
-        <span class="brand-dot" aria-hidden="true"></span>
-        <span>Wii Tube</span>
+      <a href="#home" class="brand" data-tab="home">
+        <!-- Official Wii Tube Logo SVG -->
+        <svg class="logo-svg" width="38" height="28" viewBox="0 0 38 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Wii Tube Logo">
+          <rect width="38" height="28" rx="7" fill="#FF2D2D"/>
+          <path d="M15.5 8.5L25.5 14L15.5 19.5V8.5Z" fill="white"/>
+        </svg>
+        <span>Wii <span style="color:#ff4e4e;">Tube</span></span>
       </a>
-      <nav class="nav-links">
-        <a href="#features">Features</a>
-        <a href="#download">Download</a>
-        <a href="#setup">Setup</a>
-        <a href="https://github.com/aidaninvents/wiitube" target="_blank" rel="noopener">GitHub</a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <button class="nav-btn active" data-tab="home">Home</button>
+        <button class="nav-btn" data-tab="about">About</button>
+        <button class="nav-btn" data-tab="downloads">Downloads</button>
+        <button class="nav-btn" data-tab="archive">Archive</button>
       </nav>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="badge">Latest Release · v1.0.6</span>
-      <h1>YouTube on Your Nintendo Wii.</h1>
-      <p>
-        Wii Tube is a YouTube TV-inspired homebrew app featuring direct TLS 1.2 playback,
-        AAC audio, USB/SD temp caching, optional proxy streaming, and phone remote pairing.
-      </p>
-      <div class="cta-group">
-        <a href="https://github.com/aidaninvents/wiitube/releases/latest" class="btn btn-primary" target="_blank" rel="noopener">Download v1.0.6</a>
-        <a href="#setup" class="btn btn-secondary">Setup Guide</a>
+    <!-- HOME -->
+    <section id="home" class="page-section active">
+      <div class="hero">
+        <div class="hero-logo">
+          <svg width="96" height="68" viewBox="0 0 96 68" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Wii Tube Logo">
+            <rect width="96" height="68" rx="18" fill="#FF2D2D"/>
+            <path d="M39 20L64 34L39 48V20Z" fill="white"/>
+          </svg>
+        </div>
+        <span class="badge" id="hero-latest-badge">Latest Release · Loading...</span>
+        <h1>YouTube on Your Nintendo Wii.</h1>
+        <p>
+          Wii Tube is a YouTube TV-inspired homebrew app featuring direct TLS 1.2 playback,
+          AAC audio, USB/SD temp caching, optional proxy streaming, and phone remote pairing.
+        </p>
+        <div class="cta-group">
+          <button class="btn btn-primary" data-tab="downloads">Go to Downloads</button>
+          <button class="btn btn-secondary" data-tab="archive">View Release Archive</button>
+        </div>
       </div>
-    </section>
 
-    <section id="features">
-      <h2 class="section-title">Features</h2>
-      <p class="section-subtitle">Built for real Nintendo Wii hardware and Dolphin Emulator testing.</p>
       <div class="grid">
         <div class="card">
           <h3>Direct TLS 1.2 Playback</h3>
           <p>Stream videos directly from 144p to 480p with AAC audio and automatic temp caching to your SD card or USB drive.</p>
         </div>
         <div class="card">
+          <h3>Channel Installer Included</h3>
+          <p>Install Wii Tube directly to your Wii Menu with the official <strong>Wii Tube Channel Installer</strong>.</p>
+        </div>
+        <div class="card">
+          <h3>Always Up to Date</h3>
+          <p>Download titles and <code>WiiTube.zip</code> links pull automatically from GitHub Releases whenever a new version drops.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section id="about" class="page-section">
+      <h2 class="section-title">About Wii Tube</h2>
+      <p class="section-subtitle">Built for real Nintendo Wii hardware and Dolphin Emulator testing.</p>
+
+      <div class="grid">
+        <div class="card">
           <h3>YouTube TV-Style Interface</h3>
-          <p>Navigate Home and Feeds grids, Settings, and a built-in <strong>Check for Updates</strong> option designed for your TV screen.</p>
+          <p>Navigate Home and Feeds grids, Settings, and a built-in <strong>Check for Updates</strong> option designed specifically for your TV screen.</p>
         </div>
         <div class="card">
           <h3>Optional Proxy Streaming</h3>
@@ -356,46 +490,95 @@
           <p>Pair your phone as a remote using Device Connect, and optionally sign in with your own <code>oauth.cfg</code> file.</p>
         </div>
       </div>
-    </section>
 
-    <section id="download">
-      <h2 class="section-title">Download</h2>
-      <p class="section-subtitle">Grab the latest Wii Tube build from GitHub Releases.</p>
-      <div class="download-box">
-        <div>
-          <h3>Wii Tube v1.0.6</h3>
-          <p class="download-meta">
-            Latest release on <a href="https://github.com/aidaninvents/wiitube/releases" target="_blank" rel="noopener">aidaninvents/wiitube</a>. Extract directly into your Homebrew Channel apps folder.
-          </p>
-        </div>
-        <a href="https://github.com/aidaninvents/wiitube/releases/latest" class="btn btn-primary" target="_blank" rel="noopener">Download Latest Release</a>
-      </div>
-    </section>
-
-    <section id="setup">
-      <h2 class="section-title">Setup Instructions</h2>
-      <p class="section-subtitle">Get Wii Tube running on your Wii or Dolphin in a few minutes.</p>
+      <h3 style="margin-top:36px; font-size:1.35rem;">Quick Setup</h3>
       <div class="steps">
         <div class="step">
           <div class="step-num">1</div>
           <div>
-            <h3>Copy to Your SD Card or USB Drive</h3>
-            <p>Extract the Wii Tube release and place the app folder inside <code>/apps/wiitube/</code> on your SD card or USB drive.</p>
+            <h3>Extract WiiTube.zip</h3>
+            <p>Download <code>WiiTube.zip</code> from the Downloads tab and extract it to <code>/apps/wiitube/</code> on your SD card or USB drive.</p>
           </div>
         </div>
         <div class="step">
           <div class="step-num">2</div>
           <div>
-            <h3>Launch from the Homebrew Channel</h3>
-            <p>Insert your SD card or USB drive into your Wii, open the Homebrew Channel, and launch <strong>Wii Tube</strong>. (Tested on Dolphin 2603a as well.)</p>
+            <h3>Launch via Homebrew Channel</h3>
+            <p>Insert your SD card or USB drive into your Wii, open the Homebrew Channel, and launch <strong>Wii Tube</strong> (or run the Channel Installer to add a Wii Menu forwarder).</p>
           </div>
         </div>
         <div class="step">
           <div class="step-num">3</div>
           <div>
-            <h3>Optional: Configure Proxy or Sign-In</h3>
-            <p>To use a local proxy, run <code>Start-WiiTube-Server.bat</code> on your PC and enter the address in Settings, then hit <strong>Test Server</strong>. For account sign-in, place your <code>oauth.cfg</code> in the Wii Tube folder.</p>
+            <h3>Optional Proxy or Account Sign-In</h3>
+            <p>Run <code>Start-WiiTube-Server.bat</code> on your PC for local proxy streaming, then enter your server address in Settings and hit <strong>Test Server</strong>.</p>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOWNLOADS -->
+    <section id="downloads" class="page-section">
+      <h2 class="section-title">Downloads</h2>
+      <p class="section-subtitle">Automatically pulled from the latest releases on GitHub.</p>
+
+      <div class="download-grid">
+        <!-- Wii Tube Latest -->
+        <div class="download-card">
+          <div>
+            <span class="download-tag">Homebrew App</span>
+            <h3 class="download-title" id="wiitube-latest-title">Wii Tube (Loading...)</h3>
+            <p class="download-meta" id="wiitube-latest-meta">
+              Checking <code>aidaninvents/wiitube</code> for the latest release...
+            </p>
+          </div>
+          <div class="download-actions">
+            <a id="wiitube-latest-btn" href="https://github.com/aidaninvents/wiitube/releases/latest" class="btn btn-primary" target="_blank" rel="noopener">
+              Download WiiTube.zip
+            </a>
+            <a href="https://github.com/aidaninvents/wiitube/releases" class="btn btn-secondary" target="_blank" rel="noopener">
+              Release Notes
+            </a>
+          </div>
+        </div>
+
+        <!-- Wii Tube Channel Installer Latest -->
+        <div class="download-card">
+          <div>
+            <span class="download-tag">Wii Menu Channel</span>
+            <h3 class="download-title" id="installer-latest-title">Wii Tube Channel Installer (Loading...)</h3>
+            <p class="download-meta" id="installer-latest-meta">
+              Checking <code>aidaninvents/WiiTube-Channel-Installer</code> for the latest release...
+            </p>
+          </div>
+          <div class="download-actions">
+            <a id="installer-latest-btn" href="https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/latest" class="btn btn-primary" target="_blank" rel="noopener">
+              Download Installer
+            </a>
+            <a href="https://github.com/aidaninvents/WiiTube-Channel-Installer/releases" class="btn btn-secondary" target="_blank" rel="noopener">
+              Release Notes
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ARCHIVE -->
+    <section id="archive" class="page-section">
+      <h2 class="section-title">Release Archive</h2>
+      <p class="section-subtitle">Browse and download current and previous versions of Wii Tube and the Channel Installer.</p>
+
+      <div class="archive-group">
+        <h3>Wii Tube Releases</h3>
+        <div class="archive-list" id="archive-wiitube">
+          <div class="status-note">Loading Wii Tube archive from GitHub...</div>
+        </div>
+      </div>
+
+      <div class="archive-group">
+        <h3>Wii Tube Channel Installer Releases</h3>
+        <div class="archive-list" id="archive-installer">
+          <div class="status-note">Loading Channel Installer archive from GitHub...</div>
         </div>
       </div>
     </section>
@@ -406,5 +589,152 @@
       <p>Wii Tube · Unofficial Nintendo Wii homebrew project · Not affiliated with Nintendo or YouTube.</p>
     </div>
   </footer>
+
+  <script>
+    // Tab switching
+    const navButtons = document.querySelectorAll("[data-tab]");
+    const sections = document.querySelectorAll(".page-section");
+
+    function switchTab(tabId) {
+      sections.forEach((sec) => {
+        sec.classList.toggle("active", sec.id === tabId);
+      });
+      document.querySelectorAll(".nav-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === tabId);
+      });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    navButtons.forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        switchTab(el.dataset.tab);
+      });
+    });
+
+    // Helper: pick WiiTube.zip asset first, otherwise first .zip, otherwise release html_url
+    function pickDownloadAsset(release, preferredName) {
+      const assets = Array.isArray(release.assets) ? release.assets : [];
+      if (preferredName) {
+        const exact = assets.find((a) => a.name.toLowerCase() === preferredName.toLowerCase());
+        if (exact) return { url: exact.browser_download_url, name: exact.name };
+      }
+      const anyZip = assets.find((a) => a.name.toLowerCase().endsWith(".zip"));
+      if (anyZip) return { url: anyZip.browser_download_url, name: anyZip.name };
+      if (assets.length > 0) return { url: assets[0].browser_download_url, name: assets[0].name };
+      return { url: release.html_url, name: "View Release" };
+    }
+
+    function formatDate(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    }
+
+    function renderArchive(containerId, releases, preferredAsset) {
+      const container = document.getElementById(containerId);
+      if (!releases || releases.length === 0) {
+        container.innerHTML = `<div class="status-note">No releases found yet.</div>`;
+        return;
+      }
+
+      container.innerHTML = releases
+        .map((rel) => {
+          const title = rel.name || rel.tag_name;
+          const date = formatDate(rel.published_at);
+          const asset = pickDownloadAsset(rel, preferredAsset);
+          return `
+            <div class="archive-item">
+              <div class="archive-info">
+                <h4>${escapeHtml(title)}</h4>
+                <div class="archive-date">Tag: <code>${escapeHtml(rel.tag_name)}</code> · Released ${escapeHtml(date)}</div>
+              </div>
+              <div class="download-actions">
+                <a href="${escapeAttr(asset.url)}" class="btn btn-primary btn-sm" target="_blank" rel="noopener">
+                  Download ${escapeHtml(asset.name)}
+                </a>
+                <a href="${escapeAttr(rel.html_url)}" class="btn btn-secondary btn-sm" target="_blank" rel="noopener">
+                  Notes
+                </a>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str);
+    }
+
+    async function loadRepoReleases(repo, options) {
+      const apiUrl = `https://api.github.com/repos/${repo}/releases`;
+      try {
+        const res = await fetch(apiUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const releases = await res.json();
+        if (!Array.isArray(releases) || releases.length === 0) {
+          throw new Error("No releases");
+        }
+
+        const latest = releases[0];
+        const title = latest.name || latest.tag_name;
+        const asset = pickDownloadAsset(latest, options.preferredAsset);
+
+        document.getElementById(options.titleId).textContent = title;
+        document.getElementById(options.metaId).innerHTML =
+          `Tag: <code>${escapeHtml(latest.tag_name)}</code> · Released ${escapeHtml(formatDate(latest.published_at))}`;
+
+        const btn = document.getElementById(options.btnId);
+        btn.href = asset.url;
+        btn.textContent = `Download ${asset.name}`;
+
+        if (options.heroBadgeId) {
+          document.getElementById(options.heroBadgeId).textContent = `Latest Release · ${title}`;
+        }
+
+        renderArchive(options.archiveId, releases, options.preferredAsset);
+      } catch (err) {
+        document.getElementById(options.titleId).textContent = options.fallbackTitle;
+        document.getElementById(options.metaId).innerHTML =
+          `Could not load live release info right now. Use the button below to grab the latest release on GitHub.`;
+        if (options.heroBadgeId) {
+          document.getElementById(options.heroBadgeId).textContent = "Latest Release · GitHub";
+        }
+        document.getElementById(options.archiveId).innerHTML =
+          `<div class="status-note">Unable to load archive automatically. Visit <a href="https://github.com/${repo}/releases" target="_blank" rel="noopener">github.com/${repo}/releases</a>.</div>`;
+      }
+    }
+
+    // Load both repositories
+    loadRepoReleases("aidaninvents/wiitube", {
+      preferredAsset: "WiiTube.zip",
+      titleId: "wiitube-latest-title",
+      metaId: "wiitube-latest-meta",
+      btnId: "wiitube-latest-btn",
+      heroBadgeId: "hero-latest-badge",
+      archiveId: "archive-wiitube",
+      fallbackTitle: "Wii Tube (Latest)"
+    });
+
+    loadRepoReleases("aidaninvents/WiiTube-Channel-Installer", {
+      preferredAsset: null,
+      titleId: "installer-latest-title",
+      metaId: "installer-latest-meta",
+      btnId: "installer-latest-btn",
+      heroBadgeId: null,
+      archiveId: "archive-installer",
+      fallbackTitle: "Wii Tube Channel Installer (Latest)"
+    });
+  </script>
 </body>
 </html>
