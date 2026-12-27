@@ -3,7 +3,7 @@
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<meta name="theme-color" content="#0d1526">
+	<meta name="theme-color" content="#7f7f7f">
 	<title>Wii Tube</title>
 	<meta name="description" content="Wii Tube — YouTube TV-inspired homebrew media player for Nintendo Wii.">
 	<link rel="icon" type="image/png" href="hbc/icon.png">
@@ -18,58 +18,58 @@
 		}
 
 		/* ==========================================================================
-		   Tokens (cloned from wiimc.org v2.0 theme)
+		   Tokens (wiimc.org v2.0 layout in #7f7f7f monochrome scheme)
 		   ========================================================================== */
 		:root {
-			--page: #090f1a;
-			--navy: #0d1526;
-			--blue: #2f6fd0;
-			--blue-deep: #2559bf;
-			--sky: #89c2f6;
-			--red: #e41f2b;
-			--purple: #9f46a4;
+			--page: #141414;
+			--navy: #242424;
+			--blue: #7f7f7f;
+			--blue-deep: #5e5e5e;
+			--sky: #b5b5b5;
+			--red: #ffffff;
+			--purple: #595959;
 
-			--panel: #f7f9fd;
-			--panel-alt: #eef2f9;
-			--panel-edge: #d9e2f0;
-			--text: #29323f;
-			--text-soft: #5b6678;
-			--heading: #1d4f86;
-			--link: #1f66a6;
-			--link-hover: #0d4a85;
-			--row-hover: #e6f0fc;
-			--sticky: #fff7da;
-			--sticky-edge: #e0b232;
-			--code-bg: #eaeff7;
+			--panel: #f5f5f5;
+			--panel-alt: #eaeaea;
+			--panel-edge: #cfcfcf;
+			--text: #222222;
+			--text-soft: #595959;
+			--heading: #2e2e2e;
+			--link: #4f4f4f;
+			--link-hover: #111111;
+			--row-hover: #e0e0e0;
+			--sticky: #efefef;
+			--sticky-edge: #7f7f7f;
+			--code-bg: #e4e4e4;
 
 			--measure: 1120px;
 			--radius: 10px;
 			--font: "Segoe UI Variable Text", "Segoe UI", "Frutiger", "Myriad Pro", "Helvetica Neue", system-ui, -apple-system, Roboto, Arial, sans-serif;
 			--mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
-			--tab: #e1f1ff;
-			--tab-hover: #cfe9ff;
-			--tab-on: #a3d3ff;
-			--grid: #70baff;
+			--tab: #e6e6e6;
+			--tab-hover: #dadada;
+			--tab-on: #c7c7c7;
+			--grid: #9e9e9e;
 		}
 
 		@media (prefers-color-scheme: dark) {
 			:root {
-				--panel: #111b30;
-				--panel-alt: #17233d;
-				--panel-edge: #26375a;
-				--text: #d6deec;
-				--text-soft: #94a3bd;
-				--heading: #9ccbf8;
-				--link: #8fc4f7;
-				--link-hover: #c4e0fc;
-				--row-hover: #1c2c4c;
-				--sticky: #2a2a1a;
-				--sticky-edge: #b8932a;
-				--code-bg: #0b1424;
-				--tab: #17233d;
-				--tab-hover: #1f3157;
-				--tab-on: #2b4a82;
-				--grid: #35527f;
+				--panel: #1a1a1a;
+				--panel-alt: #242424;
+				--panel-edge: #3d3d3d;
+				--text: #e6e6e6;
+				--text-soft: #a6a6a6;
+				--heading: #f0f0f0;
+				--link: #c2c2c2;
+				--link-hover: #ffffff;
+				--row-hover: #2e2e2e;
+				--sticky: #2c2c2c;
+				--sticky-edge: #7f7f7f;
+				--code-bg: #111111;
+				--tab: #242424;
+				--tab-hover: #303030;
+				--tab-on: #404040;
+				--grid: #5c5c5c;
 			}
 		}
 
@@ -92,9 +92,9 @@
 		body {
 			margin: 0;
 			background:
-				radial-gradient(ellipse 110% 420px at 50% 0%, rgba(79, 55, 139, 0.35), transparent 70%),
-				radial-gradient(ellipse 80% 340px at 15% 18%, rgba(47, 111, 208, 0.22), transparent 65%),
-				radial-gradient(ellipse 80% 340px at 85% 22%, rgba(159, 70, 164, 0.22), transparent 65%),
+				radial-gradient(ellipse 110% 420px at 50% 0%, rgba(127, 127, 127, 0.28), transparent 70%),
+				radial-gradient(ellipse 80% 340px at 15% 18%, rgba(127, 127, 127, 0.16), transparent 65%),
+				radial-gradient(ellipse 80% 340px at 85% 22%, rgba(127, 127, 127, 0.16), transparent 65%),
 				var(--page);
 			background-repeat: no-repeat;
 			color: var(--text);
@@ -135,8 +135,8 @@
 
 		.site-header {
 			background:
-				linear-gradient(180deg, rgba(9, 15, 26, 0) 0%, rgba(9, 15, 26, 0.72) 100%),
-				linear-gradient(100deg, #3754a2 0%, #4b2e71 52%, var(--purple) 100%);
+				linear-gradient(180deg, rgba(20, 20, 20, 0) 0%, rgba(20, 20, 20, 0.72) 100%),
+				linear-gradient(100deg, #3a3a3a 0%, #5e5e5e 52%, #7f7f7f 100%);
 		}
 		.site-header-inner {
 			max-width: var(--measure);
@@ -282,7 +282,7 @@
 		.search-form {
 			display: flex;
 			margin-top: 0.75rem;
-			background: rgba(8, 20, 50, 0.45);
+			background: rgba(24, 24, 24, 0.55);
 			border: 1px solid rgba(255, 255, 255, 0.35);
 			border-radius: 6px;
 			overflow: hidden;
@@ -339,7 +339,7 @@
 				min-width: 14rem;
 				padding: 0.35rem 0;
 				background: var(--navy);
-				border: 1px solid #2a3d6b;
+				border: 1px solid #4a4a4a;
 				border-top: 2px solid var(--sky);
 				border-radius: 0 0 8px 8px;
 				box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
@@ -686,9 +686,9 @@
 		/* Footer */
 		.site-footer {
 			background:
-				linear-gradient(180deg, rgba(9, 15, 26, 0) 0%, rgba(9, 15, 26, 0.7) 100%),
-				linear-gradient(100deg, #3754a2 0%, #4b2e71 52%, var(--purple) 100%);
-			color: #e8ecf6;
+				linear-gradient(180deg, rgba(20, 20, 20, 0) 0%, rgba(20, 20, 20, 0.72) 100%),
+				linear-gradient(100deg, #3a3a3a 0%, #5e5e5e 52%, #7f7f7f 100%);
+			color: #f0f0f0;
 			display: flex;
 			flex-wrap: wrap;
 			align-items: center;
@@ -1202,8 +1202,16 @@
 		return html || "<p>See GitHub release notes for details.</p>";
 	}
 
-	const PAGE_SIZE = 6;
+	const PAGE_SIZE = 30;
 	let currentPage = 1;
+
+	function sortReleasesDesc(releases) {
+		return (Array.isArray(releases) ? releases : []).slice().sort(function (a, b) {
+			const da = new Date(a.published_at || 0).getTime() || 0;
+			const db = new Date(b.published_at || 0).getTime() || 0;
+			return db - da;
+		});
+	}
 
 	function renderNewsFeed(query) {
 		const feed = document.getElementById("news-feed");
@@ -1326,54 +1334,62 @@
 			'</table></div>';
 	}
 
-	async function loadRepoReleases(repo, key, opts) {
+	function applyRepoReleases(key, releases, opts) {
+		const sorted = sortReleasesDesc(releases);
+		repoCache[key] = sorted;
+
 		const metaEl = document.getElementById(opts.metaId);
 		const btnEl = document.getElementById(opts.btnId);
 		const sidebarMeta = opts.sidebarMetaId ? document.getElementById(opts.sidebarMetaId) : null;
 		const sidebarBtn = opts.sidebarBtnId ? document.getElementById(opts.sidebarBtnId) : null;
-		const archiveEl = document.getElementById(opts.archiveId);
 
+		const stable = sorted.filter(function (r) { return !r.draft && !r.prerelease; });
+		const latest = stable[0];
+
+		if (latest) {
+			const title = latest.name || latest.tag_name;
+			const asset = pickDownloadAsset(latest, opts.preferredAsset);
+			const date = formatDate(latest.published_at);
+			if (metaEl) {
+				metaEl.innerHTML = '<strong>' + escapeHtml(title) + '</strong> (<code>' + escapeHtml(latest.tag_name) + '</code>)<br><small>Released ' + escapeHtml(date) + '</small>';
+			}
+			if (btnEl) {
+				btnEl.href = asset.url;
+				btnEl.textContent = "Download " + asset.name;
+			}
+			if (sidebarMeta) {
+				sidebarMeta.textContent = title + (date ? " \u00b7 " + date : "");
+			}
+			if (sidebarBtn) {
+				sidebarBtn.href = asset.url;
+				sidebarBtn.textContent = "Download " + asset.name;
+			}
+		} else if (metaEl) {
+			metaEl.textContent = "No stable release published yet. Check Archive for pre-releases.";
+		}
+
+		if (key === "wiitube") {
+			renderNewsFeed(searchInput ? searchInput.value : "");
+		}
+		renderArchive(opts.archiveId, sorted, opts.preferredAsset, searchInput ? searchInput.value : "");
+	}
+
+	async function loadRepoReleases(repo, key, opts) {
 		try {
-			const res = await fetch("https://api.github.com/repos/" + repo + "/releases?per_page=30");
+			const res = await fetch("https://api.github.com/repos/" + repo + "/releases?per_page=100");
 			if (!res.ok) throw new Error("HTTP " + res.status);
 			const releases = await res.json();
 			if (!Array.isArray(releases) || releases.length === 0) throw new Error("No releases");
-
-			repoCache[key] = releases;
-			const stable = releases.filter(function (r) { return !r.draft && !r.prerelease; });
-			const latest = stable[0];
-
-			if (latest) {
-				const title = latest.name || latest.tag_name;
-				const asset = pickDownloadAsset(latest, opts.preferredAsset);
-				const date = formatDate(latest.published_at);
-				if (metaEl) {
-					metaEl.innerHTML = '<strong>' + escapeHtml(title) + '</strong> (<code>' + escapeHtml(latest.tag_name) + '</code>)<br><small>Released ' + escapeHtml(date) + '</small>';
-				}
-				if (btnEl) {
-					btnEl.href = asset.url;
-					btnEl.textContent = "Download " + asset.name;
-				}
-				if (sidebarMeta) {
-					sidebarMeta.textContent = title + (date ? " \u00b7 " + date : "");
-				}
-				if (sidebarBtn) {
-					sidebarBtn.href = asset.url;
-					sidebarBtn.textContent = "Download " + asset.name;
-				}
-			} else if (metaEl) {
-				metaEl.textContent = "No stable release published yet. Check Archive for pre-releases.";
-			}
-
-			if (key === "wiitube") {
-				renderNewsFeed(searchInput ? searchInput.value : "");
-			}
-			renderArchive(opts.archiveId, releases, opts.preferredAsset, searchInput ? searchInput.value : "");
+			applyRepoReleases(key, releases, opts);
 		} catch (err) {
-			if (metaEl) metaEl.textContent = "Could not load live release info right now.";
-			if (sidebarMeta) sidebarMeta.textContent = "Latest release on GitHub";
-			if (archiveEl) {
-				archiveEl.innerHTML = '<div class="notice"><p>Unable to load archive automatically. Visit <a href="https://github.com/' + escapeHtml(repo) + '/releases" target="_blank" rel="noopener">github.com/' + escapeHtml(repo) + '/releases</a>.</p></div>';
+			// Fallback data is already rendered immediately on load.
+			if (!repoCache[key] || repoCache[key].length === 0) {
+				const metaEl = document.getElementById(opts.metaId);
+				const archiveEl = document.getElementById(opts.archiveId);
+				if (metaEl) metaEl.textContent = "Could not load live release info right now.";
+				if (archiveEl) {
+					archiveEl.innerHTML = '<div class="notice"><p>Unable to load archive automatically. Visit <a href="https://github.com/' + escapeHtml(repo) + '/releases" target="_blank" rel="noopener">github.com/' + escapeHtml(repo) + '/releases</a>.</p></div>';
+				}
 			}
 		}
 	}
@@ -1399,21 +1415,29 @@
 		switchTab(initialHash);
 	}
 
-	loadRepoReleases("aidaninvents/WiiTube", "wiitube", {
+	const WIITUBE_OPTS = {
 		preferredAsset: "WiiTube.zip",
 		metaId: "wiitube-latest-meta",
 		btnId: "wiitube-latest-btn",
 		sidebarMetaId: "sidebar-latest-meta",
 		sidebarBtnId: "sidebar-latest-btn",
 		archiveId: "archive-wiitube"
-	});
+	};
 
-	loadRepoReleases("aidaninvents/WiiTube-Channel-Installer", "installer", {
+	const INSTALLER_OPTS = {
 		preferredAsset: null,
 		metaId: "installer-latest-meta",
 		btnId: "installer-latest-btn",
 		archiveId: "archive-installer"
-	});
+	};
+
+	const FALLBACK_WIITUBE = [{"tag_name":"v1.0.6","name":"Wii Tube 1.0.6","draft":false,"prerelease":false,"published_at":"2026-12-22T15:39:11Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.6","body":"wii tube 1.0.6 includes all the real-wii playback fixes (no more Buffering... freeze) plus fixes Download to Storage Media (silent http_request), adds Save to Other Playlist in the `...` menu, shows your private and unlisted videos on your own Videos tab with Edit Title support, adds a `+` upload button next to your name when signed in to upload `.mp4` files from USB/SD directly to YouTube, and adds real Wii USB keyboard typing (`-lwiikeyboard`) in the on-screen keyboard.\r\nupdate directly from settings -\u003e check for updates on your wii, or extract `WiiTube.zip` to the root of your sd card or usb drive (`apps/wiitube/`).\r\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.6/WiiTube.zip"}]},{"tag_name":"v1.0.5.4","name":"Wii Tube 1.0.5.4","draft":false,"prerelease":false,"published_at":"2026-12-22T15:01:31Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.5.4","body":"wii tube 1.0.5.4 removes the `Buffering...` popup from `cache2.c` and the buffering overlay from `mplayer.c` so starting a video does not stall `progressthread`/`guithread` on real wii hardware.\nupdate directly from settings -\u003e check for updates on your wii, or extract `WiiTube.zip` to the root of your sd card or usb drive (`apps/wiitube/`).\n","assets":[{"name":"channel_installer.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.5.4/channel_installer.zip"},{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.5.4/WiiTube.zip"}]},{"tag_name":"v1.0.5.3","name":"Wii Tube 1.0.5.3","draft":false,"prerelease":false,"published_at":"2026-12-22T14:46:34Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.5.3","body":"wii tube 1.0.5.3 disables `yt_cache` on proxy `/stream/` urls (matching v1.0.0 so streams play straight through ram cache without dual-socket or fat32 stalls) and adds an automatic download-then-play fallback inside `LoadNewFile()` if streaming fails.\nupdate directly from settings -\u003e check for updates on your wii, or extract `WiiTube.zip` to the root of your sd card or usb drive (`apps/wiitube/`).\n","assets":[{"name":"channel_installer.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.5.3/channel_installer.zip"},{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.5.3/WiiTube.zip"}]},{"tag_name":"v1.0.5.2","name":"Wii Tube 1.0.5.2","draft":false,"prerelease":false,"published_at":"2026-12-22T05:03:04Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.5.2","body":"wii tube 1.0.5.2 restores the proven 1.0.4.6 playback path (re-enabling progressive sd/usb yt_cache downloading for proxy `/stream/` mp4s, 0.2% initial prefill, and stock `cache2.c` read chunk/sleep timing) plus adds an 8-second stall timeout so buffering never hangs forever on real wii hardware.\nupdate directly from settings -\u003e check for updates on your wii, or extract `WiiTube.zip` to the root of your sd card or usb drive (`apps/wiitube/`).\n","assets":[{"name":"channel_installer.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.5.2/channel_installer.zip"},{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.5.2/WiiTube.zip"}]},{"tag_name":"v1.0.5.1","name":"Wii Tube 1.0.5.1","draft":false,"prerelease":false,"published_at":"2026-12-22T04:40:49Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.5.1","body":"wii tube 1.0.5.1 restores the stock 5mb mem2 layout (moving large http raw buffers into the unused browser pool) to fix playback freezes on real wii hardware, requires h.264 video in the proxy so 144p never falls back to av1, and scrolls long channel names, subscriber counts, and video counts horizontally after a short pause so you can read all of it.\nupdate directly from settings -\u003e check for updates on your wii, or extract `WiiTube.zip` to the root of your sd card or usb drive (`apps/wiitube/`).\n","assets":[{"name":"channel_installer.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.5.1/channel_installer.zip"},{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.5.1/WiiTube.zip"}]},{"tag_name":"v1.0.5","name":"Wii Tube 1.0.5","draft":false,"prerelease":false,"published_at":"2026-12-22T03:18:02Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.5","body":"wii tube 1.0.5 is out with real infinite shorts, a new full-screen channel page with 6 tabs (home, videos, shorts, live, playlists, posts), and a scrollable channel bio dialog.\nit also fixes channel logo and post thumbnails, bumps memory so feeds load cleanly on boot, and adds a `...` menu in the video player with download to storage media, exit video, and private watch later synced to your real youtube account (sign out and back in once to grant playlist permission).\nextract `WiiTube.zip` to the root of your sd card or usb drive (`apps/wiitube/`) and launch from the homebrew channel; `channel_installer.zip` includes the forwarder kit and instructions if you want a wii menu shortcut.\n","assets":[{"name":"channel_installer.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.5/channel_installer.zip"},{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.5/WiiTube.zip"}]},{"tag_name":"v1.0.4.11","name":"Wii Tube 1.0.4.11","draft":false,"prerelease":false,"published_at":"2026-12-21T00:48:23Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.11","body":"This release fixes live proxy streams failing with \"Error loading file\" right after `10% -\u003e 50%` by switching `proxy/server.py` to `HTTP/1.0` via `NoChunkedHandler`, removing `Transfer-Encoding: chunked` so MPlayer receives raw Matroska bytes starting directly at `0x1A45DFA3` (verified by raw socket test). It also updates the Credits dialog opened from the Wii Tube logo to feature Wii Tube and `aidaninvents` at the top while keeping required upstream WiiMC-SS / WiiMC / FFmpeg / libogc / BearSSL attribution below. Wii Tube already runs on a WiiMC-SS-derived engine (`wiiDash()` H.264 deblock skip, `halve_fps` 30 fps hardware VI lock, tiled rendering, and online cache buffering); live on-Wii playback from the updated proxy should be verified after updating.\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.4.11/WiiTube.zip"}]},{"tag_name":"v1.0.4.10","name":"Wii Tube 1.0.4.10","draft":false,"prerelease":false,"published_at":"2026-12-21T00:11:25Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.10","body":"This release rewrites the in-app updater to extract downloaded updates into a sibling `wiitube_new` folder, copy `oauth.cfg`, `settings.xml`, `onlinemedia.xml`, and `restore_points`, atomically swap `apps/wiitube` to `wiitube_old` and `wiitube_new` into `apps/wiitube` (with automatic rollback if the second rename fails and a verified file-copy fallback if FAT32/USB blocks folder rename), and verify the final `boot.dol` size on disk before reporting success. It also deletes leftover `wiitube_old`, `wiitube_new`, and `update.zip` files automatically on the next launch and throttles `ShowProgress()` redraws during downloads to whole-percent changes. Live end-to-end USB/SD folder swapping and cleanup should be verified on a real Wii after copying `v1.0.4.10` once.\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.4.10/WiiTube.zip"}]},{"tag_name":"v1.0.4.9","name":"Wii Tube 1.0.4.9","draft":false,"prerelease":false,"published_at":"2026-12-20T22:54:51Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.9","body":"This release adds instant live proxy streaming (`ffmpeg -c copy -f matroska` piping after a single `extract_info()` call instead of downloading the whole MP4 first), tunes online initial prefill down to `3%` (~240 KB) for faster startup, and adds a 60-second cooldown for blocked/offline proxies in `Auto` mode. It also auto-loads the Recommended feed when opening the app, routes Device Connect exclusively through the public HTTPS Railway relay (`https://wiitube-proxy-production.up.railway.app`) so phones can connect from any network, and adds a full-screen pure black `Loading...` screen with percentage text across all video-launch sites and stream pre-buffering. Railway `/health` and local `ffmpeg` live Matroska start latency (`4.92 s` to first `64 KB`) were verified; full on-Wii playback, remote pairing over cellular, and the new loading screen should be verified after updating.\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.4.9/WiiTube.zip"}]},{"tag_name":"v1.0.4.8","name":"Wii Tube 1.0.4.8","draft":false,"prerelease":false,"published_at":"2026-12-20T21:29:04Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.8","body":"This release fixes the in-app updater failing to download from GitHub by updating `tcp_readln()` in `http.cpp` to drain header lines longer than `2054` bytes (GitHub\u0027s `Content-Security-Policy` header on the `302` redirect is `4203` bytes) instead of aborting as a `404`. It also widens `http_request()` path and request buffers (`2048`/`4096` bytes) for GitHub\u0027s `913`-byte Azure Blob redirect URL, increases the header line limit to `64`, makes `Content-Length:` matching case-insensitive, includes `:port` in non-default `Host:` headers, and surfaces `http_last_error()` in download error messages. Existing `v1.0.4.6`/`v1.0.4.7` installs should copy `v1.0.4.8` manually once, and live in-app downloading on Wii should be verified after updating.\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.4.8/WiiTube.zip"}]},{"tag_name":"v1.0.4.7","name":"Wii Tube 1.0.4.7","draft":false,"prerelease":false,"published_at":"2026-12-20T20:45:39Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.7","body":"This release enables H.264 deblock skipping automatically for `http:` and `https:` streams (defaulting `skipLoop` to on), fixes three missed `https:` online-cache and restore-point checks in MPlayer, and updates the proxy to prefer `\u003c=30 fps` H.264+AAC MP4 streams. It also improves buffering smoothness by raising online stream initial prefill from `0.2%` to `10%` (clamped `5–25%`), fixing `low_cache_loop()` exiting early at `0%`, bumping cache read chunks to `32 KB` and USB/SD background cache buffers to `32 KB` / `128 KB` flush, and lowering `IOS_EAGAIN` retry sleeps to `2 ms`. Boot was verified in Dolphin with no crash or DSI error, and the local proxy stream endpoint was verified; live Wii/Dolphin playback smoothness and hardware 30 fps VI timing should still be verified on console.\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.4.7/WiiTube.zip"}]},{"tag_name":"v1.0.4.6","name":"Wii Tube 1.0.4.6","draft":false,"prerelease":false,"published_at":"2026-12-20T18:43:53Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.6","body":"Wii Tube 1.0.4.6 adds an in-app updater under Settings \u003e Check for Updates that downloads WiiTube.zip, verifies boot.dol, and replaces boot.dol, icon.png, and meta.xml safely without touching oauth.cfg. It fixes the No HTTP reply error on plain HTTP proxy requests by retrying non-blocking EAGAIN reads and sending the port in the Host header. It also fixes the DSI crash by rounding GuiImage RGBA8 allocations to 4x4 tiles, switching solid UI boxes to 4x4 scaled textures, and guarding empty Home browser pointers.\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.4.6/WiiTube.zip"}]},{"tag_name":"v1.0.4.5","name":"Wii Tube 1.0.4.5","draft":false,"prerelease":false,"published_at":"2026-12-20T13:53:44Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.5","body":"Wii Tube 1.0.4.5 removes the duplicate text folder list from YouTube Home so the main canvas stays clean while categories live on the left icon rail and Device Connect sits at the top center. It also shrinks the five compact top-bar icon hitboxes to 24x24 so they do not overlap when pointing with the Wii Remote, and removes the remaining red pixels from the grey divider line. Tested in Dolphin 2603a and ready to extract under apps/wiitube/ on SD or FAT32 USB.\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.4.5/WiiTube.zip"}]},{"tag_name":"v1.0.4.4","name":"Wii Tube 1.0.4.4","draft":false,"prerelease":false,"published_at":"2026-12-20T04:53:06Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.4","body":"Wii Tube 1.0.4.4 fixes the 1.0.4.2 Home crash and missing UI by rendering video card grids inside the main content area while keeping the top bar and left rail visible, and moves Settings up so Check for Updates sits clearly above Go back. It also adds a Test Server button in Settings \u003e Online Media and re-enables seek buttons for /stream/ proxy MP4 URLs. This build was tested in Dolphin 2603a for boot layout and live video browsing, and confirmed AAC audio on the local PC server\u0027s 360p MP4 output.\r\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.4.4/WiiTube.zip"}]},{"tag_name":"v1.0.4.3","name":"Wii Tube 1.0.4.3","draft":false,"prerelease":false,"published_at":"2026-12-20T04:19:29Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.3","body":"Wii Tube 1.0.4.3 adds proxy/Start-WiiTube-Server.bat so you can run the streaming server on your own Windows PC for full-length H.264/AAC MP4 playback over your home network with byte-range seeking. It defaults Proxy Mode to Auto (Proxy to Direct fallback) with a 1 GB temp cache and 2-hour max video duration while keeping all 1.0.4.2 features. Run the batch file on your PC and set Proxy Server in Settings \u003e Online Media to http://YOUR-PC-IP:8080 if your IP differs from the default.\r\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.4.3/WiiTube.zip"}]},{"tag_name":"v1.0.4.2","name":"Wii Tube 1.0.4.2","draft":false,"prerelease":false,"published_at":"2026-12-20T03:57:08Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.2","body":"Wii Tube 1.0.4.2 adds Settings \u003e Check for Updates, fixes the Device Connect dialog text overflow, and upgrades the web remote with Pause/Play, -10s, +10s, and live playback status updates. It also adds a full-screen Channel Profile page with uploaded video cards and redesigns the UI with compact top-bar icons, a centered TV icon, an icon-only left rail, and a grey divider line. Personal oauth.cfg credentials are not included in this public release; keep your own file locally under apps/wiitube/oauth.cfg.\r\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.4.2/WiiTube.zip"}]},{"tag_name":"v1.0.4.1","name":"Wii Tube 1.0.4.1","draft":false,"prerelease":false,"published_at":"2026-12-20T02:54:42Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4.1","body":"Wii Tube 1.0.4.1 loads your real YouTube channel profile picture into the top-right account button when signed in and restores the default icon on Sign Out. It also adds Device Connect, generating a 4-digit TV code that pairs with a phone browser page on the proxy server so you can send videos to your Wii. The official YouTube mobile app\u0027s built-in TV code feature is restricted to certified Smart TVs, so Device Connect uses a web remote instead.\r\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.4.1/WiiTube.zip"}]},{"tag_name":"v1.0.4","name":"Wii Tube 1.0.4","draft":false,"prerelease":false,"published_at":"2026-12-20T02:15:09Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.4","body":"Wii Tube 1.0.4 adds an optional streaming proxy backend in proxy/ and adds Proxy Mode (Off, Auto with Direct fallback, Proxy Only) and Proxy Server URL settings in Settings \u003e Online Media. It also parses JSON error messages on HTTP 429, 502, and 503 responses and extends the 3-section USB/SD cache to handle /stream/ MP4 URLs. Proxy Mode defaults to Off (Direct) so videos do not get blocked if a cloud proxy IP is rate-limited by YouTube.\r\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.4/WiiTube.zip"}]},{"tag_name":"v1.0.3","name":"Wii Tube 1.0.3","draft":false,"prerelease":false,"published_at":"2026-12-19T23:51:57Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.3","body":"Wii Tube 1.0.3 adds a Video Quality selector (144p, 240p, 360p, 480p) and a 3-section USB/SD temporary video cache in Settings \u003e Online Media that buffers streams in the background and deletes temp files when playback ends. It also updates Online Cache Fill % so it applies to HTTPS streams as well as HTTP and MMS. On unsigned YouTube URLs, the server still caps downloads at 1 MB, so selecting 144p or 240p gives longer playback time.\r\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.3/WiiTube.zip"}]},{"tag_name":"v1.0.2","name":"Wii Tube 1.0.2","draft":false,"prerelease":false,"published_at":"2026-12-19T22:28:44Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.2","body":"Wii Tube 1.0.2 fixes missing oauth.cfg on real Wii and USB setups by checking sd1:/, usb1:/, and usb2:/ mount paths, and adds 9.9.9.9 UDP DNS plus net_gethostbyname fallback. It also adds Settings \u003e Version with console type, System Menu version, and IOS details, along with your signed-in channel name beside the top-right profile icon offering Profile and Sign Out. Extract WiiTube.zip to your SD card or FAT32 USB drive under apps/wiitube/ to update.\r\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.2/WiiTube.zip"}]},{"tag_name":"v1.0.1","name":"Wii Tube 1.0.1","draft":false,"prerelease":false,"published_at":"2026-12-19T22:21:04Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.1","body":"Wii Tube 1.0.1 fixes audio demuxing for YouTube adaptive MP4/AAC streams by routing audio/mp4, video/mp4, audio/x-m4a, and audio/aac directly to FFmpeg\u0027s lavf demuxer with MOV fallback. It also prefers the original default audio track (audioIsDefault) over auto-dubbed tracks when a video has multiple languages. Extract WiiTube.zip to your SD card or FAT32 USB drive under apps/wiitube/ to update.\r\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.1/WiiTube.zip"}]},{"tag_name":"v1.0.0","name":"Wii Tube 1.0.0","draft":false,"prerelease":false,"published_at":"2026-12-19T21:20:32Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.0","body":"This is the first full release of Wii Tube, a dark YouTube TV-style media player for Nintendo Wii built as a fork of WiiMC. It adds direct BearSSL TLS 1.2 YouTube browsing and playback, bounded 1 MB Range 206 streaming, live 16:9 thumbnails, top-left search, and optional Google OAuth 2.0 TV device sign-in. Extract WiiTube.zip to your SD card or FAT32 USB drive under apps/wiitube/ to run it from the Homebrew Channel or Dolphin.\r\n","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/v1.0.0/WiiTube.zip"}]},{"tag_name":"Pre-release","name":"Pre-release","draft":false,"prerelease":true,"published_at":"2026-12-19T16:08:45Z","html_url":"https://github.com/aidaninvents/WiiTube/releases/tag/Pre-release","body":"","assets":[{"name":"WiiTube.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube/releases/download/Pre-release/WiiTube.zip"}]}];
+	const FALLBACK_INSTALLER = [{"tag_name":"v1.2.2","name":"Wii Tube Channel Installer v1.2.2","draft":false,"prerelease":false,"published_at":"2026-12-24T23:06:12Z","html_url":"https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/tag/v1.2.2","body":"Embeds final Wii_Tube_-_WTUB.wad (1,123,136 B, Title ID WTUB, 558KB WiiTube-branded forwarder, fixed 592x128 banner and animated icon with Wii hand cursor).","assets":[{"name":"WiiTubeChannelInstaller.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/download/v1.2.2/WiiTubeChannelInstaller.zip"}]},{"tag_name":"v1.2.1","name":"Wii Tube Channel Installer v1.2.1","draft":false,"prerelease":false,"published_at":"2026-12-24T19:12:58Z","html_url":"https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/tag/v1.2.1","body":"Embeds updated Wii_Tube_-_WTUB.wad (with the new 558KB WiiTube-branded forwarder) and handles 16-byte padded last-content tails safely.","assets":[{"name":"WiiTubeChannelInstaller.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/download/v1.2.1/WiiTubeChannelInstaller.zip"}]},{"tag_name":"v1.2.0","name":"Wii Tube Channel Installer v1.2.0","draft":false,"prerelease":false,"published_at":"2026-12-24T19:02:59Z","html_url":"https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/tag/v1.2.0","body":"Fixes ES_AddTicket being blocked by stock IOS58 using in-memory AHBPROT runtime IOS patching (libruntimeiospatch) + \u003cahb_access/\u003e + \u003cno_ios_reload/\u003e. Also supports loading an updated WTUB WAD from sd:/wad/Wii_Tube.wad (or usb:/wad/Wii_Tube.wad) while strictly enforcing Title ID WTUB and vWii brick protection.","assets":[{"name":"WiiTubeChannelInstaller.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/download/v1.2.0/WiiTubeChannelInstaller.zip"}]},{"tag_name":"v1.1.0","name":"Wii Tube Channel Installer 1.1.0","draft":false,"prerelease":false,"published_at":"2026-12-24T05:17:52Z","html_url":"https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/tag/v1.1.0","body":"**1-Click Wii Tube Channel Installer (`v1.1.0`)** — embeds `Wii Tube - WTUB.wad` directly inside `boot.dol`!\r\n\r\n### Features\r\n- **No extra `sd:/wad/` file needed** — embeds your `WTUB` forwarder WAD (`1,256,960` bytes, `IOS58`) straight inside `boot.dol`\r\n- **1-click install** with `[A]`/`[B]` confirmation, then option to **reboot straight to the Wii Menu**\r\n- **Uninstall** option for `WTUB` (leaves your SD/USB Wii Tube app untouched)\r\n- **Original Wii only** — automatically detects and blocks **Wii U (vWii)** to prevent bricks\r\n- Verifies Title ID matches **`WTUB`** (`0x0001000157545542`) before installing\r\n\r\n### Checksum (SHA-256)\r\n- `WiiTubeChannelInstaller.zip` (`1478104` bytes): `34ff7d5b48306d1eaf0f3577519206ac75e56eb8a32f07df1027e0a93e4de868`\r\n\r\n### Safety Reminder\r\nAlways have **BootMii** and **Priiloader** installed on your Wii before installing any channel WAD. Test in **Dolphin** first!","assets":[{"name":"WiiTubeChannelInstaller.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/download/v1.1.0/WiiTubeChannelInstaller.zip"}]},{"tag_name":"v1.0.1","name":"Wii Tube Channel Installer 1.0.1","draft":false,"prerelease":false,"published_at":"2026-12-22T21:58:48Z","html_url":"https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/tag/v1.0.1","body":"Added full **USB storage support** to **Wii Tube Channel Installer**.\n\n### What\u0027s New in v1.0.1\n- Explicit `fatMountSimple(sd, \u0026__io_wiisd)` and `fatMountSimple(usb, \u0026__io_usbstorage)` with a 250ms retry for slow-waking USB drives under IOS58\n- Live `Storage: SD Ready | USB Ready` status line on the main screen\n- Press **[1]** (Wii Remote) or **[X]** (GameCube Controller) to refresh SD/USB mounts anytime\n- Checks `sd:/`, `usb:/`, and `usb1:/` for both `apps/wiitube/boot.dol` and `wad/WiiTube_Forwarder_WTUB.wad`\n\n### SHA-256\n- `WiiTubeChannelInstaller.zip` (`221941` bytes): `8cd6d67cd7cbdb11224b7e5580e22afe6808392a792572b8616a6a863a5a4711`\n\n### Safety Reminder\nOriginal Wii only (automatically blocks Wii U vWii). Always have **BootMii** and **Priiloader** installed first.","assets":[{"name":"WiiTubeChannelInstaller.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/download/v1.0.1/WiiTubeChannelInstaller.zip"}]},{"tag_name":"v1.0.0","name":"Wii Tube Channel Installer 1.0.0","draft":false,"prerelease":false,"published_at":"2026-12-22T21:15:25Z","html_url":"https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/tag/v1.0.0","body":"Initial release of **Wii Tube Channel Installer** — a standalone Homebrew Channel app to safely install or uninstall the Wii Tube Forwarder Channel (`WTUB`).\n\n### Features\n- **Original Wii only** — automatically detects and blocks Wii U vWii to prevent bricks\n- Verifies that any WAD being installed matches Title ID `WTUB` (`0x0001000157545542`)\n- Checks Wii Tube (`sd:/apps/wiitube/boot.dol` / `usb:/apps/wiitube/boot.dol`) and `WTUB` channel status\n- Install / Uninstall with explicit `[A]` / `[B]` confirmation\n- Contains **no Wii Common Key** (IOS performs all content decryption natively)\n\n### Contents\n- `apps/wiitube-installer/boot.dol` (`447,328` bytes)\n- `apps/wiitube-installer/icon.png` (`3,085` bytes)\n- `apps/wiitube-installer/meta.xml` (`571` bytes)\n\n### SHA-256\n- `WiiTubeChannelInstaller.zip`: `c4a2d61d0cdc46d3c54646de98d55b74de25135023e384a491d7f38a70cca2a0`\n\n### Safety Reminder\nAlways have **BootMii** and **Priiloader** installed before installing any channel WAD to your Wii NAND. Place your Dolphin-verified `WiiTube_Forwarder_WTUB.wad` at `sd:/wad/WiiTube_Forwarder_WTUB.wad`.","assets":[{"name":"WiiTubeChannelInstaller.zip","browser_download_url":"https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/download/v1.0.0/WiiTubeChannelInstaller.zip"}]}];
+	if (typeof FALLBACK_WIITUBE !== "undefined") applyRepoReleases("wiitube", FALLBACK_WIITUBE, WIITUBE_OPTS);
+	if (typeof FALLBACK_INSTALLER !== "undefined") applyRepoReleases("installer", FALLBACK_INSTALLER, INSTALLER_OPTS);
+
+	loadRepoReleases("aidaninvents/WiiTube", "wiitube", WIITUBE_OPTS);
+	loadRepoReleases("aidaninvents/WiiTube-Channel-Installer", "installer", INSTALLER_OPTS);
 })();
 </script>
 </body>
