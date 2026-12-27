@@ -355,6 +355,16 @@
       font-size: 0.86rem;
     }
 
+    .pre-badge {
+      font-size: 0.75rem;
+      color: #ffb74d;
+      background: rgba(255, 183, 77, 0.14);
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
     .status-note {
       color: var(--muted);
       font-size: 0.95rem;
@@ -466,7 +476,7 @@
         </div>
         <div class="card">
           <h3>Always Up to Date</h3>
-          <p>Download titles and <code>WiiTube.zip</code> links pull automatically from GitHub Releases whenever a new version drops.</p>
+          <p>Download titles and <code>WiiTube.zip</code> links pull automatically from stable GitHub Releases whenever a new version drops.</p>
         </div>
       </div>
     </section>
@@ -493,248 +503,3 @@
 
       <h3 style="margin-top:36px; font-size:1.35rem;">Quick Setup</h3>
       <div class="steps">
-        <div class="step">
-          <div class="step-num">1</div>
-          <div>
-            <h3>Extract WiiTube.zip</h3>
-            <p>Download <code>WiiTube.zip</code> from the Downloads tab and extract it to <code>/apps/wiitube/</code> on your SD card or USB drive.</p>
-          </div>
-        </div>
-        <div class="step">
-          <div class="step-num">2</div>
-          <div>
-            <h3>Launch via Homebrew Channel</h3>
-            <p>Insert your SD card or USB drive into your Wii, open the Homebrew Channel, and launch <strong>Wii Tube</strong> (or run the Channel Installer to add a Wii Menu forwarder).</p>
-          </div>
-        </div>
-        <div class="step">
-          <div class="step-num">3</div>
-          <div>
-            <h3>Optional Proxy or Account Sign-In</h3>
-            <p>Run <code>Start-WiiTube-Server.bat</code> on your PC for local proxy streaming, then enter your server address in Settings and hit <strong>Test Server</strong>.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- DOWNLOADS -->
-    <section id="downloads" class="page-section">
-      <h2 class="section-title">Downloads</h2>
-      <p class="section-subtitle">Automatically pulled from the latest releases on GitHub.</p>
-
-      <div class="download-grid">
-        <!-- Wii Tube Latest -->
-        <div class="download-card">
-          <div>
-            <span class="download-tag">Homebrew App</span>
-            <h3 class="download-title" id="wiitube-latest-title">Wii Tube (Loading...)</h3>
-            <p class="download-meta" id="wiitube-latest-meta">
-              Checking <code>aidaninvents/wiitube</code> for the latest release...
-            </p>
-          </div>
-          <div class="download-actions">
-            <a id="wiitube-latest-btn" href="https://github.com/aidaninvents/wiitube/releases/latest" class="btn btn-primary" target="_blank" rel="noopener">
-              Download WiiTube.zip
-            </a>
-            <a href="https://github.com/aidaninvents/wiitube/releases" class="btn btn-secondary" target="_blank" rel="noopener">
-              Release Notes
-            </a>
-          </div>
-        </div>
-
-        <!-- Wii Tube Channel Installer Latest -->
-        <div class="download-card">
-          <div>
-            <span class="download-tag">Wii Menu Channel</span>
-            <h3 class="download-title" id="installer-latest-title">Wii Tube Channel Installer (Loading...)</h3>
-            <p class="download-meta" id="installer-latest-meta">
-              Checking <code>aidaninvents/WiiTube-Channel-Installer</code> for the latest release...
-            </p>
-          </div>
-          <div class="download-actions">
-            <a id="installer-latest-btn" href="https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/latest" class="btn btn-primary" target="_blank" rel="noopener">
-              Download Installer
-            </a>
-            <a href="https://github.com/aidaninvents/WiiTube-Channel-Installer/releases" class="btn btn-secondary" target="_blank" rel="noopener">
-              Release Notes
-            </a>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ARCHIVE -->
-    <section id="archive" class="page-section">
-      <h2 class="section-title">Release Archive</h2>
-      <p class="section-subtitle">Browse and download current and previous versions of Wii Tube and the Channel Installer.</p>
-
-      <div class="archive-group">
-        <h3>Wii Tube Releases</h3>
-        <div class="archive-list" id="archive-wiitube">
-          <div class="status-note">Loading Wii Tube archive from GitHub...</div>
-        </div>
-      </div>
-
-      <div class="archive-group">
-        <h3>Wii Tube Channel Installer Releases</h3>
-        <div class="archive-list" id="archive-installer">
-          <div class="status-note">Loading Channel Installer archive from GitHub...</div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer>
-    <div class="container">
-      <p>Wii Tube · Unofficial Nintendo Wii homebrew project · Not affiliated with Nintendo or YouTube.</p>
-    </div>
-  </footer>
-
-  <script>
-    // Tab switching
-    const navButtons = document.querySelectorAll("[data-tab]");
-    const sections = document.querySelectorAll(".page-section");
-
-    function switchTab(tabId) {
-      sections.forEach((sec) => {
-        sec.classList.toggle("active", sec.id === tabId);
-      });
-      document.querySelectorAll(".nav-btn").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.tab === tabId);
-      });
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-
-    navButtons.forEach((el) => {
-      el.addEventListener("click", (e) => {
-        e.preventDefault();
-        switchTab(el.dataset.tab);
-      });
-    });
-
-    // Helper: pick WiiTube.zip asset first, otherwise first .zip, otherwise release html_url
-    function pickDownloadAsset(release, preferredName) {
-      const assets = Array.isArray(release.assets) ? release.assets : [];
-      if (preferredName) {
-        const exact = assets.find((a) => a.name.toLowerCase() === preferredName.toLowerCase());
-        if (exact) return { url: exact.browser_download_url, name: exact.name };
-      }
-      const anyZip = assets.find((a) => a.name.toLowerCase().endsWith(".zip"));
-      if (anyZip) return { url: anyZip.browser_download_url, name: anyZip.name };
-      if (assets.length > 0) return { url: assets[0].browser_download_url, name: assets[0].name };
-      return { url: release.html_url, name: "View Release" };
-    }
-
-    function formatDate(iso) {
-      if (!iso) return "";
-      const d = new Date(iso);
-      return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-    }
-
-    function renderArchive(containerId, releases, preferredAsset) {
-      const container = document.getElementById(containerId);
-      if (!releases || releases.length === 0) {
-        container.innerHTML = `<div class="status-note">No releases found yet.</div>`;
-        return;
-      }
-
-      container.innerHTML = releases
-        .map((rel) => {
-          const title = rel.name || rel.tag_name;
-          const date = formatDate(rel.published_at);
-          const asset = pickDownloadAsset(rel, preferredAsset);
-          return `
-            <div class="archive-item">
-              <div class="archive-info">
-                <h4>${escapeHtml(title)}</h4>
-                <div class="archive-date">Tag: <code>${escapeHtml(rel.tag_name)}</code> · Released ${escapeHtml(date)}</div>
-              </div>
-              <div class="download-actions">
-                <a href="${escapeAttr(asset.url)}" class="btn btn-primary btn-sm" target="_blank" rel="noopener">
-                  Download ${escapeHtml(asset.name)}
-                </a>
-                <a href="${escapeAttr(rel.html_url)}" class="btn btn-secondary btn-sm" target="_blank" rel="noopener">
-                  Notes
-                </a>
-              </div>
-            </div>
-          `;
-        })
-        .join("");
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-    }
-
-    function escapeAttr(str) {
-      return escapeHtml(str);
-    }
-
-    async function loadRepoReleases(repo, options) {
-      const apiUrl = `https://api.github.com/repos/${repo}/releases`;
-      try {
-        const res = await fetch(apiUrl);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const releases = await res.json();
-        if (!Array.isArray(releases) || releases.length === 0) {
-          throw new Error("No releases");
-        }
-
-        const latest = releases[0];
-        const title = latest.name || latest.tag_name;
-        const asset = pickDownloadAsset(latest, options.preferredAsset);
-
-        document.getElementById(options.titleId).textContent = title;
-        document.getElementById(options.metaId).innerHTML =
-          `Tag: <code>${escapeHtml(latest.tag_name)}</code> · Released ${escapeHtml(formatDate(latest.published_at))}`;
-
-        const btn = document.getElementById(options.btnId);
-        btn.href = asset.url;
-        btn.textContent = `Download ${asset.name}`;
-
-        if (options.heroBadgeId) {
-          document.getElementById(options.heroBadgeId).textContent = `Latest Release · ${title}`;
-        }
-
-        renderArchive(options.archiveId, releases, options.preferredAsset);
-      } catch (err) {
-        document.getElementById(options.titleId).textContent = options.fallbackTitle;
-        document.getElementById(options.metaId).innerHTML =
-          `Could not load live release info right now. Use the button below to grab the latest release on GitHub.`;
-        if (options.heroBadgeId) {
-          document.getElementById(options.heroBadgeId).textContent = "Latest Release · GitHub";
-        }
-        document.getElementById(options.archiveId).innerHTML =
-          `<div class="status-note">Unable to load archive automatically. Visit <a href="https://github.com/${repo}/releases" target="_blank" rel="noopener">github.com/${repo}/releases</a>.</div>`;
-      }
-    }
-
-    // Load both repositories
-    loadRepoReleases("aidaninvents/wiitube", {
-      preferredAsset: "WiiTube.zip",
-      titleId: "wiitube-latest-title",
-      metaId: "wiitube-latest-meta",
-      btnId: "wiitube-latest-btn",
-      heroBadgeId: "hero-latest-badge",
-      archiveId: "archive-wiitube",
-      fallbackTitle: "Wii Tube (Latest)"
-    });
-
-    loadRepoReleases("aidaninvents/WiiTube-Channel-Installer", {
-      preferredAsset: null,
-      titleId: "installer-latest-title",
-      metaId: "installer-latest-meta",
-      btnId: "installer-latest-btn",
-      heroBadgeId: null,
-      archiveId: "archive-installer",
-      fallbackTitle: "Wii Tube Channel Installer (Latest)"
-    });
-  </script>
-</body>
-</html>
