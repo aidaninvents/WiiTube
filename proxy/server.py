@@ -160,7 +160,7 @@ def _get_fast_ydl(max_h: int) -> yt_dlp.YoutubeDL:
             f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}]+bestaudio[ext=m4a]/"
             f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}]/"
             f"best[ext=mp4][height<={max_h}]/"
-            f"bestvideo[ext=mp4][height<=360]+bestaudio[ext=m4a]/best[ext=mp4]"
+            f"bestvideo[ext=mp4][height<=360]+bestaudio[ext=m4a]/best[ext=mp4]/bestvideo+bestaudio/best"
         )
         ydl = yt_dlp.YoutubeDL(_with_cookies({
             "quiet": True,
@@ -631,7 +631,7 @@ def _extract_live_streams(video_id: str, quality: str) -> tuple[dict | None, str
             f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}]/"
             f"best[ext=mp4][height<={max_h}]/"
             f"best[protocol*=m3u8]/"
-            f"bestvideo[ext=mp4][height<=360]+bestaudio[ext=m4a]/best[ext=mp4]"
+            f"bestvideo[ext=mp4][height<=360]+bestaudio[ext=m4a]/best[ext=mp4]/bestvideo+bestaudio/best"
         )
         ydl_opts = {
             "quiet": True,
