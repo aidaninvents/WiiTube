@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-28T00:24:15.092605Z",
+  "updatedAt": "2026-12-28T01:32:21.983717Z",
   "hasIssuesEnabled": true,
   "faqs": [
     {
@@ -13,5 +13,21 @@
       "url": "https://github.com/aidaninvents/WiiTube/discussions/2"
     }
   ],
-  "issues": []
+  "issues": [
+    {
+      "source": "issue",
+      "number": 3,
+      "title": "DOWNLOADS DONT WORK",
+      "state": "open",
+      "author": "aidaninvents",
+      "createdAt": "2026-12-28T01:32:04Z",
+      "updatedAt": "2026-12-28T01:32:04Z",
+      "labels": [],
+      "fixedIn": null,
+      "ownerReply": "",
+      "ownerReplyBy": "",
+      "ownerReplyAt": "",
+      "url": "https://github.com/aidaninvents/WiiTube/issues/3"
+    }
+  ]
 }
