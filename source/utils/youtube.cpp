@@ -1016,6 +1016,19 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
     id11[11] = 0;
     strcpy(g_current_video_id, id11);
 
+    /* Default video playback uses RiiTube (plain HTTP, full-length WiiMC stream).
+     * Custom LAN proxies (e.g. http://192.168.x.x:8787) still take priority when set. */
+    bool is_default_railway = (!WiiSettings.ytProxyUrl[0] ||
+        strstr(WiiSettings.ytProxyUrl, "wiitube-proxy-production.up.railway.app") != NULL);
+    if (WiiSettings.ytUseProxy > 0 && is_default_railway)
+    {
+        snprintf(out->videoUrl, sizeof(out->videoUrl),
+                 "http://riitube.rc24.xyz/video/wii/?q=%s", id11);
+        strncpy(out->userAgent, "WiiTube/" APPVERSION, sizeof(out->userAgent) - 1);
+        out->audioUrl[0] = 0;
+        return true;
+    }
+
     /* ytUseProxy: 0 = Off (Direct), 1 = Auto (Proxy -> Direct fallback), 2 = Proxy Only */
     static u64 g_proxy_cooldown_until_ms = 0;
     u64 now_ms = ticks_to_millisecs(gettime());
