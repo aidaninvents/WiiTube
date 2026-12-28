@@ -141,8 +141,9 @@ _COOKIEFILE = _init_cookiefile()
 
 
 def _with_cookies(opts: dict) -> dict:
+    opts = dict(opts)
+    opts.setdefault("js_runtimes", {"node": {}})
     if _COOKIEFILE:
-        opts = dict(opts)
         opts["cookiefile"] = _COOKIEFILE
     return opts
 
