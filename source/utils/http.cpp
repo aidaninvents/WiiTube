@@ -499,8 +499,11 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 	int linecount;
 	g_http_last_error[0] = 0;
 
-	if(maxsize > MAX_SIZE)
+	if(buffer != NULL && maxsize > MAX_SIZE)
+	{
+		snprintf(g_http_last_error, sizeof(g_http_last_error), "Download too large for memory");
 		return 0;
+	}
 
 	if (url == NULL || (hfile == NULL && buffer == NULL))
 		return 0;
