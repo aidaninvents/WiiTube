@@ -996,6 +996,8 @@
 					<p>Each point release (<code>v1.0.4.x</code>) focused on fixing specific bugs as they came up, and the <code>v1.0.4</code> line was actively used for testing on real Wii hardware and Dolphin Emulator before everything was rolled into a larger release.</p>
 				</article>
 
+				<div id="faq-community-list"></div>
+
 				<hr>
 
 				<h2>Submit a Question</h2>
@@ -1020,9 +1022,10 @@
 				<h1 class="page-title">Issues &amp; Bug Reports</h1>
 				<p>Track open issues, check quick troubleshooting fixes, or submit a bug report.</p>
 
-				<h2>Open Issues on GitHub</h2>
+				<h2>Issues &amp; Bug Tracker</h2>
+				<p><small>Questions and bugs sync automatically from GitHub. Reply on GitHub with <code>Fixed in vX.Y.Z</code> (or add a version label) and the site will display the fix badge automatically.</small></p>
 				<div id="issues-list">
-					<div class="notice"><p>Checking GitHub Issues status...</p></div>
+					<div class="notice"><p>Loading issues...</p></div>
 				</div>
 
 				<hr>
@@ -1569,37 +1572,125 @@
 		});
 	}
 
-	// GitHub Issues loader (automatically displays issues if enabled on the repo)
+	// Community sync (answered Q&A Discussions -> FAQ, Issues & [Bug] Discussions -> Issues)
 	let githubIssuesEnabled = false;
+
+	function renderCommunityFaqs(faqs) {
+		const container = document.getElementById("faq-community-list");
+		if (!container) return;
+		if (!Array.isArray(faqs) || faqs.length === 0) {
+			container.innerHTML = "";
+			return;
+		}
+		container.innerHTML = faqs.map(function (item) {
+			const date = formatDate(item.answeredAt);
+			return (
+				'<article class="entry">' +
+					'<header class="entry-header">' +
+						'<h3 style="margin-top:0.5rem;">' + escapeHtml(item.question) + '</h3>' +
+						'<p class="entry-meta">' +
+							'<span>Asked by ' + escapeHtml(item.askedBy || "community") + '</span>' +
+							'<span>Answered by <strong>' + escapeHtml(item.answeredBy || "aidaninvents") + '</strong>' + (date ? ' on ' + escapeHtml(date) : '') + '</span>' +
+							'<a href="' + escapeHtml(item.url) + '" target="_blank" rel="noopener">View / Reply on GitHub</a>' +
+						'</p>' +
+					'</header>' +
+					'<div class="entry-content">' + renderReleaseBody(item.answer) + '</div>' +
+				'</article>'
+			);
+		}).join("");
+	}
+
+	function renderCommunityIssues(issues, hasIssues) {
+		const container = document.getElementById("issues-list");
+		if (!container) return;
+		if (!Array.isArray(issues) || issues.length === 0) {
+			container.innerHTML = hasIssues
+				? '<div class="notice"><p>No issues reported yet. Use the form below to report a bug.</p></div>'
+				: '<div class="notice"><p>No bug reports yet. Reports submitted below appear here automatically once synced from GitHub Discussions.</p></div>';
+			return;
+		}
+		container.innerHTML = issues.map(function (iss) {
+			const isClosed = (iss.state || "").toLowerCase() === "closed";
+			const stateBadge = isClosed
+				? '<span class="pre-badge">Closed</span>'
+				: '<span class="pre-badge" style="background:var(--blue);color:#fff;border-color:var(--blue-deep);">Open</span>';
+			const fixedBadge = iss.fixedIn
+				? '<span class="pre-badge" style="background:var(--heading);color:var(--panel);border-color:var(--heading);">Fixed in ' + escapeHtml(iss.fixedIn) + '</span>'
+				: "";
+			const replyHtml = iss.ownerReply
+				? '<blockquote><p><strong>' + escapeHtml(iss.ownerReplyBy || "aidaninvents") + ' replied' + (iss.ownerReplyAt ? ' (' + escapeHtml(formatDate(iss.ownerReplyAt)) + ')' : '') + ':</strong></p>' + renderReleaseBody(iss.ownerReply) + '</blockquote>'
+				: "";
+			const date = formatDate(iss.createdAt);
+			const sourceLabel = iss.source === "discussion" ? "Discussion" : "Issue";
+			return (
+				'<article class="entry">' +
+					'<header class="entry-header">' +
+						'<h3 style="margin-top:0.5rem;">' +
+							'<a href="' + escapeHtml(iss.url) + '" target="_blank" rel="noopener">#' + escapeHtml(iss.number) + ' ' + escapeHtml(iss.title) + '</a>' +
+							stateBadge + fixedBadge +
+						'</h3>' +
+						'<p class="entry-meta">' +
+							'<span>' + escapeHtml(sourceLabel) + ' by ' + escapeHtml(iss.author || "community") + (date ? ' &middot; ' + escapeHtml(date) : '') + '</span>' +
+							'<a href="' + escapeHtml(iss.url) + '" target="_blank" rel="noopener">Write Back / View Thread</a>' +
+						'</p>' +
+					'</header>' +
+					replyHtml +
+				'</article>'
+			);
+		}).join("");
+	}
+
+	async function loadCommunityData() {
+		let synced = null;
+		try {
+			const res = await fetch("data/community.json?t=" + Date.now());
+			if (res.ok) {
+				synced = await res.json();
+				githubIssuesEnabled = Boolean(synced.hasIssuesEnabled);
+				renderCommunityFaqs(synced.faqs || []);
+				renderCommunityIssues(synced.issues || [], githubIssuesEnabled);
+			}
+		} catch (err) {
+			// Fall through to live issues check
+		}
+		if (!synced) {
+			await loadRepoIssues();
+		}
+	}
+
 	async function loadRepoIssues() {
 		const container = document.getElementById("issues-list");
 		if (!container) return;
 		try {
-			const res = await fetch("https://api.github.com/repos/aidaninvents/WiiTube/issues?state=open&per_page=20");
+			const res = await fetch("https://api.github.com/repos/aidaninvents/WiiTube/issues?state=all&per_page=20");
 			if (res.status === 410 || res.status === 404) {
 				githubIssuesEnabled = false;
-				container.innerHTML = '<div class="notice"><p>GitHub Issues are currently disabled on this repo. Use <a href="https://github.com/aidaninvents/WiiTube/discussions" target="_blank" rel="noopener">GitHub Discussions</a> or the bug report form below to report problems.</p></div>';
+				container.innerHTML = '<div class="notice"><p>GitHub Issues are currently disabled on this repo. Use <a href="https://github.com/aidaninvents/WiiTube/discussions" target="_blank" rel="noopener">GitHub Discussions</a> or the bug report form below.</p></div>';
 				return;
 			}
 			if (!res.ok) throw new Error("HTTP " + res.status);
 			const items = await res.json();
-			const issues = (Array.isArray(items) ? items : []).filter(function (i) { return !i.pull_request; });
+			const issues = (Array.isArray(items) ? items : []).filter(function (i) { return !i.pull_request; }).map(function (iss) {
+				const labels = (iss.labels || []).map(function (l) { return l.name || ""; });
+				let fixedIn = null;
+				for (let k = 0; k < labels.length; k++) {
+					const m = labels[k].match(/^(?:fixed[- ]?in[- ]?)?(v?\d+\.\d+(?:\.\d+)*)$/i);
+					if (m) { fixedIn = m[1].startsWith("v") ? m[1] : "v" + m[1]; break; }
+				}
+				return {
+					source: "issue",
+					number: iss.number,
+					title: iss.title,
+					state: iss.state,
+					author: iss.user ? iss.user.login : "community",
+					createdAt: iss.created_at,
+					fixedIn: fixedIn,
+					ownerReply: "",
+					url: iss.html_url
+				};
+			});
 			githubIssuesEnabled = true;
-			if (issues.length === 0) {
-				container.innerHTML = '<div class="notice"><p>No open issues right now! If you hit a bug, report it below.</p></div>';
-				return;
-			}
-			const rows = issues.map(function (iss) {
-				const date = formatDate(iss.created_at);
-				return (
-					'<tr>' +
-						'<td><a href="' + escapeHtml(iss.html_url) + '" target="_blank" rel="noopener"><strong>#' + escapeHtml(iss.number) + ' ' + escapeHtml(iss.title) + '</strong></a></td>' +
-						'<td>' + escapeHtml(iss.user ? iss.user.login : "unknown") + '</td>' +
-						'<td>' + escapeHtml(date || "—") + '</td>' +
-					'</tr>'
-				);
-			}).join("");
-			container.innerHTML = '<div class="table-scroll"><table><thead><tr><th>Issue</th><th>Author</th><th>Opened</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+			renderCommunityIssues(issues, true);
 		} catch (err) {
 			container.innerHTML = '<div class="notice"><p>Could not load issues right now. Check <a href="https://github.com/aidaninvents/WiiTube/discussions" target="_blank" rel="noopener">GitHub Discussions</a> or submit a report below.</p></div>';
 		}
@@ -1639,7 +1730,7 @@
 		});
 	}
 
-	loadRepoIssues();
+	loadCommunityData();
 
 	// Load initial hash tab if provided
 	const initialHash = (location.hash || "").replace(/^#/, "");

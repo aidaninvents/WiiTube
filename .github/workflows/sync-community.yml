@@ -1,0 +1,240 @@
+name: Sync FAQ & Issues
+
+on:
+  discussion:
+    types: [created, edited, deleted, answered, unanswered, labeled, unlabeled, closed, reopened]
+  discussion_comment:
+    types: [created, edited, deleted]
+  issues:
+    types: [opened, edited, deleted, closed, reopened, labeled, unlabeled, milestoned, demilestoned]
+  issue_comment:
+    types: [created, edited, deleted]
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: read
+  discussions: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch answered Q&A Discussions and Issues
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request, datetime
+
+          repo = os.environ["REPO"]
+          owner, name = repo.split("/", 1)
+          token = os.environ["GH_TOKEN"]
+
+          def graphql(query, variables):
+              req = urllib.request.Request(
+                  "https://api.github.com/graphql",
+                  data=json.dumps({"query": query, "variables": variables}).encode(),
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Content-Type": "application/json",
+                      "User-Agent": "wiitube-community-sync",
+                  },
+              )
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.loads(resp.read().decode())
+
+          FIXED_RE = re.compile(r"\bfixed\s+(?:in|by|as\s+of)\s+(v?\d+\.\d+(?:\.\d+)*)\b", re.I)
+          LABEL_VER_RE = re.compile(r"^(?:fixed[- ]?in[- ]?)?(v?\d+\.\d+(?:\.\d+)*)$", re.I)
+
+          def extract_fixed_version(labels, milestone_title, texts):
+              for lbl in labels:
+                  m = LABEL_VER_RE.match(lbl.strip())
+                  if m:
+                      v = m.group(1)
+                      return v if v.startswith("v") else "v" + v
+              if milestone_title:
+                  m = LABEL_VER_RE.match(milestone_title.strip())
+                  if m:
+                      v = m.group(1)
+                      return v if v.startswith("v") else "v" + v
+              for t in texts:
+                  if not t:
+                      continue
+                  m = FIXED_RE.search(t)
+                  if m:
+                      v = m.group(1)
+                      return v if v.startswith("v") else "v" + v
+              return None
+
+          query = """
+          query($owner:String!, $name:String!) {
+            repository(owner:$owner, name:$name) {
+              hasIssuesEnabled
+              discussions(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
+                nodes {
+                  number
+                  title
+                  body
+                  url
+                  createdAt
+                  updatedAt
+                  closed
+                  author { login }
+                  category { slug name }
+                  labels(first: 10) { nodes { name } }
+                  answer {
+                    body
+                    createdAt
+                    author { login }
+                  }
+                  comments(last: 15) {
+                    nodes {
+                      body
+                      createdAt
+                      author { login }
+                    }
+                  }
+                }
+              }
+              issues(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
+                nodes {
+                  number
+                  title
+                  body
+                  url
+                  state
+                  createdAt
+                  updatedAt
+                  closedAt
+                  author { login }
+                  milestone { title }
+                  labels(first: 10) { nodes { name } }
+                  comments(last: 15) {
+                    nodes {
+                      body
+                      createdAt
+                      author { login }
+                    }
+                  }
+                }
+              }
+            }
+          }
+          """
+
+          data = graphql(query, {"owner": owner, "name": name})
+          if "errors" in data:
+              print("GraphQL warnings/errors:", json.dumps(data["errors"]))
+          repo_data = (data.get("data") or {}).get("repository") or {}
+
+          faqs = []
+          issues_out = []
+
+          discussions = ((repo_data.get("discussions") or {}).get("nodes")) or []
+          for d in discussions:
+              if not d:
+                  continue
+              cat = (d.get("category") or {}).get("slug", "")
+              labels = [l["name"] for l in ((d.get("labels") or {}).get("nodes") or []) if l]
+              comments = ((d.get("comments") or {}).get("nodes")) or []
+              owner_replies = [c for c in comments if c and (c.get("author") or {}).get("login", "").lower() == owner.lower()]
+              marked_answer = d.get("answer")
+
+              # Answered Q&A discussions appear in the FAQ tab
+              if cat == "q-a" and (marked_answer or owner_replies):
+                  ans_node = marked_answer or owner_replies[-1]
+                  faqs.append({
+                      "number": d["number"],
+                      "question": d["title"],
+                      "details": (d.get("body") or "").strip(),
+                      "answer": (ans_node.get("body") or "").strip(),
+                      "answeredBy": (ans_node.get("author") or {}).get("login") or owner,
+                      "askedBy": (d.get("author") or {}).get("login") or "community",
+                      "answeredAt": ans_node.get("createdAt") or d.get("updatedAt"),
+                      "url": d["url"],
+                  })
+
+              # Discussions tagged/titled as [Bug] or bug label appear in Issues tab
+              is_bug = any(l.lower() == "bug" for l in labels) or d.get("title", "").lower().startswith("[bug]")
+              if is_bug:
+                  texts = [c.get("body") for c in owner_replies] + ([marked_answer.get("body")] if marked_answer else [])
+                  fixed_ver = extract_fixed_version(labels, None, texts)
+                  last_reply = owner_replies[-1] if owner_replies else (marked_answer or None)
+                  issues_out.append({
+                      "source": "discussion",
+                      "number": d["number"],
+                      "title": d["title"],
+                      "state": "closed" if d.get("closed") or marked_answer else "open",
+                      "author": (d.get("author") or {}).get("login") or "community",
+                      "createdAt": d.get("createdAt"),
+                      "updatedAt": d.get("updatedAt"),
+                      "labels": labels,
+                      "fixedIn": fixed_ver,
+                      "ownerReply": (last_reply.get("body") or "").strip() if last_reply else "",
+                      "ownerReplyBy": ((last_reply.get("author") or {}).get("login") or owner) if last_reply else "",
+                      "ownerReplyAt": last_reply.get("createdAt") if last_reply else "",
+                      "url": d["url"],
+                  })
+
+          # Real GitHub Issues (when enabled)
+          gh_issues = ((repo_data.get("issues") or {}).get("nodes")) or []
+          for iss in gh_issues:
+              if not iss:
+                  continue
+              labels = [l["name"] for l in ((iss.get("labels") or {}).get("nodes") or []) if l]
+              comments = ((iss.get("comments") or {}).get("nodes")) or []
+              owner_replies = [c for c in comments if c and (c.get("author") or {}).get("login", "").lower() == owner.lower()]
+              milestone = (iss.get("milestone") or {}).get("title")
+              texts = [c.get("body") for c in owner_replies] + [iss.get("body")]
+              fixed_ver = extract_fixed_version(labels, milestone, texts)
+              last_reply = owner_replies[-1] if owner_replies else None
+              issues_out.append({
+                  "source": "issue",
+                  "number": iss["number"],
+                  "title": iss["title"],
+                  "state": (iss.get("state") or "OPEN").lower(),
+                  "author": (iss.get("author") or {}).get("login") or "community",
+                  "createdAt": iss.get("createdAt"),
+                  "updatedAt": iss.get("updatedAt"),
+                  "labels": labels,
+                  "fixedIn": fixed_ver,
+                  "ownerReply": (last_reply.get("body") or "").strip() if last_reply else "",
+                  "ownerReplyBy": ((last_reply.get("author") or {}).get("login") or owner) if last_reply else "",
+                  "ownerReplyAt": last_reply.get("createdAt") if last_reply else "",
+                  "url": iss["url"],
+              })
+
+          issues_out.sort(key=lambda x: x.get("updatedAt") or "", reverse=True)
+          faqs.sort(key=lambda x: x.get("answeredAt") or "", reverse=True)
+
+          out = {
+              "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+              "hasIssuesEnabled": bool(repo_data.get("hasIssuesEnabled")),
+              "faqs": faqs,
+              "issues": issues_out,
+          }
+
+          os.makedirs("data", exist_ok=True)
+          with open("data/community.json", "w", encoding="utf-8") as f:
+              json.dump(out, f, indent=2)
+              f.write("\n")
+          print(f"Wrote data/community.json: {len(faqs)} FAQ(s), {len(issues_out)} issue(s).")
+          PY
+
+      - name: Commit data/community.json if changed
+        run: |
+          if git diff --quiet -- data/community.json; then
+            echo "No changes to data/community.json."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/community.json
+          git commit -m "Sync FAQ and Issues community data"
+          git push
