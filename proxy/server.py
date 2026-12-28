@@ -1370,12 +1370,34 @@ def api_captions():
             info = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
         subs = (info or {}).get("subtitles") or {}
         auto = (info or {}).get("automatic_captions") or {}
-        tracks = subs.get(lang) or auto.get(lang) or []
+        tracks = []
+        matched_lang = lang
+        for src in (subs, auto):
+            if src.get(lang):
+                tracks = src[lang]
+                matched_lang = lang
+                break
+            for k in src:
+                if k.lower() == lang.lower() or k.lower().startswith(lang.lower() + "-"):
+                    tracks = src[k]
+                    matched_lang = k
+                    break
+            if tracks:
+                break
+        if not tracks:
+            for src in (subs, auto):
+                for k, v in src.items():
+                    if k != "live_chat" and v:
+                        tracks = v
+                        matched_lang = k
+                        break
+                if tracks:
+                    break
         chosen = None
-        for ext in ("vtt", "srv1", "json3"):
+        for ext in ("vtt", "srv1", "json3", "ttml"):
             for t in tracks:
                 if t.get("ext") == ext and t.get("url"):
-                    chosen = {"lang": lang, "ext": ext, "url": t["url"]}
+                    chosen = {"lang": matched_lang, "ext": ext, "url": t["url"]}
                     break
             if chosen:
                 break
