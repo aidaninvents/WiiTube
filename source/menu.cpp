@@ -7924,6 +7924,7 @@ static void MenuSettingsOnlineMedia()
 	sprintf(options.name[i++], "Proxy Server");
 	sprintf(options.name[i++], "Test Server");
 	sprintf(options.name[i++], "Install Channel Installer");
+	sprintf(options.name[i++], "Watch & Search History");
 
 	options.length = i;
 
@@ -8084,6 +8085,26 @@ static void MenuSettingsOnlineMedia()
 					ErrorPrompt(cerr[0] ? cerr : "Failed to install Channel Installer.");
 				break;
 			}
+			case 11:
+			{
+				char wids[8][16];
+				char wtitles[8][96];
+				char searches[8][96];
+				int wc = YouTubeLoadWatchHistory(wids, wtitles, 8);
+				int sc = YouTubeLoadSearchHistory(searches, 8);
+				char msg[512];
+				int pos = 0;
+				pos += snprintf(msg + pos, sizeof(msg) - pos, "Recent Videos (%d):\n", wc);
+				for(int k = 0; k < wc && k < 4 && pos < (int)sizeof(msg) - 40; k++)
+					pos += snprintf(msg + pos, sizeof(msg) - pos, "- %.36s\n", wtitles[k]);
+				if(wc == 0) pos += snprintf(msg + pos, sizeof(msg) - pos, "(none yet)\n");
+				pos += snprintf(msg + pos, sizeof(msg) - pos, "\nRecent Searches (%d):\n", sc);
+				for(int k = 0; k < sc && k < 4 && pos < (int)sizeof(msg) - 40; k++)
+					pos += snprintf(msg + pos, sizeof(msg) - pos, "- %.36s\n", searches[k]);
+				if(sc == 0) pos += snprintf(msg + pos, sizeof(msg) - pos, "(none yet)");
+				InfoPrompt("Watch & Search History", msg);
+				break;
+			}
 		}
 
 		if(ret >= 0 || firstRun)
@@ -8138,6 +8159,7 @@ static void MenuSettingsOnlineMedia()
 			snprintf(options.value[8], 59, "%s", WiiSettings.ytProxyUrl);
 			sprintf(options.value[9], "Ping /health");
 			sprintf(options.value[10], "Homebrew App (Optional)");
+			sprintf(options.value[11], "View Recent");
 			optionBrowser.TriggerUpdate();
 		}
 
@@ -10972,7 +10994,7 @@ static void ShowVideoMoreDialog()
 	dim.SetScaleY((float)screenheight / 4.0f);
 	dlg.Append(&dim);
 
-	int panelH = signedInYt ? 266 : 168;
+	int panelH = signedInYt ? 316 : 218;
 	GuiImage panel(4, 4, (GXColor){24, 24, 28, 255});
 	panel.SetScaleX(390.0f / 4.0f);
 	panel.SetScaleY((float)panelH / 4.0f);
@@ -10995,6 +11017,17 @@ static void ShowVideoMoreDialog()
 	exitBgO.SetScaleX(330.0f / 4.0f); exitBgO.SetScaleY(40.0f / 4.0f);
 
 	int y = -(panelH / 2 - 74);
+
+	GuiImage ccBg(4, 4, (GXColor){48, 52, 62, 255});
+	ccBg.SetScaleX(330.0f / 4.0f); ccBg.SetScaleY(40.0f / 4.0f);
+	GuiImage ccBgO(4, 4, (GXColor){90, 96, 112, 255});
+	ccBgO.SetScaleX(330.0f / 4.0f); ccBgO.SetScaleY(40.0f / 4.0f);
+	GuiText ccTxt("Load Captions (CC)", 16, (GXColor){255, 255, 255, 255});
+	GuiButton ccBtn(330, 40);
+	ccBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); ccBtn.SetPosition(0, y);
+	ccBtn.SetImage(&ccBg); ccBtn.SetImageOver(&ccBgO); ccBtn.SetLabel(&ccTxt); ccBtn.SetTrigger(trigA);
+	dlg.Append(&ccBtn);
+	y += 50;
 
 	GuiText wlTxt("Save for Watch Later", 16, (GXColor){255, 255, 255, 255});
 	GuiButton wlBtn(330, 40);
@@ -11032,7 +11065,8 @@ static void ShowVideoMoreDialog()
 	while(act == 0 && !guiShutdown && controlledbygui == 0)
 	{
 		usleep(THREAD_SLEEP);
-		if(signedInYt && wlBtn.GetState() == STATE_CLICKED) act = 2;
+		if(ccBtn.GetState() == STATE_CLICKED) act = 6;
+		else if(signedInYt && wlBtn.GetState() == STATE_CLICKED) act = 2;
 		else if(signedInYt && plBtn.GetState() == STATE_CLICKED) act = 5;
 		else if(exBtn.GetState() == STATE_CLICKED) act = 3;
 		else if(cBtn.GetState() == STATE_CLICKED) act = 4;
@@ -11042,7 +11076,21 @@ static void ShowVideoMoreDialog()
 	mainWindow->Remove(&dlg);
 	ResumeGui();
 
-	if(act == 2)
+	if(act == 6)
+	{
+		char cerr[128] = {0};
+		ShowAction("Loading captions...");
+		bool ok = YouTubeFetchCaptionsVtt(YouTubeGetCurrentVideoId(), "sd:/wiitube/captions.vtt", cerr, sizeof(cerr));
+		CancelAction();
+		if(ok)
+		{
+			wiiLoadSubtitles("sd:/wiitube/captions.vtt");
+			InfoPrompt("Captions Loaded", "English captions enabled!");
+		}
+		else
+			ErrorPrompt(cerr[0] ? cerr : "No captions available.");
+	}
+	else if(act == 2)
 	{
 		char err[128] = {0};
 		ShowAction("Saving to Watch Later...");
