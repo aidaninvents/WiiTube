@@ -1073,7 +1073,7 @@ def stream_video(video_id: str):
             cmd += [
                 "-fflags", "+genpts+discardcorrupt",
                 "-avoid_negative_ts", "make_zero",
-                "-c", "copy", "-f", "mpegts", "pipe:1",
+                "-c", "copy", "-f", "matroska", "pipe:1",
             ]
 
             def generate():
@@ -1094,7 +1094,7 @@ def stream_video(video_id: str):
                     except Exception:
                         pass
 
-            return Response(generate(), mimetype="video/mp2t", headers={
+            return Response(generate(), mimetype="video/x-matroska", headers={
                 "Cache-Control": "no-store",
                 "X-Accel-Buffering": "no",
             })
