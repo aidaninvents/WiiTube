@@ -1,6 +1,17 @@
 {
-  "updatedAt": "2026-12-27T00:00:00Z",
-  "hasIssuesEnabled": false,
-  "faqs": [],
+  "updatedAt": "2026-12-28T00:23:23.523631Z",
+  "hasIssuesEnabled": true,
+  "faqs": [
+    {
+      "number": 2,
+      "question": "will it work on usb?",
+      "details": "will it work on usb?\r\n\r\n---\r\nSubmitted from wiitube.org",
+      "answer": "YESSS!!! it will work on sd and usb (fat32/msdos)",
+      "answeredBy": "aidaninvents",
+      "askedBy": "aidaninvents",
+      "answeredAt": "2026-12-28T00:05:27Z",
+      "url": "https://github.com/aidaninvents/WiiTube/discussions/2"
+    }
+  ],
   "issues": []
 }
