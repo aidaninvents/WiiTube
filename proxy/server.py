@@ -18,6 +18,7 @@ import string
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from collections import defaultdict, deque
@@ -1379,7 +1380,7 @@ function startPolling() {
   stopPolling();
   pollTimer = setInterval(async () => {
     const code = codeEl.value.trim();
-    if (!/^\d{4}-[a-z][A-Z][a-z][A-Z]$/.test(code)) return;
+    if (!/^\\d{4}-[a-z][A-Z][a-z][A-Z]$/.test(code)) return;
     try {
       const r = await fetch('/api/remote/status?code=' + encodeURIComponent(code));
       const d = await r.json();
