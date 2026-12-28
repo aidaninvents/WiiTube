@@ -775,6 +775,7 @@
 						<ul class="submenu" id="submenu-dev">
 							<li><a href="https://github.com/aidaninvents/WiiTube" target="_blank" rel="noopener">Source Code (GitHub)</a></li>
 							<li><a href="https://github.com/aidaninvents/WiiTube-Channel-Installer" target="_blank" rel="noopener">Channel Installer</a></li>
+							<li><a href="https://github.com/aidaninvents/WiiTube/discussions" target="_blank" rel="noopener">Discussions (Q&amp;A)</a></li>
 							<li><a href="https://github.com/aidaninvents/WiiTube/releases" target="_blank" rel="noopener">All Releases</a></li>
 						</ul>
 					</li>
@@ -840,6 +841,7 @@
 							<li><a href="#faq" data-tab="faq">FAQ</a></li>
 							<li><a href="#setup" data-tab="setup">Setup Guide</a></li>
 							<li><a href="https://github.com/aidaninvents/WiiTube-Channel-Installer" target="_blank" rel="noopener">Channel Installer</a></li>
+							<li><a href="https://github.com/aidaninvents/WiiTube/discussions" target="_blank" rel="noopener">Discussions (Q&amp;A)</a></li>
 							<li><a href="https://github.com/aidaninvents/WiiTube" target="_blank" rel="noopener">GitHub Repository</a></li>
 						</ul>
 					</section>
@@ -985,14 +987,15 @@
 				<hr>
 
 				<h2>Submit a Question</h2>
-				<p>Have a question that isn't answered here? Send it in and it may be added to the FAQ.</p>
+				<p>Have a question that isn't answered here? Ask it on <a href="https://github.com/aidaninvents/WiiTube/discussions/categories/q-a" target="_blank" rel="noopener">GitHub Discussions (Q&amp;A)</a> and it can be answered there or added to the FAQ.</p>
 				<form id="faq-submit-form" style="max-width:36rem;">
 					<p>
 						<label for="faq-question" style="display:block;font-weight:600;margin-bottom:0.35rem;">Your Question</label>
 						<textarea id="faq-question" name="question" rows="4" required placeholder="Type your question about Wii Tube..." style="width:100%;padding:0.65rem 0.75rem;background:var(--panel);border:1px solid var(--panel-edge);border-radius:6px;color:var(--text);font:inherit;"></textarea>
 					</p>
 					<div class="download-actions">
-						<button type="submit" class="btn">Submit Question</button>
+						<button type="submit" class="btn">Ask on GitHub Discussions</button>
+						<a href="https://github.com/aidaninvents/WiiTube/discussions/categories/q-a" class="btn btn-secondary" target="_blank" rel="noopener">Browse Q&amp;A</a>
 						<span id="faq-submit-status" style="font-size:0.88rem;color:var(--text-soft);"></span>
 					</div>
 				</form>
@@ -1443,7 +1446,7 @@
 		});
 	}
 
-	// FAQ submission (opens pre-filled email since site is static GitHub Pages)
+	// FAQ submission (opens pre-filled GitHub Discussions Q&A post)
 	const faqForm = document.getElementById("faq-submit-form");
 	const faqInput = document.getElementById("faq-question");
 	const faqStatus = document.getElementById("faq-submit-status");
@@ -1452,11 +1455,12 @@
 			e.preventDefault();
 			const q = faqInput.value.trim();
 			if (!q) return;
-			const subject = encodeURIComponent("Wii Tube FAQ Question");
-			const body = encodeURIComponent("Question:\n" + q + "\n\n---\nSubmitted from wiitube.org");
-			window.location.href = "mailto:gaberaidan@gmail.com?subject=" + subject + "&body=" + body;
+			const title = encodeURIComponent(q.length > 80 ? q.slice(0, 77) + "..." : q);
+			const body = encodeURIComponent(q + "\n\n---\nSubmitted from wiitube.org");
+			const url = "https://github.com/aidaninvents/WiiTube/discussions/new?category=q-a&title=" + title + "&body=" + body;
+			window.open(url, "_blank", "noopener");
 			if (faqStatus) {
-				faqStatus.textContent = "Opening your email app to send your question...";
+				faqStatus.textContent = "Opened GitHub Discussions Q&A in a new tab.";
 			}
 		});
 	}
