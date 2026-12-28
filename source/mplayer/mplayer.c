@@ -6100,6 +6100,8 @@ void wiiLoadSubtitles(const char *path)
 		return;
 	cmd->id = MP_CMD_SUB_LOAD;
 	cmd->name = strdup("sub_load");
+	cmd->nargs = 1;
+	cmd->args[0].type = MP_CMD_ARG_STRING;
 	cmd->args[0].v.s = strdup(path);
 	mp_input_queue_cmd(cmd);
 	sub_visibility = 1;
