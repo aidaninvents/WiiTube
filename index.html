@@ -757,6 +757,9 @@
 					<li class="menu-item">
 						<a href="#faq" data-tab="faq">FAQ</a>
 					</li>
+					<li class="menu-item">
+						<a href="#issues" data-tab="issues">Issues</a>
+					</li>
 					<li class="menu-item has-children">
 						<button class="submenu-toggle" type="button" aria-expanded="false" aria-controls="submenu-support">
 							Support
@@ -839,6 +842,7 @@
 							<li><a href="#downloads" data-tab="downloads">Downloads</a></li>
 							<li><a href="#archive" data-tab="archive">Release Archive</a></li>
 							<li><a href="#faq" data-tab="faq">FAQ</a></li>
+							<li><a href="#issues" data-tab="issues">Issues &amp; Bug Reports</a></li>
 							<li><a href="#setup" data-tab="setup">Setup Guide</a></li>
 							<li><a href="https://github.com/aidaninvents/WiiTube-Channel-Installer" target="_blank" rel="noopener">Channel Installer</a></li>
 							<li><a href="https://github.com/aidaninvents/WiiTube/discussions" target="_blank" rel="noopener">Discussions (Q&amp;A)</a></li>
@@ -867,9 +871,17 @@
 					<li><strong>Built-in Updater &amp; Channel Forwarder:</strong> Check for and install updates directly inside Settings, or install Wii Tube to your Wii Menu with the official <a href="https://github.com/aidaninvents/WiiTube-Channel-Installer" target="_blank" rel="noopener">Wii Tube Channel Installer</a>.</li>
 				</ul>
 
+				<h2>Credits &amp; Attribution</h2>
+				<ul>
+					<li><strong>Wii Tube:</strong> Developed and maintained by <a href="https://github.com/aidaninvents/WiiTube" target="_blank" rel="noopener"><code>aidaninvents</code></a>.</li>
+					<li><strong>Upstream Engine:</strong> Built on top of <strong>WiiMC-SS</strong> and <strong>WiiMC</strong> (MPlayer/FFmpeg for Nintendo Wii).</li>
+					<li><strong>Channel Installer:</strong> Official Wii Menu forwarder via <a href="https://github.com/aidaninvents/WiiTube-Channel-Installer" target="_blank" rel="noopener">WiiTube-Channel-Installer</a>.</li>
+				</ul>
+
 				<div class="download-actions" style="margin-top:1.5rem;">
 					<a href="#downloads" data-tab="downloads" class="btn">Go to Downloads</a>
 					<a href="#gallery" data-tab="gallery" class="btn btn-secondary">View Screenshots</a>
+					<a href="#issues" data-tab="issues" class="btn btn-secondary">Issues &amp; Troubleshooting</a>
 					<a href="#setup" data-tab="setup" class="btn btn-secondary">Read Setup Guide</a>
 				</div>
 			</div>
@@ -999,6 +1011,98 @@
 						<span id="faq-submit-status" style="font-size:0.88rem;color:var(--text-soft);"></span>
 					</div>
 				</form>
+			</div>
+		</section>
+
+		<!-- ISSUES -->
+		<section id="issues" class="page-section">
+			<div class="entry-content">
+				<h1 class="page-title">Issues &amp; Bug Reports</h1>
+				<p>Track open issues, check quick troubleshooting fixes, or submit a bug report.</p>
+
+				<h2>Open Issues on GitHub</h2>
+				<div id="issues-list">
+					<div class="notice"><p>Checking GitHub Issues status...</p></div>
+				</div>
+
+				<hr>
+
+				<h2>Report a Bug</h2>
+				<p>Fill out the details below to open a pre-filled bug report on GitHub Discussions (or Issues once enabled).</p>
+				<form id="issue-report-form" style="max-width:40rem;">
+					<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.75rem;margin-bottom:0.75rem;">
+						<label style="display:block;font-weight:600;font-size:0.9rem;">
+							Wii Tube Version
+							<input id="issue-version" type="text" placeholder="e.g. v1.0.6" value="v1.0.6" style="display:block;width:100%;margin-top:0.25rem;padding:0.5rem 0.65rem;background:var(--panel);border:1px solid var(--panel-edge);border-radius:6px;color:var(--text);font:inherit;">
+						</label>
+						<label style="display:block;font-weight:600;font-size:0.9rem;">
+							Platform
+							<select id="issue-platform" style="display:block;width:100%;margin-top:0.25rem;padding:0.5rem 0.65rem;background:var(--panel);border:1px solid var(--panel-edge);border-radius:6px;color:var(--text);font:inherit;">
+								<option value="Real Nintendo Wii">Real Nintendo Wii</option>
+								<option value="Dolphin Emulator">Dolphin Emulator</option>
+								<option value="Wii U (vWii)">Wii U (vWii)</option>
+							</select>
+						</label>
+						<label style="display:block;font-weight:600;font-size:0.9rem;">
+							Playback Mode
+							<select id="issue-mode" style="display:block;width:100%;margin-top:0.25rem;padding:0.5rem 0.65rem;background:var(--panel);border:1px solid var(--panel-edge);border-radius:6px;color:var(--text);font:inherit;">
+								<option value="Auto (Proxy -> Direct)">Auto (Proxy &rarr; Direct)</option>
+								<option value="Local PC Proxy">Local PC Proxy</option>
+								<option value="Direct (No Proxy)">Direct (No Proxy)</option>
+								<option value="Public Railway Proxy">Public Railway Proxy</option>
+							</select>
+						</label>
+					</div>
+					<p>
+						<label for="issue-title" style="display:block;font-weight:600;font-size:0.9rem;margin-bottom:0.25rem;">Short Title</label>
+						<input id="issue-title" type="text" required placeholder="Brief summary of the bug..." style="width:100%;padding:0.55rem 0.65rem;background:var(--panel);border:1px solid var(--panel-edge);border-radius:6px;color:var(--text);font:inherit;">
+					</p>
+					<p>
+						<label for="issue-details" style="display:block;font-weight:600;font-size:0.9rem;margin-bottom:0.25rem;">Steps to Reproduce / Details</label>
+						<textarea id="issue-details" rows="4" required placeholder="What happened, and what did you expect to happen?" style="width:100%;padding:0.6rem 0.7rem;background:var(--panel);border:1px solid var(--panel-edge);border-radius:6px;color:var(--text);font:inherit;"></textarea>
+					</p>
+					<div class="download-actions">
+						<button type="submit" class="btn">Submit Bug Report</button>
+						<a href="https://github.com/aidaninvents/WiiTube/discussions" class="btn btn-secondary" target="_blank" rel="noopener">Browse Discussions</a>
+						<span id="issue-submit-status" style="font-size:0.88rem;color:var(--text-soft);"></span>
+					</div>
+				</form>
+
+				<hr>
+
+				<h2>Quick Troubleshooting</h2>
+				<div class="table-scroll">
+					<table>
+						<thead>
+							<tr>
+								<th>Issue</th>
+								<th>What to Try</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td><strong>Video freezes or stalls on real Wii</strong></td>
+								<td>Update to <strong>v1.0.6</strong> (removes buffering overlay, restores 5 MB <code>MEM2_OTHER</code>, adds Download-Then-Play fallback) and try the local PC proxy.</td>
+							</tr>
+							<tr>
+								<td><strong><code>"Error loading file"</code> on proxy streams</strong></td>
+								<td>Make sure you're running the latest <code>proxy/server.py</code> (serves raw unchunked <code>HTTP/1.0</code> bytes) and hit <strong>Test Server</strong> in Settings.</td>
+							</tr>
+							<tr>
+								<td><strong><code>oauth.cfg</code> not detected</strong></td>
+								<td>Confirm the file is at <code>sd:/apps/wiitube/oauth.cfg</code> or <code>usb:/apps/wiitube/oauth.cfg</code> (without <code>.example</code> at the end).</td>
+							</tr>
+							<tr>
+								<td><strong>Update download fails</strong></td>
+								<td>Make sure you're on <strong>v1.0.4.10+</strong> (handles large GitHub CSP headers and stages safely to <code>wiitube_new</code>).</td>
+							</tr>
+							<tr>
+								<td><strong>DNS / TLS connection errors</strong></td>
+								<td>Check your Wii's Wi-Fi settings and update to the latest release (includes <code>9.9.9.9</code> and router DNS fallbacks).</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
 			</div>
 		</section>
 
@@ -1464,6 +1568,78 @@
 			}
 		});
 	}
+
+	// GitHub Issues loader (automatically displays issues if enabled on the repo)
+	let githubIssuesEnabled = false;
+	async function loadRepoIssues() {
+		const container = document.getElementById("issues-list");
+		if (!container) return;
+		try {
+			const res = await fetch("https://api.github.com/repos/aidaninvents/WiiTube/issues?state=open&per_page=20");
+			if (res.status === 410 || res.status === 404) {
+				githubIssuesEnabled = false;
+				container.innerHTML = '<div class="notice"><p>GitHub Issues are currently disabled on this repo. Use <a href="https://github.com/aidaninvents/WiiTube/discussions" target="_blank" rel="noopener">GitHub Discussions</a> or the bug report form below to report problems.</p></div>';
+				return;
+			}
+			if (!res.ok) throw new Error("HTTP " + res.status);
+			const items = await res.json();
+			const issues = (Array.isArray(items) ? items : []).filter(function (i) { return !i.pull_request; });
+			githubIssuesEnabled = true;
+			if (issues.length === 0) {
+				container.innerHTML = '<div class="notice"><p>No open issues right now! If you hit a bug, report it below.</p></div>';
+				return;
+			}
+			const rows = issues.map(function (iss) {
+				const date = formatDate(iss.created_at);
+				return (
+					'<tr>' +
+						'<td><a href="' + escapeHtml(iss.html_url) + '" target="_blank" rel="noopener"><strong>#' + escapeHtml(iss.number) + ' ' + escapeHtml(iss.title) + '</strong></a></td>' +
+						'<td>' + escapeHtml(iss.user ? iss.user.login : "unknown") + '</td>' +
+						'<td>' + escapeHtml(date || "—") + '</td>' +
+					'</tr>'
+				);
+			}).join("");
+			container.innerHTML = '<div class="table-scroll"><table><thead><tr><th>Issue</th><th>Author</th><th>Opened</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+		} catch (err) {
+			container.innerHTML = '<div class="notice"><p>Could not load issues right now. Check <a href="https://github.com/aidaninvents/WiiTube/discussions" target="_blank" rel="noopener">GitHub Discussions</a> or submit a report below.</p></div>';
+		}
+	}
+
+	const issueForm = document.getElementById("issue-report-form");
+	const issueStatus = document.getElementById("issue-submit-status");
+	if (issueForm) {
+		issueForm.addEventListener("submit", function (e) {
+			e.preventDefault();
+			const ver = (document.getElementById("issue-version").value || "").trim() || "Unknown";
+			const plat = document.getElementById("issue-platform").value;
+			const mode = document.getElementById("issue-mode").value;
+			const title = (document.getElementById("issue-title").value || "").trim();
+			const details = (document.getElementById("issue-details").value || "").trim();
+			if (!title || !details) return;
+			const body = [
+				"**Version:** " + ver,
+				"**Platform:** " + plat,
+				"**Playback Mode:** " + mode,
+				"",
+				"### Details",
+				details,
+				"",
+				"---",
+				"Submitted from wiitube.org"
+			].join("\n");
+			const url = githubIssuesEnabled
+				? "https://github.com/aidaninvents/WiiTube/issues/new?title=" + encodeURIComponent(title) + "&body=" + encodeURIComponent(body)
+				: "https://github.com/aidaninvents/WiiTube/discussions/new?category=general&title=" + encodeURIComponent("[Bug] " + title) + "&body=" + encodeURIComponent(body);
+			window.open(url, "_blank", "noopener");
+			if (issueStatus) {
+				issueStatus.textContent = githubIssuesEnabled
+					? "Opened GitHub Issue form in a new tab."
+					: "Opened GitHub Discussions bug report in a new tab.";
+			}
+		});
+	}
+
+	loadRepoIssues();
 
 	// Load initial hash tab if provided
 	const initialHash = (location.hash || "").replace(/^#/, "");
