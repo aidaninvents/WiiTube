@@ -11063,8 +11063,19 @@ static void ShowVideoMoreDialog()
 			ErrorPrompt("Could not create file on SD/USB storage.");
 		else
 		{
+			char dlUrl[2048];
+			const char *curVid = YouTubeGetCurrentVideoId();
+			if(strstr(loadedFile, "/stream/") == NULL && WiiSettings.ytProxyUrl[0] && curVid && curVid[0])
+				snprintf(dlUrl, sizeof(dlUrl), "%s/stream/%s?q=%d", WiiSettings.ytProxyUrl, curVid, (int)WiiSettings.ytQuality);
+			else
+				snprintf(dlUrl, sizeof(dlUrl), "%s", loadedFile);
 			http_set_read_timeout_ms(120000);
-			u32 got = http_request(loadedFile, f, NULL, 250 * 1024 * 1024, false);
+			u32 got = http_request(dlUrl, f, NULL, 250 * 1024 * 1024, false);
+			if(got <= 1024 && strcmp(dlUrl, loadedFile) != 0)
+			{
+				fseek(f, 0, SEEK_SET);
+				got = http_request(loadedFile, f, NULL, 250 * 1024 * 1024, false);
+			}
 			http_set_read_timeout_ms(15000);
 			fclose(f);
 			if(got > 1024)
