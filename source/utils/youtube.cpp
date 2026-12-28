@@ -996,6 +996,13 @@ static const char *find_json_array_end(const char *arr_open, const char *limit)
     return limit;
 }
 
+static bool g_next_is_live_hint = false;
+
+void YouTubeSetNextIsLive(bool isLive)
+{
+    g_next_is_live_hint = isLive;
+}
+
 bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
 {
     if (!ytUri || !out)
@@ -1016,11 +1023,14 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
     id11[11] = 0;
     strcpy(g_current_video_id, id11);
 
-    /* Default video playback uses RiiTube (plain HTTP, full-length WiiMC stream).
-     * Custom LAN proxies (e.g. http://192.168.x.x:8787) still take priority when set. */
+    /* Normal VOD playback uses RiiTube (plain HTTP, full-length WiiMC stream).
+     * Live streams (and custom LAN proxies) use the proxy/Railway pipeline
+     * with avc1 30fps + -live_start_index -3 + continuous timestamps. */
+    bool is_live_hint = g_next_is_live_hint;
+    g_next_is_live_hint = false;
     bool is_default_railway = (!WiiSettings.ytProxyUrl[0] ||
         strstr(WiiSettings.ytProxyUrl, "wiitube-proxy-production.up.railway.app") != NULL);
-    if (WiiSettings.ytUseProxy > 0 && is_default_railway)
+    if (WiiSettings.ytUseProxy > 0 && is_default_railway && !is_live_hint)
     {
         snprintf(out->videoUrl, sizeof(out->videoUrl),
                  "http://riitube.rc24.xyz/video/wii/?q=%s", id11);

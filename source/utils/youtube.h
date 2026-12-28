@@ -134,6 +134,7 @@ int  YouTubeRemotePoll(const char *code, char *vid_out, size_t vid_cap, char *ti
 bool YouTubeRemoteReportState(const char *code, const char *state, const char *title, const char *videoId);
 void YouTubeSetActiveRemoteCode(const char *code);
 const char *YouTubeGetActiveRemoteCode();
+void YouTubeSetNextIsLive(bool isLive);
 
 /* Local Search & Watch History (saved to sd:/wiitube/, up to 20 entries) */
 void YouTubeRecordSearchHistory(const char *query);

@@ -4800,6 +4800,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 					continue;
 				}
 			}
+			YouTubeSetNextIsLive(cards[ci].isLive);
 			snprintf(outVid, outVidCap, "%s", cards[ci].videoId);
 			snprintf(outTitle, outTitleCap, "%s", cards[ci].title);
 			picked = true;
