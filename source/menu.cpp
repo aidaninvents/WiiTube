@@ -4310,7 +4310,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 	body[0] = '\0';
 	for(int i = 0; i < cnt && off + 80 < 3072; i++)
 	{
-		off += (size_t)if(cm[i].likes[0])
+		if(cm[i].likes[0])
 			off += (size_t)snprintf(body + off, 3072 - off, "%s (%s likes):\n%s\n\n",
 				cm[i].author[0] ? cm[i].author : "User", cm[i].likes, cm[i].text);
 		else
