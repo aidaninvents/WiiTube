@@ -803,17 +803,17 @@
 				<div class="primary" id="news-feed">
 					<article class="entry">
 						<header class="entry-header">
-							<h2 class="entry-title"><a href="https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.6.1" target="_blank" rel="noopener">Version 1.0.6.1 Released</a></h2>
+							<h2 class="entry-title"><a href="https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.6.2" target="_blank" rel="noopener">Version 1.0.6.2 Released</a></h2>
 							<p class="entry-meta"><time datetime="2026-12-27">December 27, 2026</time> <a href="#downloads" data-tab="downloads">Download WiiTube.zip</a></p>
 						</header>
 						<div class="entry-content">
-							<p>Version 1.0.6.1 has been <a href="#downloads" data-tab="downloads">released</a>. Full changelog:</p>
+							<p>Version 1.0.6.2 has been <a href="#downloads" data-tab="downloads">released</a>. Full changelog:</p>
 							<ul>
-								<li>Removed <strong>Download to Storage Media</strong> from the in-player <code>...</code> menu</li>
-								<li>Changed default proxy URL to <code>https://wiitube-proxy-production.up.railway.app</code></li>
-								<li>Updated <strong>Device Connect</strong> codes to <code>NNNN-lLlL</code> and hosted the remote at <code>https://wiitube.org/remote</code> (with CORS)</li>
-								<li>Fixed <code>tcp_connect()</code> handling of non-blocking <code>-EINPROGRESS</code> / <code>-120</code> connects</li>
-								<li>Fixed the 15 MB <code>MAX_SIZE</code> cap for file downloads and updated <code>proxy/server.py</code> (<code>import tempfile</code>, <code>nodejs</code>, <code>yt-dlp[default]</code>, DASH/HLS support, <code>/best</code> fallback)</li>
+								<li>Added optional in-app <strong>Install Channel Installer</strong> in Settings (keeps both apps intact)</li>
+								<li>Added <strong>Load Captions (CC)</strong> in the in-player <code>...</code> menu (backed by <code>/api/captions</code>)</li>
+								<li>Added <strong>Watch &amp; Search History</strong> dialog in Settings</li>
+								<li>Added <strong>Device Connect</strong> queue (<strong>Add to Queue</strong> / <strong>Up Next</strong>) at <code>https://wiitube.org/remote</code></li>
+								<li>Added <code>proxy/Start-WiiTube-Relay.bat</code>, <code>/api/sponsorblock</code>, <code>WiiTube-Debug</code> ELF artifact, and <code>sync-community.yml</code> concurrency lock</li>
 							</ul>
 						</div>
 					</article>
@@ -822,7 +822,7 @@
 				<aside class="sidebar" aria-label="Sidebar">
 					<section class="widget">
 						<h3 class="widget-title">Latest Release</h3>
-						<p class="widget-meta" id="sidebar-latest-meta">Wii Tube v1.0.6.1 &middot; Checking GitHub...</p>
+						<p class="widget-meta" id="sidebar-latest-meta">Wii Tube v1.0.6.2 &middot; Checking GitHub...</p>
 						<a id="sidebar-latest-btn" class="btn btn-block" href="https://github.com/aidaninvents/WiiTube/releases/latest" target="_blank" rel="noopener">Download WiiTube.zip</a>
 					</section>
 
@@ -1036,7 +1036,7 @@
 					<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.75rem;margin-bottom:0.75rem;">
 						<label style="display:block;font-weight:600;font-size:0.9rem;">
 							Wii Tube Version
-							<input id="issue-version" type="text" placeholder="e.g. v1.0.6.1" value="v1.0.6.1" style="display:block;width:100%;margin-top:0.25rem;padding:0.5rem 0.65rem;background:var(--panel);border:1px solid var(--panel-edge);border-radius:6px;color:var(--text);font:inherit;">
+							<input id="issue-version" type="text" placeholder="e.g. v1.0.6.2" value="v1.0.6.2" style="display:block;width:100%;margin-top:0.25rem;padding:0.5rem 0.65rem;background:var(--panel);border:1px solid var(--panel-edge);border-radius:6px;color:var(--text);font:inherit;">
 						</label>
 						<label style="display:block;font-weight:600;font-size:0.9rem;">
 							Platform
