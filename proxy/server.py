@@ -168,7 +168,7 @@ def _get_fast_ydl(max_h: int) -> yt_dlp.YoutubeDL:
             "noplaylist": True,
             "skip_download": True,
             "socket_timeout": 15,
-            "extractor_args": {"youtube": {"skip": ["hls", "dash", "translated_subs"]}},
+            "extractor_args": {"youtube": {"skip": ["translated_subs"], "player_client": ["visionos", "web"]}},
             "format": format_candidates,
         }))
         cache[max_h] = ydl
@@ -640,6 +640,7 @@ def _extract_live_streams(video_id: str, quality: str) -> tuple[dict | None, str
             "format": format_candidates,
             "skip_download": True,
             "socket_timeout": 15,
+            "extractor_args": {"youtube": {"player_client": ["visionos", "tv_embedded", "web"]}},
         }
         try:
             with yt_dlp.YoutubeDL(_with_cookies(ydl_opts)) as ydl:
