@@ -17,12 +17,13 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 
 ## Getting Started
 
-1. Download **`WiiTube.zip`** from the [v1.0.6 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.6).
+1. Download **`WiiTube.zip`** from the [v1.0.6.1 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.6.1).
 2. Extract it to the root of your SD card or FAT32 USB drive (`apps/wiitube/`).
 3. Launch it from the Homebrew Channel (or Dolphin Emulator). (we’re fixing the ai stuff and rewriting the mds)
 
 ## Changelog
 
+* **v1.0.6.1:** Removed **Download to Storage Media** from the in-player `...` menu, changed the default proxy URL to the public Railway proxy (`https://wiitube-proxy-production.up.railway.app`), updated **Device Connect** pairing codes to `NNNN-lLlL` with the remote hosted at `https://wiitube.org/remote` (plus CORS support), fixed `tcp_connect()` handling of non-blocking `-EINPROGRESS` / `-120` connects, fixed the 15 MB `MAX_SIZE` cap blocking file downloads, and fixed `proxy/server.py` (`import tempfile`, `nodejs` + `yt-dlp[default]`, DASH/HLS support, `/best` fallback).
 * **v1.0.6:** Fixed real-Wii playback freezes (removed the `Buffering...` popup/overlay, kept direct `/stream/` RAM cache, restored stock `5 MB` `MEM2_OTHER` with `>512 KB` HTTP buffers in `MEM2_BROWSER`, added Download-Then-Play fallback, required H.264 `avc1` in proxy), fixed **Download to Storage Media**, added **Save to Other Playlist** in the `...` menu, added private/unlisted uploads + **Edit Title** on your own Videos tab, added a **`+`** upload button next to your name for resumable `.mp4` uploads from USB/SD, and added real Wii USB keyboard typing (`-lwiikeyboard`).
 * **v1.0.5.4:** Removed the `Buffering...` popup from `cache2.c` and the buffering overlay from `mplayer.c` so starting a video does not stall `progressthread`/`guithread` on real Wii hardware.
 * **v1.0.5.3:** Disabled `yt_cache` on proxy `/stream/` URLs (matching `v1.0.0` so streams play straight through RAM cache without dual-socket or FAT32 stalls) and added an automatic Download-Then-Play fallback inside `LoadNewFile()` if streaming fails.

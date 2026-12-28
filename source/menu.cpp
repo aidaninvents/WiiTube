@@ -10953,7 +10953,7 @@ static void ShowVideoMoreDialog()
 	dim.SetScaleY((float)screenheight / 4.0f);
 	dlg.Append(&dim);
 
-	int panelH = signedInYt ? 316 : 218;
+	int panelH = signedInYt ? 266 : 168;
 	GuiImage panel(4, 4, (GXColor){24, 24, 28, 255});
 	panel.SetScaleX(390.0f / 4.0f);
 	panel.SetScaleY((float)panelH / 4.0f);
@@ -10965,10 +10965,7 @@ static void ShowVideoMoreDialog()
 	hdr.SetPosition(0, -(panelH / 2 - 26));
 	dlg.Append(&hdr);
 
-	GuiImage dlBg(4, 4, (GXColor){48, 52, 62, 255});
-	dlBg.SetScaleX(330.0f / 4.0f); dlBg.SetScaleY(40.0f / 4.0f);
-	GuiImage dlBgO(4, 4, (GXColor){90, 96, 112, 255});
-	dlBgO.SetScaleX(330.0f / 4.0f); dlBgO.SetScaleY(40.0f / 4.0f);
+
 	GuiImage wlBg(4, 4, (GXColor){48, 52, 62, 255});
 	wlBg.SetScaleX(330.0f / 4.0f); wlBg.SetScaleY(40.0f / 4.0f);
 	GuiImage wlBgO(4, 4, (GXColor){90, 96, 112, 255});
@@ -10979,12 +10976,6 @@ static void ShowVideoMoreDialog()
 	exitBgO.SetScaleX(330.0f / 4.0f); exitBgO.SetScaleY(40.0f / 4.0f);
 
 	int y = -(panelH / 2 - 74);
-	GuiText dlTxt("Download to Storage Media", 16, (GXColor){255, 255, 255, 255});
-	GuiButton dlBtn(330, 40);
-	dlBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); dlBtn.SetPosition(0, y);
-	dlBtn.SetImage(&dlBg); dlBtn.SetImageOver(&dlBgO); dlBtn.SetLabel(&dlTxt); dlBtn.SetTrigger(trigA);
-	dlg.Append(&dlBtn);
-	y += 50;
 
 	GuiText wlTxt("Save for Watch Later", 16, (GXColor){255, 255, 255, 255});
 	GuiButton wlBtn(330, 40);
@@ -11022,8 +11013,7 @@ static void ShowVideoMoreDialog()
 	while(act == 0 && !guiShutdown && controlledbygui == 0)
 	{
 		usleep(THREAD_SLEEP);
-		if(dlBtn.GetState() == STATE_CLICKED) act = 1;
-		else if(signedInYt && wlBtn.GetState() == STATE_CLICKED) act = 2;
+		if(signedInYt && wlBtn.GetState() == STATE_CLICKED) act = 2;
 		else if(signedInYt && plBtn.GetState() == STATE_CLICKED) act = 5;
 		else if(exBtn.GetState() == STATE_CLICKED) act = 3;
 		else if(cBtn.GetState() == STATE_CLICKED) act = 4;
@@ -11033,86 +11023,7 @@ static void ShowVideoMoreDialog()
 	mainWindow->Remove(&dlg);
 	ResumeGui();
 
-	if(act == 1)
-	{
-		char saveDir[256];
-		const char *ap = appPath;
-		const char *colon = strchr(ap, ':');
-		if(colon && (size_t)(colon - ap) < 16)
-		{
-			size_t plen = (size_t)(colon - ap) + 1;
-			memcpy(saveDir, ap, plen);
-			strcpy(saveDir + plen, "/wiitube");
-		}
-		else strcpy(saveDir, "sd:/wiitube");
-		mkdir(saveDir, 0777);
-		char safeName[64];
-		int si = 0;
-		for(const char *p = loadedFileDisplay; *p && si < 48; p++)
-		{
-			char c = *p;
-			if((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == ' ')
-				safeName[si++] = (c == ' ') ? '_' : c;
-		}
-		safeName[si] = 0;
-		if(!safeName[0]) snprintf(safeName, sizeof(safeName), "wiitube_%s", YouTubeGetCurrentVideoId()[0] ? YouTubeGetCurrentVideoId() : "video");
-		char outPath[340];
-		snprintf(outPath, sizeof(outPath), "%s/%s.mp4", saveDir, safeName);
-		FILE *f = fopen(outPath, "wb");
-		if(!f)
-			ErrorPrompt("Could not create file on SD/USB storage.");
-		else
-		{
-			char dlUrl[2048];
-			const char *curVid = YouTubeGetCurrentVideoId();
-			if(strstr(loadedFile, "/stream/") == NULL && WiiSettings.ytProxyUrl[0] && curVid && curVid[0])
-				snprintf(dlUrl, sizeof(dlUrl), "%s/stream/%s?q=%d", WiiSettings.ytProxyUrl, curVid, (int)WiiSettings.ytQuality);
-			else
-				snprintf(dlUrl, sizeof(dlUrl), "%s", loadedFile);
-			char proxyErr[96] = {0};
-			char directErr[96] = {0};
-			http_set_read_timeout_ms(120000);
-			u32 got = http_request(dlUrl, f, NULL, 250 * 1024 * 1024, false);
-			if(got <= 1024)
-			{
-				const char *he = http_last_error();
-				if(he && he[0]) snprintf(proxyErr, sizeof(proxyErr), "%s", he);
-				if(strcmp(dlUrl, loadedFile) != 0)
-				{
-					fseek(f, 0, SEEK_SET);
-					got = http_request(loadedFile, f, NULL, 250 * 1024 * 1024, false);
-					if(got <= 1024)
-					{
-						const char *de = http_last_error();
-						if(de && de[0]) snprintf(directErr, sizeof(directErr), "%s", de);
-					}
-				}
-			}
-			http_set_read_timeout_ms(15000);
-			fclose(f);
-			if(got > 1024)
-			{
-				char msg[200];
-				snprintf(msg, sizeof(msg), "Saved to %s (%u KB).", outPath, (unsigned)(got / 1024));
-				InfoPrompt("Downloaded", msg);
-			}
-			else
-			{
-				remove(outPath);
-				char errMsg[220];
-				if(proxyErr[0] && directErr[0])
-					snprintf(errMsg, sizeof(errMsg), "Proxy: %s | Direct: %s", proxyErr, directErr);
-				else if(proxyErr[0])
-					snprintf(errMsg, sizeof(errMsg), "%s", proxyErr);
-				else if(directErr[0])
-					snprintf(errMsg, sizeof(errMsg), "%s", directErr);
-				else
-					snprintf(errMsg, sizeof(errMsg), "Download failed.");
-				ErrorPrompt(errMsg);
-			}
-		}
-	}
-	else if(act == 2)
+	if(act == 2)
 	{
 		char err[128] = {0};
 		ShowAction("Saving to Watch Later...");
