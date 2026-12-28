@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-28T01:32:21.983717Z",
+  "updatedAt": "2026-12-28T02:35:26.823006Z",
   "hasIssuesEnabled": true,
   "faqs": [
     {
@@ -18,15 +18,15 @@
       "source": "issue",
       "number": 3,
       "title": "DOWNLOADS DONT WORK",
-      "state": "open",
+      "state": "closed",
       "author": "aidaninvents",
       "createdAt": "2026-12-28T01:32:04Z",
-      "updatedAt": "2026-12-28T01:32:04Z",
+      "updatedAt": "2026-12-28T02:35:10Z",
       "labels": [],
       "fixedIn": null,
-      "ownerReply": "",
-      "ownerReplyBy": "",
-      "ownerReplyAt": "",
+      "ownerReply": "Sorry guys, there was no way to fix it, we deleted it, new update v1.0.6.1",
+      "ownerReplyBy": "aidaninvents",
+      "ownerReplyAt": "2026-12-28T02:35:10Z",
       "url": "https://github.com/aidaninvents/WiiTube/issues/3"
     }
   ]
