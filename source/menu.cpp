@@ -4895,7 +4895,7 @@ static bool ShowDeviceConnectDialog(const char *code, const char *remoteUrl,
 	hintTxt.SetPosition(0, 6);
 	dlg.Append(&hintTxt);
 
-	const char *dispUrl = (remoteUrl && remoteUrl[0]) ? remoteUrl : "wiitube.com/remote";
+	const char *dispUrl = (remoteUrl && remoteUrl[0]) ? remoteUrl : "wiitube.org/remote";
 	if(strncmp(dispUrl, "https://", 8) == 0) dispUrl += 8;
 	GuiText urlTxt(dispUrl, 15, (GXColor){225, 225, 225, 255});
 	urlTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);

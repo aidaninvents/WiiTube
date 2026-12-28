@@ -1165,7 +1165,7 @@ def remote_create():
         }
     return jsonify({
         "code": code,
-        "remoteUrl": "https://wiitube.com/remote",
+        "remoteUrl": "https://wiitube.org/remote",
     })
 
 
