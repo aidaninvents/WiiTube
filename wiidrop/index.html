@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>WiiDrop — Send Files to Your Wii</title>
+  <style>
+    :root{
+      --bg:#08101e;--card:rgba(16,28,50,.92);--line:#24395e;
+      --accent:#00b4ff;--accent2:#38d9ff;--ok:#22c55e;--err:#ef4444;
+      --warn:#f59e0b;--txt:#eef4ff;--mut:#93a6c8;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;min-height:100vh;padding:22px 14px 48px;color:var(--txt);
+      font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+      background:
+        radial-gradient(600px 320px at 50% -60px,rgba(0,180,255,.22),transparent 70%),
+        radial-gradient(480px 300px at 10% 100%,rgba(0,119,230,.15),transparent 70%),
+        var(--bg);
+    }
+    .wrap{max-width:500px;margin:0 auto}
+    .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    .logo{height:42px}
+    .pill{
+      font-size:12px;font-weight:600;padding:5px 11px;border-radius:999px;
+      background:#0e2540;border:1px solid #1e4d7a;color:var(--accent2);
+    }
+    .pill.ok{background:#0e3322;border-color:#1e6b43;color:#86efac}
+    .pill.warn{background:#3a280a;border-color:#785014;color:#fcd34d}
+    .card{
+      background:var(--card);border:1px solid var(--line);border-radius:18px;
+      padding:20px;margin-bottom:14px;box-shadow:0 18px 40px rgba(0,0,0,.4);
+      backdrop-filter:blur(8px);
+    }
+    h2{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:var(--mut)}
+    .sub{margin:0 0 14px;font-size:14px;color:var(--mut);line-height:1.45}
+    .code-row{display:flex;gap:10px}
+    .code-input{
+      flex:1;padding:14px 16px;border-radius:12px;border:2px solid var(--line);
+      background:#0a1426;color:#fff;font-size:24px;font-weight:800;
+      letter-spacing:.08em;text-align:center;
+      font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+      outline:none;transition:.15s;
+    }
+    .code-input:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(0,180,255,.15)}
+    .code-input.valid{border-color:var(--ok)}
+    .hint{margin-top:8px;font-size:12px;color:var(--mut);text-align:center}
+    .btn{
+      padding:0 18px;border:none;border-radius:12px;font-weight:700;font-size:15px;
+      background:linear-gradient(135deg,var(--accent),#0077e6);color:#fff;cursor:pointer;
+      transition:.15s;
+    }
+    .btn:active{transform:scale(.97)}
+    .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+    .chip{
+      background:#0d182d;border:1px solid var(--line);color:var(--txt);
+      padding:7px 12px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;
+    }
+    .chip.active{background:#0b3a5e;border-color:var(--accent);color:#fff}
+    .drop{
+      border:2px dashed #2e4a73;border-radius:14px;padding:30px 16px;
+      text-align:center;cursor:pointer;background:rgba(9,18,34,.65);transition:.15s;
+    }
+    .drop.over{border-color:var(--accent);background:rgba(0,180,255,.12)}
+    .drop strong{display:block;font-size:17px;margin-bottom:4px}
+    .drop span{font-size:13px;color:var(--mut)}
+    #fileInput{display:none}
+    .prog{margin-top:12px;display:none}
+    .bar-bg{height:10px;background:#0a1322;border-radius:999px;overflow:hidden;border:1px solid var(--line)}
+    .bar{height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .1s}
+    .status{margin-top:10px;font-size:13px;color:var(--mut);min-height:18px;text-align:center}
+    .status.ok{color:var(--ok)}.status.err{color:var(--err)}
+    .disabled{opacity:.45;pointer-events:none}
+    .footer{text-align:center;font-size:12px;color:#5c7296;margin-top:12px}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <img src="logo.svg" alt="WiiDrop" class="logo" id="logoImg">
+    <span class="pill" id="connPill">Not Paired</span>
+  </div>
+
+  <div class="card">
+    <h2>Enter TV Code</h2>
+    <p class="sub">Type the code shown on your Wii screen in <strong>NNNN-lLlL</strong> format (4 digits, hyphen, lower/UPPER/lower/UPPER).</p>
+    <div class="code-row">
+      <input id="codeInput" class="code-input" maxlength="9" placeholder="4821-aBcD" autocomplete="off" spellcheck="false">
+      <button class="btn" id="pairBtn">Pair</button>
+    </div>
+    <div class="hint" id="codeHint">Example: <strong>4821-aBcD</strong> &bull; Case-sensitive</div>
+  </div>
+
+  <div class="card disabled" id="uploadCard">
+    <h2>Send to Wii Storage</h2>
+    <div class="chips" id="devChips" style="margin-bottom:8px">
+      <button class="chip active" data-dev="sd">SD Card</button>
+      <button class="chip" data-dev="usb">USB Drive</button>
+    </div>
+    <div class="chips" id="dirChips">
+      <button class="chip active" data-dir="/wiidrop">/wiidrop</button>
+      <button class="chip" data-dir="/apps">/apps</button>
+      <button class="chip" data-dir="/">SD Root</button>
+      <button class="chip" data-dir="/images">/images</button>
+    </div>
+    <div class="drop" id="dropZone">
+      <strong>Tap or Drop Files Here</strong>
+      <span>Queued for your Wii automatically</span>
+      <input type="file" id="fileInput" multiple>
+    </div>
+    <div class="prog" id="progWrap"><div class="bar-bg"><div class="bar" id="bar"></div></div></div>
+    <div class="status" id="status">Pair with your Wii first</div>
+  </div>
+
+  <div class="card" style="padding:14px 16px"><div style="display:flex;gap:8px;align-items:center"><input id="relayInput" type="text" placeholder="Relay URL (e.g. https://your-app.up.railway.app)" style="flex:1;padding:9px 11px;border-radius:10px;border:1px solid #24395e;background:#0a1426;color:#eef4ff;font-size:13px"><button class="btn" id="saveRelayBtn" style="padding:9px 12px;font-size:13px">Save</button></div><div class="hint" id="relayHint" style="text-align:left;margin-top:6px">Point this to your deployed WiiDrop Railway relay or Wii local IP.</div></div>
+  <div class="footer">WiiDrop &bull; Hosted on wiitube.org/wiidrop</div>
+</div>
+
+<script>
+const CODE_RE = /^[0-9]{4}-[a-z][A-Z][a-z][A-Z]$/;
+const savedRelay = localStorage.getItem('wiidrop_relay') || '';
+const qsRelay = new URLSearchParams(location.search).get('relay') || '';
+const API_BASE = (qsRelay || savedRelay || '').replace(/\/+$/, '');
+document.getElementById('logoImg').src = 'logo.svg';
+const codeInput = document.getElementById('codeInput');
+const pairBtn = document.getElementById('pairBtn');
+const connPill = document.getElementById('connPill');
+const uploadCard = document.getElementById('uploadCard');
+const statusEl = document.getElementById('status');
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const progWrap = document.getElementById('progWrap');
+const bar = document.getElementById('bar');
+
+let pairedCode = '';
+let targetDev = 'sd';
+let targetDir = '/wiidrop';
+const relayInput = document.getElementById('relayInput');
+const relayHint = document.getElementById('relayHint');
+if (relayInput) { relayInput.value = API_BASE; }
+document.getElementById('saveRelayBtn')?.addEventListener('click', () => { const v = (relayInput.value || '').trim().replace(/\/+$/, ''); localStorage.setItem('wiidrop_relay', v); location.href = location.pathname + (codeInput.value ? '?code=' + encodeURIComponent(codeInput.value) : ''); });
+
+function formatCode(raw) {
+  const clean = raw.replace(/[^0-9a-zA-Z]/g, '');
+  let out = '';
+  for (let i = 0; i < clean.length && i < 8; i++) {
+    const ch = clean[i];
+    if (i < 4) {
+      if (/[0-9]/.test(ch)) out += ch;
+    } else {
+      if (i === 4) out += '-';
+      if (/[a-zA-Z]/.test(ch)) {
+        out += (i % 2 === 0) ? ch.toLowerCase() : ch.toUpperCase();
+      }
+    }
+  }
+  return out;
+}
+
+function setStatus(msg, cls) {
+  statusEl.textContent = msg;
+  statusEl.className = 'status ' + (cls || '');
+}
+
+codeInput.addEventListener('input', () => {
+  codeInput.value = formatCode(codeInput.value);
+  codeInput.classList.toggle('valid', CODE_RE.test(codeInput.value));
+});
+
+async function checkPair() {
+  const code = codeInput.value.trim();
+  if (!CODE_RE.test(code)) {
+    connPill.textContent = 'Invalid Code';
+    connPill.className = 'pill warn';
+    uploadCard.classList.add('disabled');
+    setStatus('Use format NNNN-lLlL (e.g. 4821-aBcD)', 'err');
+    return;
+  }
+  try {
+    if (!API_BASE) { connPill.textContent = 'Set Relay URL'; connPill.className = 'pill warn'; setStatus('Enter your Railway relay URL below (or Wii local IP) to connect.', 'err'); return; }
+    const r = await fetch(API_BASE + '/api/pair?code=' + encodeURIComponent(code));
+    const j = await r.json();
+    if (!j.ok) {
+      setStatus(j.error || 'Could not pair', 'err');
+      return;
+    }
+    pairedCode = code;
+    uploadCard.classList.remove('disabled');
+    if (j.wiiOnline) {
+      connPill.textContent = 'Wii Connected';
+      connPill.className = 'pill ok';
+      setStatus('Ready to drop files to ' + code, 'ok');
+    } else {
+      connPill.textContent = 'Code Ready';
+      connPill.className = 'pill warn';
+      setStatus('Files will queue for ' + code + ' (waiting for Wii)', '');
+    }
+  } catch (e) {
+    setStatus('Could not reach relay server', 'err');
+  }
+}
+
+pairBtn.onclick = checkPair;
+document.querySelectorAll('#devChips .chip').forEach(c => c.onclick = () => {
+  document.querySelectorAll('#devChips .chip').forEach(x => x.classList.remove('active'));
+  c.classList.add('active');
+  targetDev = c.dataset.dev;
+});
+document.querySelectorAll('#dirChips .chip').forEach(c => c.onclick = () => {
+  document.querySelectorAll('#dirChips .chip').forEach(x => x.classList.remove('active'));
+  c.classList.add('active');
+  targetDir = c.dataset.dir;
+});
+
+dropZone.onclick = () => fileInput.click();
+dropZone.ondragover = e => { e.preventDefault(); dropZone.classList.add('over'); };
+dropZone.ondragleave = () => dropZone.classList.remove('over');
+dropZone.ondrop = e => { e.preventDefault(); dropZone.classList.remove('over'); if (e.dataTransfer.files.length) uploadAll(e.dataTransfer.files); };
+fileInput.onchange = () => { if (fileInput.files.length) uploadAll(fileInput.files); fileInput.value = ''; };
+
+function uploadOne(file) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', API_BASE + '/api/upload?code=' + encodeURIComponent(pairedCode) + '&dev=' + encodeURIComponent(targetDev) + '&dir=' + encodeURIComponent(targetDir) + '&name=' + encodeURIComponent(file.name), true);
+    x.upload.onprogress = e => {
+      if (e.lengthComputable) {
+        const p = Math.round((e.loaded / e.total) * 100);
+        bar.style.width = p + '%';
+        setStatus('Uploading ' + file.name + ' (' + p + '%)', '');
+      }
+    };
+    x.onload = () => {
+      try {
+        const j = JSON.parse(x.responseText || '{}');
+        if (x.status >= 200 && x.status < 300 && j.ok) resolve(j);
+        else reject(j.error || ('HTTP ' + x.status));
+      } catch { reject('HTTP ' + x.status); }
+    };
+    x.onerror = () => reject('Network error');
+    x.send(file);
+  });
+}
+
+async function uploadAll(files) {
+  if (!pairedCode) return;
+  progWrap.style.display = 'block';
+  let ok = 0;
+  for (let i = 0; i < files.length; i++) {
+    bar.style.width = '0%';
+    try { await uploadOne(files[i]); ok++; }
+    catch (err) { setStatus('Failed: ' + files[i].name + ' — ' + err, 'err'); return; }
+  }
+  bar.style.width = '100%';
+  setStatus('Queued ' + ok + ' file(s) for ' + pairedCode + ' → ' + targetDir, 'ok');
+}
+
+// Auto-fill from QR code ?code=NNNN-lLlL
+const urlCode = new URLSearchParams(location.search).get('code');
+if (urlCode) {
+  codeInput.value = formatCode(urlCode);
+  codeInput.classList.toggle('valid', CODE_RE.test(codeInput.value));
+  if (CODE_RE.test(codeInput.value)) checkPair();
+}
+</script>
+</body>
+</html>
