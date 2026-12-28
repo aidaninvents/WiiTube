@@ -52,7 +52,8 @@
     <input id="code" type="text" maxlength="9" placeholder="1234-aBcD" autocomplete="off" spellcheck="false">
     <label for="q">YouTube Link, Video ID, or Search</label>
     <input id="q" type="text" placeholder="https://youtu.be/... or search terms">
-    <button onclick="sendPlay()">Play on TV</button>
+    <button onclick="sendPlay('play')">Play on TV</button>
+    <button class="secondary" onclick="sendPlay('queue')">Add to Queue</button>
     <div id="err" class="err"></div>
   </div>
   <div id="now">
@@ -65,7 +66,11 @@
       <button class="main" id="pp-btn" onclick="sendCmd('pause')">Pause / Play</button>
       <button onclick="sendCmd('seek_fwd')">+10s &#9193;</button>
     </div>
-    <button class="secondary" onclick="showForm()">Play Another Video</button>
+    <div id="queue-box" style="display:none;text-align:left;margin-top:14px;padding:10px 12px;background:#141414;border:1px solid #333;border-radius:8px;">
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#999;margin-bottom:6px;">Up Next Queue</div>
+      <div id="queue-list" style="font-size:13px;color:#e0e0e0;"></div>
+    </div>
+    <button class="secondary" onclick="showForm()">Play / Queue Another Video</button>
     <button class="secondary" onclick="sendCmd('stop')">Stop TV</button>
   </div>
   <a class="back" href="https://wiitube.org/">&larr; Back to wiitube.org</a>
@@ -93,6 +98,21 @@ function setBadge(status, label) {
   else ppBtn.textContent = 'Pause / Play';
 }
 
+function renderQueue(items) {
+  const box = document.getElementById('queue-box');
+  const list = document.getElementById('queue-list');
+  if (!Array.isArray(items) || items.length === 0) {
+    box.style.display = 'none';
+    list.textContent = '';
+    return;
+  }
+  box.style.display = 'block';
+  list.innerHTML = items.map((it, idx) =>
+    '<div style="padding:3px 0;' + (idx > 0 ? 'border-top:1px solid #262626;' : '') + '">' +
+    (idx + 1) + '. ' + String(it.title || it.videoId || 'Video').replace(/</g, '&lt;') + '</div>'
+  ).join('');
+}
+
 function startPolling() {
   stopPolling();
   pollTimer = setInterval(async () => {
@@ -104,6 +124,7 @@ function startPolling() {
       setBadge(d.status, d.label);
       if (d.title) document.getElementById('now-title').textContent = d.title;
       if (d.thumbnail) document.getElementById('now-thumb').src = d.thumbnail;
+      renderQueue(d.queue || []);
     } catch (e) {}
   }, 1500);
 }
@@ -112,7 +133,7 @@ function stopPolling() {
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
 }
 
-async function sendPlay() {
+async function sendPlay(action) {
   errEl.textContent = '';
   const code = codeEl.value.trim();
   const input = qEl.value.trim();
@@ -122,12 +143,21 @@ async function sendPlay() {
     const r = await fetch(API_BASE + '/api/remote/send', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({code, input})
+      body: JSON.stringify({code, input, action: action || 'play'})
     });
     const d = await r.json();
     if (!r.ok) { errEl.textContent = d.error || 'Could not send video.'; return; }
+    if (action === 'queue') {
+      qEl.value = '';
+      renderQueue(d.queue || []);
+      errEl.style.color = '#8fe3a1';
+      errEl.textContent = 'Added to queue: ' + (d.title || 'Video');
+      setTimeout(() => { errEl.style.color = '#ff8a8a'; errEl.textContent = ''; }, 2500);
+      return;
+    }
     document.getElementById('now-title').textContent = d.title || 'YouTube Video';
     document.getElementById('now-thumb').src = d.thumbnail || '';
+    renderQueue(d.queue || []);
     setBadge('loading', 'Loading onto Wii...');
     formView.style.display = 'none';
     nowView.style.display = 'block';

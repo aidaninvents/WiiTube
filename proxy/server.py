@@ -1218,6 +1218,7 @@ def remote_send():
                 st = _rooms[code]["status"]
         return jsonify({"status": st, "label": STATE_LABELS.get(st, st)})
 
+    is_queue = (action == "queue")
     raw_input = str(data.get("input") or "").strip()
     if not raw_input:
         return jsonify({"error": "Paste a YouTube link/ID or search query."}), 400
@@ -1241,9 +1242,22 @@ def remote_send():
     with _rooms_lock:
         if code in _rooms:
             _rooms[code]["queue"].append(cmd)
-            _rooms[code]["now"] = cmd
-            _rooms[code]["status"] = "loading"
+            if not is_queue:
+                _rooms[code]["now"] = cmd
+                _rooms[code]["status"] = "loading"
             _rooms[code]["ts"] = time.time()
+            q_list = [{"videoId": c.get("videoId", ""), "title": c.get("title", "")} for c in _rooms[code]["queue"] if c.get("action") == "play"]
+
+    if is_queue:
+        return jsonify({
+            "status": "queued",
+            "label": "Added to Queue",
+            "message": "Added to Wii Tube queue",
+            "videoId": vid,
+            "title": title,
+            "thumbnail": thumb,
+            "queue": q_list,
+        })
 
     return jsonify({
         "status": "loading",
@@ -1252,6 +1266,7 @@ def remote_send():
         "videoId": vid,
         "title": title,
         "thumbnail": thumb,
+        "queue": q_list,
     })
 
 
@@ -1293,13 +1308,82 @@ def remote_status():
             return jsonify({"status": "expired", "label": "TV code expired"})
         st = room.get("status", "idle")
         now = room.get("now") or {}
+        q_list = [{"videoId": c.get("videoId", ""), "title": c.get("title", "")} for c in room["queue"] if c.get("action") == "play"]
     return jsonify({
         "status": st,
         "label": STATE_LABELS.get(st, st),
         "title": now.get("title", ""),
         "thumbnail": now.get("thumbnail", ""),
         "videoId": now.get("videoId", ""),
+        "queue": q_list,
     })
+
+
+_sb_cache: dict[str, tuple[float, list]] = {}
+
+
+@app.route("/api/sponsorblock")
+def api_sponsorblock():
+    vid = (request.args.get("id") or "").strip()
+    if not VIDEO_ID_RE.match(vid):
+        return jsonify({"segments": []}), 400
+    now = time.time()
+    cached = _sb_cache.get(vid)
+    if cached and (now - cached[0]) < 3600:
+        return jsonify({"videoId": vid, "segments": cached[1]})
+    segments = []
+    try:
+        r = requests.get(
+            "https://sponsor.ajay.app/api/skipSegments",
+            params={"videoID": vid, "categories": '["sponsor","intro","outro","selfpromo"]'},
+            timeout=4,
+        )
+        if r.status_code == 200:
+            for item in (r.json() or []):
+                seg = item.get("segment")
+                if isinstance(seg, list) and len(seg) == 2:
+                    segments.append({
+                        "start": float(seg[0]),
+                        "end": float(seg[1]),
+                        "category": str(item.get("category") or "sponsor"),
+                    })
+    except Exception:
+        pass
+    _sb_cache[vid] = (now, segments)
+    return jsonify({"videoId": vid, "segments": segments})
+
+
+@app.route("/api/captions")
+def api_captions():
+    vid = (request.args.get("id") or "").strip()
+    lang = (request.args.get("lang") or "en").strip()[:12]
+    if not VIDEO_ID_RE.match(vid):
+        return jsonify({"error": "Invalid video ID"}), 400
+    try:
+        with yt_dlp.YoutubeDL(_with_cookies({
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "skip_download": True,
+            "socket_timeout": 12,
+        })) as ydl:
+            info = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
+        subs = (info or {}).get("subtitles") or {}
+        auto = (info or {}).get("automatic_captions") or {}
+        tracks = subs.get(lang) or auto.get(lang) or []
+        chosen = None
+        for ext in ("vtt", "srv1", "json3"):
+            for t in tracks:
+                if t.get("ext") == ext and t.get("url"):
+                    chosen = {"lang": lang, "ext": ext, "url": t["url"]}
+                    break
+            if chosen:
+                break
+        if not chosen:
+            return jsonify({"videoId": vid, "available": False, "track": None})
+        return jsonify({"videoId": vid, "available": True, "track": chosen})
+    except Exception as exc:
+        return jsonify({"videoId": vid, "available": False, "error": str(exc)[:140]}), 502
 
 
 @app.route("/api/remote/poll")

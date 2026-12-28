@@ -18,6 +18,10 @@ permissions:
   issues: read
   discussions: read
 
+concurrency:
+  group: sync-community
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest

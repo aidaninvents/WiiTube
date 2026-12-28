@@ -3127,3 +3127,168 @@ bool YouTubeOAuthUploadVideo(const char *filePath, const char *title, const char
     mem2_free(resp, MEM2_OTHER);
     return ok;
 }
+
+/* -------------------------------------------------------------------------
+ * Local Search & Watch History (sd:/wiitube/, capped at 20 entries each)
+ * ------------------------------------------------------------------------- */
+static void yt_history_path(const char *filename, char *out, size_t cap)
+{
+    snprintf(out, cap, "sd:/wiitube/%s", filename);
+}
+
+static void yt_history_prepend_line(const char *filename, const char *line, int max_keep)
+{
+    if (!line || !line[0]) return;
+    mkdir("sd:/wiitube", 0777);
+    char path[128];
+    yt_history_path(filename, path, sizeof(path));
+
+    char lines[24][160];
+    int count = 0;
+    snprintf(lines[count++], sizeof(lines[0]), "%s", line);
+
+    FILE *rf = fopen(path, "r");
+    if (rf)
+    {
+        char buf[160];
+        while (count < max_keep && count < 24 && fgets(buf, sizeof(buf), rf))
+        {
+            size_t len = strlen(buf);
+            while (len > 0 && (buf[len - 1] == '\r' || buf[len - 1] == '\n'))
+                buf[--len] = 0;
+            if (len > 0 && strcmp(buf, line) != 0)
+                snprintf(lines[count++], sizeof(lines[0]), "%s", buf);
+        }
+        fclose(rf);
+    }
+
+    FILE *wf = fopen(path, "w");
+    if (!wf) return;
+    for (int i = 0; i < count; i++)
+        fprintf(wf, "%s\n", lines[i]);
+    fclose(wf);
+}
+
+void YouTubeRecordSearchHistory(const char *query)
+{
+    if (!query || !query[0]) return;
+    char clean[96];
+    size_t j = 0;
+    for (size_t i = 0; query[i] && j < sizeof(clean) - 1; i++)
+    {
+        char c = query[i];
+        clean[j++] = (c == '\r' || c == '\n' || c == '\t') ? ' ' : c;
+    }
+    clean[j] = 0;
+    yt_history_prepend_line("search_history.txt", clean, 20);
+}
+
+int YouTubeLoadSearchHistory(char out[][96], int max_out)
+{
+    if (!out || max_out <= 0) return 0;
+    char path[128];
+    yt_history_path("search_history.txt", path, sizeof(path));
+    FILE *rf = fopen(path, "r");
+    if (!rf) return 0;
+    int count = 0;
+    char buf[160];
+    while (count < max_out && fgets(buf, sizeof(buf), rf))
+    {
+        size_t len = strlen(buf);
+        while (len > 0 && (buf[len - 1] == '\r' || buf[len - 1] == '\n'))
+            buf[--len] = 0;
+        if (len > 0)
+            snprintf(out[count++], 96, "%s", buf);
+    }
+    fclose(rf);
+    return count;
+}
+
+void YouTubeRecordWatchHistory(const char *videoId, const char *title)
+{
+    if (!videoId || strlen(videoId) != 11) return;
+    char cleanTitle[96];
+    size_t j = 0;
+    const char *src = (title && title[0]) ? title : videoId;
+    for (size_t i = 0; src[i] && j < sizeof(cleanTitle) - 1; i++)
+    {
+        char c = src[i];
+        cleanTitle[j++] = (c == '\r' || c == '\n' || c == '\t') ? ' ' : c;
+    }
+    cleanTitle[j] = 0;
+    char entry[140];
+    snprintf(entry, sizeof(entry), "%s\t%s", videoId, cleanTitle);
+    yt_history_prepend_line("watch_history.txt", entry, 20);
+}
+
+int YouTubeLoadWatchHistory(char ids[][16], char titles[][96], int max_out)
+{
+    if (!ids || !titles || max_out <= 0) return 0;
+    char path[128];
+    yt_history_path("watch_history.txt", path, sizeof(path));
+    FILE *rf = fopen(path, "r");
+    if (!rf) return 0;
+    int count = 0;
+    char buf[180];
+    while (count < max_out && fgets(buf, sizeof(buf), rf))
+    {
+        size_t len = strlen(buf);
+        while (len > 0 && (buf[len - 1] == '\r' || buf[len - 1] == '\n'))
+            buf[--len] = 0;
+        char *tab = strchr(buf, '\t');
+        if (tab && (tab - buf) == 11)
+        {
+            *tab = 0;
+            snprintf(ids[count], 16, "%s", buf);
+            snprintf(titles[count], 96, "%s", tab + 1);
+            count++;
+        }
+    }
+    fclose(rf);
+    return count;
+}
+
+/* -------------------------------------------------------------------------
+ * SponsorBlock skip-segment fetcher (via proxy /api/sponsorblock)
+ * ------------------------------------------------------------------------- */
+int YouTubeFetchSponsorBlock(const char *videoId, YTSponsorSegment *out, int max_out)
+{
+    if (!videoId || strlen(videoId) != 11 || !out || max_out <= 0) return 0;
+    char base[128], api[256];
+    remote_base_url(base, sizeof(base));
+    snprintf(api, sizeof(api), "%s/api/sponsorblock?id=%s", base, videoId);
+
+    char *resp = (char *)mem2_malloc(4096, MEM2_OTHER);
+    if (!resp) return 0;
+    u32 status = 0;
+    http_set_read_timeout_ms(4000);
+    u32 n = http_get_auth(api, "WiiTube/" APPVERSION, NULL, resp, 4096, &status);
+    http_set_read_timeout_ms(15000);
+    int count = 0;
+    if (n > 0 && status == 200)
+    {
+        resp[n < 4095 ? n : 4095] = 0;
+        const char *p = resp;
+        while (count < max_out && (p = strstr(p, "\"start\"")) != NULL)
+        {
+            const char *colon = strchr(p, ':');
+            if (!colon) break;
+            float st = (float)atof(colon + 1);
+            const char *ep = strstr(colon, "\"end\"");
+            if (!ep) break;
+            const char *ec = strchr(ep, ':');
+            if (!ec) break;
+            float en = (float)atof(ec + 1);
+            if (en > st)
+            {
+                out[count].start = st;
+                out[count].end = en;
+                snprintf(out[count].category, sizeof(out[count].category), "sponsor");
+                count++;
+            }
+            p = ec + 1;
+        }
+    }
+    mem2_free(resp, MEM2_OTHER);
+    return count;
+}

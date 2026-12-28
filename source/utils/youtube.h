@@ -134,4 +134,18 @@ bool YouTubeRemoteReportState(const char *code, const char *state, const char *t
 void YouTubeSetActiveRemoteCode(const char *code);
 const char *YouTubeGetActiveRemoteCode();
 
+/* Local Search & Watch History (saved to sd:/wiitube/, up to 20 entries) */
+void YouTubeRecordSearchHistory(const char *query);
+int  YouTubeLoadSearchHistory(char out[][96], int max_out);
+void YouTubeRecordWatchHistory(const char *videoId, const char *title);
+int  YouTubeLoadWatchHistory(char ids[][16], char titles[][96], int max_out);
+
+/* SponsorBlock segments fetched via proxy /api/sponsorblock */
+typedef struct {
+    float start;
+    float end;
+    char category[24];
+} YTSponsorSegment;
+int YouTubeFetchSponsorBlock(const char *videoId, YTSponsorSegment *out, int max_out);
+
 #endif /* _YOUTUBE_H_ */
