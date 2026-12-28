@@ -310,7 +310,7 @@ static s32 tcp_connect(char *host, const u16 port)
 	{
 		res = net_connect(s,(struct sockaddr*) &sa, sizeof (sa));
 		if(res == -EISCONN) break;
-		if(res == 0)
+		if(res == 0 || res == -EINPROGRESS || res == -EALREADY || res == -120)
 		{
 			/* Confirm non-blocking connect completed via net_select write-ready */
 			fd_set wfds;
@@ -318,7 +318,10 @@ static s32 tcp_connect(char *host, const u16 port)
 			FD_ZERO(&wfds);
 			FD_SET(s, &wfds);
 			if (net_select(s + 1, NULL, &wfds, NULL, &tv) > 0)
+			{
+				res = 0;
 				break;
+			}
 		}
 		if(ticks_to_millisecs(gettime() - t1) > (TCP_CONNECT_TIMEOUT * 1000)) break; 
 		usleep(2000);
