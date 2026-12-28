@@ -4268,6 +4268,158 @@ static void SetChromeVisible(bool vis)
 	}
 }
 
+static void ShowVideoDescriptionDialog(const char *videoId, const char *fallbackTitle)
+{
+	if(!videoId || strlen(videoId) != 11) return;
+	ShowAction("Loading description...");
+	YTVideoDetails d;
+	bool ok = YouTubeFetchVideoDetails(videoId, &d);
+	CancelAction();
+	if(!ok)
+	{
+		ErrorPrompt("Could not load video details.");
+		return;
+	}
+	char *body = (char *)malloc(1664);
+	if(!body) return;
+	snprintf(body, 1664, "Views: %s   |   Likes: %s\n\n%s",
+		d.views[0] ? d.views : "N/A",
+		d.likes[0] ? d.likes : "N/A",
+		d.description[0] ? d.description : "(No description)");
+	ShowChannelBioDialog(d.title[0] ? d.title : (fallbackTitle ? fallbackTitle : "Video"), body);
+	free(body);
+}
+
+static void ShowVideoCommentsDialog(const char *videoId, const char *title)
+{
+	if(!videoId || strlen(videoId) != 11) return;
+	ShowAction("Loading comments...");
+	YTComment *cm = (YTComment *)calloc(10, sizeof(YTComment));
+	char err[128] = {0};
+	int cnt = cm ? YouTubeFetchComments(videoId, cm, 10, err, sizeof(err)) : 0;
+	CancelAction();
+	if(cnt <= 0)
+	{
+		if(cm) free(cm);
+		ErrorPrompt(err[0] ? err : "No comments available.");
+		return;
+	}
+	char *body = (char *)malloc(3072);
+	if(!body) { free(cm); return; }
+	size_t off = 0;
+	body[0] = '\0';
+	for(int i = 0; i < cnt && off + 80 < 3072; i++)
+	{
+		off += (size_t)if(cm[i].likes[0])
+			off += (size_t)snprintf(body + off, 3072 - off, "%s (%s likes):\n%s\n\n",
+				cm[i].author[0] ? cm[i].author : "User", cm[i].likes, cm[i].text);
+		else
+			off += (size_t)snprintf(body + off, 3072 - off, "%s:\n%s\n\n",
+				cm[i].author[0] ? cm[i].author : "User", cm[i].text);
+	}
+	free(cm);
+	ShowChannelBioDialog(title && title[0] ? title : "Comments", body);
+	free(body);
+}
+
+static void ShowVideoLikeAction(const char *videoId)
+{
+	char err[128] = {0};
+	ShowAction("Liking video...");
+	bool ok = YouTubeOAuthLikeVideo(videoId, err, sizeof(err));
+	CancelAction();
+	if(ok) InfoPrompt("Liked!", "Video liked on YouTube.");
+	else ErrorPrompt(err[0] ? err : "Could not like video.");
+}
+
+static void ShowVideoCommentAction(const char *videoId)
+{
+	if(!YouTubeOAuthIsSignedIn())
+	{
+		ErrorPrompt("Sign in with Google OAuth to post comments.");
+		return;
+	}
+	char ctext[240] = {0};
+	OnScreenKeyboard(ctext, sizeof(ctext));
+	if(!ctext[0]) return;
+	char err[128] = {0};
+	ShowAction("Posting comment...");
+	bool ok = YouTubeOAuthPostComment(videoId, ctext, err, sizeof(err));
+	CancelAction();
+	if(ok) InfoPrompt("Comment Posted", "Your comment is live on YouTube.");
+	else ErrorPrompt(err[0] ? err : "Could not post comment.");
+}
+
+static void ShowVideoCardOptionsDialog(const char *videoId, const char *title)
+{
+	if(!videoId || strlen(videoId) != 11) return;
+	GuiWindow dlg(screenwidth, screenheight);
+	GuiImage dim(4, 4, (GXColor){0, 0, 0, 185});
+	dim.SetScaleX((float)screenwidth / 4.0f);
+	dim.SetScaleY((float)screenheight / 4.0f);
+	dlg.Append(&dim);
+
+	int panelH = 278;
+	GuiImage panel(4, 4, (GXColor){24, 24, 28, 255});
+	panel.SetScaleX(360.0f / 4.0f);
+	panel.SetScaleY((float)panelH / 4.0f);
+	panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	dlg.Append(&panel);
+
+	GuiText hdr("Video Options", 18, (GXColor){255, 255, 255, 255});
+	hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	hdr.SetPosition(0, -(panelH / 2 - 24));
+	dlg.Append(&hdr);
+
+	const char *labels[4] = { "See Description", "See Comments", "Like Video", "Comment" };
+	GuiImage *bgs[4]; GuiImage *bgOs[4]; GuiText *txts[4]; GuiButton *btns[4];
+	int y = -(panelH / 2 - 66);
+	for(int i = 0; i < 4; i++)
+	{
+		bgs[i] = new GuiImage(4, 4, (GXColor){48, 52, 62, 255});
+		bgs[i]->SetScaleX(300.0f / 4.0f); bgs[i]->SetScaleY(36.0f / 4.0f);
+		bgOs[i] = new GuiImage(4, 4, (GXColor){90, 96, 112, 255});
+		bgOs[i]->SetScaleX(300.0f / 4.0f); bgOs[i]->SetScaleY(36.0f / 4.0f);
+		txts[i] = new GuiText(labels[i], 15, (GXColor){255, 255, 255, 255});
+		btns[i] = new GuiButton(300, 36);
+		btns[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		btns[i]->SetPosition(0, y);
+		btns[i]->SetImage(bgs[i]); btns[i]->SetImageOver(bgOs[i]);
+		btns[i]->SetLabel(txts[i]); btns[i]->SetTrigger(trigA);
+		dlg.Append(btns[i]);
+		y += 44;
+	}
+
+	GuiText cTxt("Close (B)", 14, (GXColor){210, 214, 224, 255});
+	GuiButton cBtn(180, 30);
+	cBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cBtn.SetPosition(0, y + 2);
+	cBtn.SetLabel(&cTxt); cBtn.SetTrigger(trigA); cBtn.SetTrigger(trigB);
+	dlg.Append(&cBtn);
+
+	SuspendGui();
+	mainWindow->Append(&dlg);
+	ResumeGui();
+
+	int act = 0;
+	while(act == 0 && !guiShutdown)
+	{
+		usleep(THREAD_SLEEP);
+		for(int i = 0; i < 4; i++)
+			if(btns[i]->GetState() == STATE_CLICKED) { act = i + 1; break; }
+		if(act == 0 && cBtn.GetState() == STATE_CLICKED) act = 9;
+	}
+
+	SuspendGui();
+	mainWindow->Remove(&dlg);
+	ResumeGui();
+	for(int i = 0; i < 4; i++) { delete btns[i]; delete txts[i]; delete bgOs[i]; delete bgs[i]; }
+
+	if(act == 1) ShowVideoDescriptionDialog(videoId, title);
+	else if(act == 2) ShowVideoCommentsDialog(videoId, title);
+	else if(act == 3) ShowVideoLikeAction(videoId);
+	else if(act == 4) ShowVideoCommentAction(videoId);
+}
+
 static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHeader,
                                 YTVideoCard *cards, int count,
                                 char *outVid, size_t outVidCap,
@@ -4525,6 +4677,10 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		GuiImage *cardBg[6] = {NULL};
 		GuiImage *cardBgOver[6] = {NULL};
 		GuiText *cardTitle[6] = {NULL};
+		GuiButton *cardMoreBtn[6] = {NULL};
+		GuiImage *cardMoreBg[6] = {NULL};
+		GuiImage *cardMoreBgO[6] = {NULL};
+		GuiText *cardMoreTxt[6] = {NULL};
 		GuiText *cardMeta[6] = {NULL};
 
 		const char *emptyMsg = (chHeader && activeTab == 5) ? "No public posts found." :
@@ -4574,7 +4730,26 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			cardTitle[k]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 			cardTitle[k]->SetPosition(cx + 4, cy + thumbH + 6);
 			cardTitle[k]->SetMaxWidth(cardW - 14);
+			cardTitle[k]->SetScroll(SCROLL_HORIZONTAL);
 			gridWin.Append(cardTitle[k]);
+			if(!cards[ci].isChannel && strlen(cards[ci].videoId) == 11)
+			{
+				cardMoreBg[k] = new GuiImage(4, 4, (GXColor){18, 18, 22, 215});
+				cardMoreBg[k]->SetScaleX(24.0f / 4.0f);
+				cardMoreBg[k]->SetScaleY(18.0f / 4.0f);
+				cardMoreBgO[k] = new GuiImage(4, 4, (GXColor){90, 90, 100, 240});
+				cardMoreBgO[k]->SetScaleX(24.0f / 4.0f);
+				cardMoreBgO[k]->SetScaleY(18.0f / 4.0f);
+				cardMoreTxt[k] = new GuiText("...", 12, (GXColor){255, 255, 255, 255});
+				cardMoreBtn[k] = new GuiButton(24, 18);
+				cardMoreBtn[k]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+				cardMoreBtn[k]->SetPosition(cx + thumbW - 23, cy + 5);
+				cardMoreBtn[k]->SetImage(cardMoreBg[k]);
+				cardMoreBtn[k]->SetImageOver(cardMoreBgO[k]);
+				cardMoreBtn[k]->SetLabel(cardMoreTxt[k]);
+				cardMoreBtn[k]->SetTrigger(trigA);
+				gridWin.Append(cardMoreBtn[k]);
+			}
 
 			cardMeta[k] = new GuiText(cards[ci].meta, 11, (GXColor){175, 175, 175, 255});
 			cardMeta[k]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
@@ -4673,6 +4848,11 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 				{
 					for(int k = 0; k < onPage; k++)
 					{
+						if(cardMoreBtn[k] && cardMoreBtn[k]->GetState() == STATE_CLICKED)
+						{
+							action = 40 + k;
+							break;
+						}
 						if(cardBtn[k] && cardBtn[k]->GetState() == STATE_CLICKED)
 						{
 							action = 10 + k;
@@ -4691,6 +4871,10 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		for(int k = 0; k < onPage; k++)
 		{
 			if(cardTitle[k]) delete cardTitle[k];
+			if(cardMoreBtn[k]) delete cardMoreBtn[k];
+			if(cardMoreBg[k]) delete cardMoreBg[k];
+			if(cardMoreBgO[k]) delete cardMoreBgO[k];
+			if(cardMoreTxt[k]) delete cardMoreTxt[k];
 			if(cardMeta[k]) delete cardMeta[k];
 			if(cardBtn[k]) delete cardBtn[k];
 			if(cardBg[k]) delete cardBg[k];
@@ -4722,6 +4906,13 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		if(action == 30)
 		{
 			ShowChannelBioDialog(chHeader->title, chHeader->description);
+			continue;
+		}
+		if(action >= 40 && action < 46)
+		{
+			int ci = startIdx + (action - 40);
+			if(ci >= 0 && ci < count && strlen(cards[ci].videoId) == 11)
+				ShowVideoCardOptionsDialog(cards[ci].videoId, cards[ci].title);
 			continue;
 		}
 		if(action >= 20 && action < 26)
@@ -10997,7 +11188,7 @@ static void ShowVideoMoreDialog()
 	dim.SetScaleY((float)screenheight / 4.0f);
 	dlg.Append(&dim);
 
-	int panelH = signedInYt ? 316 : 218;
+	int panelH = signedInYt ? 416 : 338;
 	GuiImage panel(4, 4, (GXColor){24, 24, 28, 255});
 	panel.SetScaleX(390.0f / 4.0f);
 	panel.SetScaleY((float)panelH / 4.0f);
@@ -11032,6 +11223,34 @@ static void ShowVideoMoreDialog()
 	dlg.Append(&ccBtn);
 	y += 50;
 
+	bool hasYtId = (strlen(YouTubeGetCurrentVideoId()) == 11);
+	GuiImage descBg(4, 4, (GXColor){48, 52, 62, 255}); descBg.SetScaleX(330.0f / 4.0f); descBg.SetScaleY(34.0f / 4.0f);
+	GuiImage descBgO(4, 4, (GXColor){90, 96, 112, 255}); descBgO.SetScaleX(330.0f / 4.0f); descBgO.SetScaleY(34.0f / 4.0f);
+	GuiText descTxt("See Description", 15, (GXColor){255, 255, 255, 255});
+	GuiButton descBtn(330, 34);
+	descBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); descBtn.SetPosition(0, y);
+	descBtn.SetImage(&descBg); descBtn.SetImageOver(&descBgO); descBtn.SetLabel(&descTxt); descBtn.SetTrigger(trigA);
+	if(hasYtId) { dlg.Append(&descBtn); y += 38; }
+	GuiImage cmBg(4, 4, (GXColor){48, 52, 62, 255}); cmBg.SetScaleX(330.0f / 4.0f); cmBg.SetScaleY(34.0f / 4.0f);
+	GuiImage cmBgO(4, 4, (GXColor){90, 96, 112, 255}); cmBgO.SetScaleX(330.0f / 4.0f); cmBgO.SetScaleY(34.0f / 4.0f);
+	GuiText cmTxt("See Comments", 15, (GXColor){255, 255, 255, 255});
+	GuiButton cmBtn(330, 34);
+	cmBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cmBtn.SetPosition(0, y);
+	cmBtn.SetImage(&cmBg); cmBtn.SetImageOver(&cmBgO); cmBtn.SetLabel(&cmTxt); cmBtn.SetTrigger(trigA);
+	if(hasYtId) { dlg.Append(&cmBtn); y += 38; }
+	GuiImage lkBg(4, 4, (GXColor){48, 52, 62, 255}); lkBg.SetScaleX(160.0f / 4.0f); lkBg.SetScaleY(34.0f / 4.0f);
+	GuiImage lkBgO(4, 4, (GXColor){90, 96, 112, 255}); lkBgO.SetScaleX(160.0f / 4.0f); lkBgO.SetScaleY(34.0f / 4.0f);
+	GuiText lkTxt("Like Video", 15, (GXColor){255, 255, 255, 255});
+	GuiButton lkBtn(160, 34);
+	lkBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); lkBtn.SetPosition(-85, y);
+	lkBtn.SetImage(&lkBg); lkBtn.SetImageOver(&lkBgO); lkBtn.SetLabel(&lkTxt); lkBtn.SetTrigger(trigA);
+	GuiImage pcBg(4, 4, (GXColor){48, 52, 62, 255}); pcBg.SetScaleX(160.0f / 4.0f); pcBg.SetScaleY(34.0f / 4.0f);
+	GuiImage pcBgO(4, 4, (GXColor){90, 96, 112, 255}); pcBgO.SetScaleX(160.0f / 4.0f); pcBgO.SetScaleY(34.0f / 4.0f);
+	GuiText pcTxt("Comment", 15, (GXColor){255, 255, 255, 255});
+	GuiButton pcBtn(160, 34);
+	pcBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pcBtn.SetPosition(85, y);
+	pcBtn.SetImage(&pcBg); pcBtn.SetImageOver(&pcBgO); pcBtn.SetLabel(&pcTxt); pcBtn.SetTrigger(trigA);
+	if(hasYtId) { dlg.Append(&lkBtn); dlg.Append(&pcBtn); y += 38; }
 	GuiText wlTxt("Save for Watch Later", 16, (GXColor){255, 255, 255, 255});
 	GuiButton wlBtn(330, 40);
 	wlBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); wlBtn.SetPosition(0, y);
@@ -11069,6 +11288,10 @@ static void ShowVideoMoreDialog()
 	{
 		usleep(THREAD_SLEEP);
 		if(ccBtn.GetState() == STATE_CLICKED) act = 6;
+		else if(hasYtId && descBtn.GetState() == STATE_CLICKED) act = 7;
+		else if(hasYtId && cmBtn.GetState() == STATE_CLICKED) act = 8;
+		else if(hasYtId && lkBtn.GetState() == STATE_CLICKED) act = 9;
+		else if(hasYtId && pcBtn.GetState() == STATE_CLICKED) act = 10;
 		else if(signedInYt && wlBtn.GetState() == STATE_CLICKED) act = 2;
 		else if(signedInYt && plBtn.GetState() == STATE_CLICKED) act = 5;
 		else if(exBtn.GetState() == STATE_CLICKED) act = 3;
@@ -11079,7 +11302,11 @@ static void ShowVideoMoreDialog()
 	mainWindow->Remove(&dlg);
 	ResumeGui();
 
-	if(act == 6)
+	if(act == 7) ShowVideoDescriptionDialog(YouTubeGetCurrentVideoId(), loadedFileDisplay);
+	else if(act == 8) ShowVideoCommentsDialog(YouTubeGetCurrentVideoId(), loadedFileDisplay);
+	else if(act == 9) ShowVideoLikeAction(YouTubeGetCurrentVideoId());
+	else if(act == 10) ShowVideoCommentAction(YouTubeGetCurrentVideoId());
+	else if(act == 6)
 	{
 		char cerr[128] = {0};
 		ShowAction("Loading captions...");

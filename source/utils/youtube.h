@@ -151,4 +151,24 @@ typedef struct {
 int YouTubeFetchSponsorBlock(const char *videoId, YTSponsorSegment *out, int max_out);
 bool YouTubeFetchCaptionsVtt(const char *videoId, const char *outPath, char *err_out, size_t err_cap);
 
+/* Video details (description, views, likes, title), comments, and OAuth actions */
+struct YTVideoDetails {
+    char title[160];
+    char views[40];
+    char likes[40];
+    char description[1400];
+    bool loaded;
+};
+
+struct YTComment {
+    char author[48];
+    char text[240];
+    char likes[24];
+};
+
+bool YouTubeFetchVideoDetails(const char *videoId, YTVideoDetails *out);
+int  YouTubeFetchComments(const char *videoId, YTComment *out, int max_out, char *err_out, size_t err_cap);
+bool YouTubeOAuthLikeVideo(const char *videoId, char *outErr, size_t errCap);
+bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr, size_t errCap);
+
 #endif /* _YOUTUBE_H_ */

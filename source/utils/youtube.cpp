@@ -3498,3 +3498,213 @@ bool YouTubeFetchCaptionsVtt(const char *videoId, const char *outPath, char *err
     }
     return true;
 }
+
+static void yt_json_escape_copy(const char *src, char *dst, size_t cap)
+{
+    size_t j = 0;
+    for (size_t i = 0; src && src[i] && j + 3 < cap; i++)
+    {
+        unsigned char c = (unsigned char)src[i];
+        if (c == '"' || c == '\\') { dst[j++] = '\\'; dst[j++] = (char)c; }
+        else if (c == '\n') { dst[j++] = '\\'; dst[j++] = 'n'; }
+        else if (c == '\r') continue;
+        else if (c >= 32) dst[j++] = (char)c;
+    }
+    dst[j] = '\0';
+}
+
+bool YouTubeFetchVideoDetails(const char *videoId, YTVideoDetails *out)
+{
+    if (!videoId || strlen(videoId) != 11 || !out) return false;
+    memset(out, 0, sizeof(*out));
+    strncpy(out->views, "N/A", sizeof(out->views) - 1);
+    strncpy(out->likes, "N/A", sizeof(out->likes) - 1);
+
+    /* 1) If signed in with OAuth, Data API v3 gives exact views, likes, title & description */
+    const char *tok = oauth_active_token();
+    if (tok && tok[0])
+    {
+        char *resp = (char *)mem2_malloc(32768, MEM2_OTHER);
+        if (resp)
+        {
+            char url[256];
+            snprintf(url, sizeof(url),
+                "https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=%s", videoId);
+            u32 status = 0;
+            u32 n = http_get_auth(url, "WiiTube/" APPVERSION, tok, resp, 32768, &status);
+            if (n > 0 && status == 200)
+            {
+                const char *end = resp + n;
+                json_find_string(resp, end, "title", out->title, sizeof(out->title));
+                json_find_string(resp, end, "description", out->description, sizeof(out->description));
+                json_find_string(resp, end, "viewCount", out->views, sizeof(out->views));
+                json_find_string(resp, end, "likeCount", out->likes, sizeof(out->likes));
+                out->loaded = (out->title[0] != 0 || out->description[0] != 0);
+            }
+            mem2_free(resp, MEM2_OTHER);
+            if (out->loaded) return true;
+        }
+    }
+
+    /* 2) Fallback: InnerTube player endpoint (works signed out too) */
+    char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
+    if (!resp) return false;
+    char body[256];
+    snprintf(body, sizeof(body),
+        "{\"videoId\":\"%s\",\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20250101.00.00\"}}}",
+        videoId);
+    u32 status = 0;
+    u32 n = http_post_raw("https://www.youtube.com/youtubei/v1/player",
+        YT_WEB_UA, "application/json", NULL, body, resp, 65536, true, &status);
+    if (n > 0 && status == 200)
+    {
+        const char *end = resp + n;
+        const char *vd = strstr(resp, "\"videoDetails\"");
+        const char *s = vd ? vd : resp;
+        json_find_string(s, end, "title", out->title, sizeof(out->title));
+        json_find_string(s, end, "viewCount", out->views, sizeof(out->views));
+        json_find_string(s, end, "shortDescription", out->description, sizeof(out->description));
+        out->loaded = (out->title[0] != 0 || out->description[0] != 0);
+    }
+    mem2_free(resp, MEM2_OTHER);
+    return out->loaded;
+}
+
+int YouTubeFetchComments(const char *videoId, YTComment *out, int max_out, char *err_out, size_t err_cap)
+{
+    if (err_out && err_cap) err_out[0] = 0;
+    if (!videoId || strlen(videoId) != 11 || !out || max_out <= 0) return 0;
+
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0])
+    {
+        if (err_out && err_cap)
+            snprintf(err_out, err_cap, "Sign in with Google OAuth to load comments.");
+        return 0;
+    }
+
+    char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
+    if (!resp)
+    {
+        if (err_out && err_cap) snprintf(err_out, err_cap, "Out of memory.");
+        return 0;
+    }
+
+    char url[256];
+    int lim = (max_out > 15) ? 15 : max_out;
+    snprintf(url, sizeof(url),
+        "https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&videoId=%s&maxResults=%d&order=relevance&textFormat=plainText",
+        videoId, lim);
+    u32 status = 0;
+    u32 n = http_get_auth(url, "WiiTube/" APPVERSION, tok, resp, 65536, &status);
+    if (n == 0 || status != 200)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        if (err_out && err_cap)
+        {
+            if (status == 403) snprintf(err_out, err_cap, "Comments disabled or sign in again.");
+            else snprintf(err_out, err_cap, "Could not load comments (HTTP %u).", (unsigned)status);
+        }
+        return 0;
+    }
+
+    int count = 0;
+    const char *p = resp;
+    const char *end = resp + n;
+    while (count < max_out && (p = strstr(p, "\"topLevelComment\"")) != NULL)
+    {
+        const char *nextItem = strstr(p + 17, "\"topLevelComment\"");
+        const char *itemEnd = nextItem ? nextItem : end;
+        YTComment *c = &out[count];
+        memset(c, 0, sizeof(*c));
+        json_find_string(p, itemEnd, "authorDisplayName", c->author, sizeof(c->author));
+        json_find_string(p, itemEnd, "textDisplay", c->text, sizeof(c->text));
+        if (!c->text[0]) json_find_string(p, itemEnd, "textOriginal", c->text, sizeof(c->text));
+        const char *lc = strstr(p, "\"likeCount\"");
+        if (lc && lc < itemEnd)
+        {
+            lc += 11;
+            while (lc < itemEnd && (*lc == ' ' || *lc == ':' || *lc == '\t')) lc++;
+            size_t j = 0;
+            while (lc < itemEnd && *lc >= '0' && *lc <= '9' && j + 1 < sizeof(c->likes))
+                c->likes[j++] = *lc++;
+            c->likes[j] = '\0';
+        }
+        if (c->text[0]) count++;
+        p = itemEnd;
+    }
+    mem2_free(resp, MEM2_OTHER);
+    if (count == 0 && err_out && err_cap)
+        snprintf(err_out, err_cap, "No comments found for this video.");
+    return count;
+}
+
+bool YouTubeOAuthLikeVideo(const char *videoId, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    if (!videoId || strlen(videoId) != 11)
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Invalid YouTube video ID.");
+        return false;
+    }
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in with Google OAuth to like videos.");
+        return false;
+    }
+    char url[256];
+    snprintf(url, sizeof(url),
+        "https://www.googleapis.com/youtube/v3/videos/rate?id=%s&rating=like", videoId);
+    char *resp = (char *)mem2_malloc(8192, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    http_post_raw(url, "WiiTube/" APPVERSION, "application/json", tok, "", resp, 8192, true, &status);
+    mem2_free(resp, MEM2_OTHER);
+    if (status == 204 || status == 200) return true;
+    if (outErr && errCap)
+    {
+        if (status == 401 || status == 403)
+            snprintf(outErr, errCap, "Sign out & in again to enable Like.");
+        else
+            snprintf(outErr, errCap, "Like failed (HTTP %u).", (unsigned)status);
+    }
+    return false;
+}
+
+bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    if (!videoId || strlen(videoId) != 11 || !text || !text[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Empty comment or invalid video.");
+        return false;
+    }
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in with Google OAuth to comment.");
+        return false;
+    }
+    char esc[512];
+    yt_json_escape_copy(text, esc, sizeof(esc));
+    char body[768];
+    snprintf(body, sizeof(body),
+        "{\"snippet\":{\"videoId\":\"%s\",\"topLevelComment\":{\"snippet\":{\"textOriginal\":\"%s\"}}}}",
+        videoId, esc);
+    char *resp = (char *)mem2_malloc(16384, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    u32 n = http_post_raw("https://www.googleapis.com/youtube/v3/commentThreads?part=snippet",
+        "WiiTube/" APPVERSION, "application/json", tok, body, resp, 16384, true, &status);
+    mem2_free(resp, MEM2_OTHER);
+    if (n > 0 && (status == 200 || status == 201)) return true;
+    if (outErr && errCap)
+    {
+        if (status == 401 || status == 403)
+            snprintf(outErr, errCap, "Sign out & in again (or comments disabled).");
+        else
+            snprintf(outErr, errCap, "Comment failed (HTTP %u).", (unsigned)status);
+    }
+    return false;
+}
