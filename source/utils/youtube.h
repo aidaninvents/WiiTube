@@ -148,6 +148,5 @@ typedef struct {
     char category[24];
 } YTSponsorSegment;
 int YouTubeFetchSponsorBlock(const char *videoId, YTSponsorSegment *out, int max_out);
-bool YouTubeFetchCaptionsVtt(const char *videoId, const char *outPath, char *err_out, size_t err_cap);
 
 #endif /* _YOUTUBE_H_ */

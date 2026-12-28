@@ -139,7 +139,6 @@ void wiiSetAudioLanguage(char *lang);
 void wiiSetSubtitleLanguage(char *lang);
 void wiiSetSubtitleColor(char *color);
 void wiiSetSubtitleSize(float size);
-void wiiLoadSubtitles(const char *path);
 bool wiiFindRestorePoint(char *filename, char *partitionlabel);
 void wiiLoadRestorePoints(char *buffer, int size);
 char * wiiSaveRestorePoints(char *path);

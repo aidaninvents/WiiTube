@@ -1054,7 +1054,6 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
                     g_proxy_cooldown_until_ms = 0;
                     strncpy(out->userAgent, "WiiTube/" APPVERSION, sizeof(out->userAgent) - 1);
                     out->audioUrl[0] = 0; /* combined H.264+AAC stream from proxy */
-                    YouTubeRecordWatchHistory(id11, out->title);
                     mem2_free(presp, MEM2_OTHER);
                     return true;
                 }
@@ -1159,7 +1158,6 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
     if (best_vid_score >= 900)
         out->audioUrl[0] = 0;
 
-    YouTubeRecordWatchHistory(id11, out->title);
     mem2_free(resp, MEM2_OTHER);
     return true;
 }
@@ -1845,8 +1843,6 @@ int YouTubeSearchCards(const char *query, YTVideoCard *out, int max_out)
 {
     if (!query || !query[0] || !out || max_out <= 0)
         return 0;
-
-    YouTubeRecordSearchHistory(query);
 
     char body[512];
     snprintf(body, sizeof(body),
@@ -3147,41 +3143,30 @@ static void yt_history_prepend_line(const char *filename, const char *line, int 
     char path[128];
     yt_history_path(filename, path, sizeof(path));
 
-    char *buf = (char *)malloc(160);
-    char (*lines)[160] = (char (*)[160])malloc(24 * 160);
-    if (!buf || !lines)
-    {
-        if (buf) free(buf);
-        if (lines) free(lines);
-        return;
-    }
-
+    char lines[24][160];
     int count = 0;
-    snprintf(lines[count++], 160, "%s", line);
+    snprintf(lines[count++], sizeof(lines[0]), "%s", line);
 
     FILE *rf = fopen(path, "r");
     if (rf)
     {
-        while (count < max_keep && count < 24 && fgets(buf, 160, rf))
+        char buf[160];
+        while (count < max_keep && count < 24 && fgets(buf, sizeof(buf), rf))
         {
             size_t len = strlen(buf);
             while (len > 0 && (buf[len - 1] == '\r' || buf[len - 1] == '\n'))
                 buf[--len] = 0;
             if (len > 0 && strcmp(buf, line) != 0)
-                snprintf(lines[count++], 160, "%s", buf);
+                snprintf(lines[count++], sizeof(lines[0]), "%s", buf);
         }
         fclose(rf);
     }
 
     FILE *wf = fopen(path, "w");
-    if (wf)
-    {
-        for (int i = 0; i < count; i++)
-            fprintf(wf, "%s\n", lines[i]);
-        fclose(wf);
-    }
-    free(lines);
-    free(buf);
+    if (!wf) return;
+    for (int i = 0; i < count; i++)
+        fprintf(wf, "%s\n", lines[i]);
+    fclose(wf);
 }
 
 void YouTubeRecordSearchHistory(const char *query)
@@ -3421,61 +3406,5 @@ bool YouTubeInstallChannelInstaller(char *out_dir, size_t out_dir_cap, char *err
     }
     if (out_dir && out_dir_cap > 0)
         snprintf(out_dir, out_dir_cap, "%s", dest_dir);
-    return true;
-}
-
-bool YouTubeFetchCaptionsVtt(const char *videoId, const char *outPath, char *err_out, size_t err_cap)
-{
-    if (err_out && err_cap > 0) err_out[0] = 0;
-    if (!videoId || strlen(videoId) != 11 || !outPath || !outPath[0])
-    {
-        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "No active video.");
-        return false;
-    }
-
-    char base[128], api[256];
-    remote_base_url(base, sizeof(base));
-    snprintf(api, sizeof(api), "%s/api/captions?id=%s&lang=en", base, videoId);
-
-    char *resp = (char *)mem2_malloc(8192, MEM2_OTHER);
-    if (!resp)
-    {
-        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Out of memory.");
-        return false;
-    }
-
-    u32 status = 0;
-    http_set_read_timeout_ms(12000);
-    u32 n = http_get_auth(api, "WiiTube/" APPVERSION, NULL, resp, 8192, &status);
-    http_set_read_timeout_ms(15000);
-
-    char track_url[2048] = {0};
-    if (n > 0 && status == 200)
-        json_find_string(resp, resp + n, "url", track_url, sizeof(track_url));
-    mem2_free(resp, MEM2_OTHER);
-
-    if (!track_url[0])
-    {
-        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "No English captions found for this video.");
-        return false;
-    }
-
-    mkdir("sd:/wiitube", 0777);
-    FILE *fp = fopen(outPath, "wb");
-    if (!fp)
-    {
-        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Could not save captions file.");
-        return false;
-    }
-
-    http_set_read_timeout_ms(15000);
-    u32 got = http_request(track_url, fp, NULL, 2 * 1024 * 1024, true);
-    fclose(fp);
-    if (got < 16)
-    {
-        unlink(outPath);
-        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Failed to download captions.");
-        return false;
-    }
     return true;
 }
