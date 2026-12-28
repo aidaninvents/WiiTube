@@ -3147,30 +3147,41 @@ static void yt_history_prepend_line(const char *filename, const char *line, int 
     char path[128];
     yt_history_path(filename, path, sizeof(path));
 
-    char lines[24][160];
+    char *buf = (char *)malloc(160);
+    char (*lines)[160] = (char (*)[160])malloc(24 * 160);
+    if (!buf || !lines)
+    {
+        if (buf) free(buf);
+        if (lines) free(lines);
+        return;
+    }
+
     int count = 0;
-    snprintf(lines[count++], sizeof(lines[0]), "%s", line);
+    snprintf(lines[count++], 160, "%s", line);
 
     FILE *rf = fopen(path, "r");
     if (rf)
     {
-        char buf[160];
-        while (count < max_keep && count < 24 && fgets(buf, sizeof(buf), rf))
+        while (count < max_keep && count < 24 && fgets(buf, 160, rf))
         {
             size_t len = strlen(buf);
             while (len > 0 && (buf[len - 1] == '\r' || buf[len - 1] == '\n'))
                 buf[--len] = 0;
             if (len > 0 && strcmp(buf, line) != 0)
-                snprintf(lines[count++], sizeof(lines[0]), "%s", buf);
+                snprintf(lines[count++], 160, "%s", buf);
         }
         fclose(rf);
     }
 
     FILE *wf = fopen(path, "w");
-    if (!wf) return;
-    for (int i = 0; i < count; i++)
-        fprintf(wf, "%s\n", lines[i]);
-    fclose(wf);
+    if (wf)
+    {
+        for (int i = 0; i < count; i++)
+            fprintf(wf, "%s\n", lines[i]);
+        fclose(wf);
+    }
+    free(lines);
+    free(buf);
 }
 
 void YouTubeRecordSearchHistory(const char *query)
