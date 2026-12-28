@@ -1173,9 +1173,22 @@ static void remote_base_url(char *out, size_t cap)
     out[cap - 1] = 0;
 }
 
+static bool is_valid_remote_code(const char *code)
+{
+    if (!code || strlen(code) != 9) return false;
+    for (int i = 0; i < 4; i++)
+        if (code[i] < '0' || code[i] > '9') return false;
+    if (code[4] != '-') return false;
+    if (code[5] < 'a' || code[5] > 'z') return false;
+    if (code[6] < 'A' || code[6] > 'Z') return false;
+    if (code[7] < 'a' || code[7] > 'z') return false;
+    if (code[8] < 'A' || code[8] > 'Z') return false;
+    return true;
+}
+
 bool YouTubeRemoteCreate(char *code_out, size_t code_cap, char *url_out, size_t url_cap, char *err_out, size_t err_cap)
 {
-    if (!code_out || code_cap < 5) return false;
+    if (!code_out || code_cap < 10) return false;
     code_out[0] = 0;
     if (url_out && url_cap > 0) url_out[0] = 0;
     if (err_out && err_cap > 0) err_out[0] = 0;
@@ -1202,7 +1215,7 @@ bool YouTubeRemoteCreate(char *code_out, size_t code_cap, char *url_out, size_t 
         json_find_string(resp, end, "code", code_out, code_cap);
         if (url_out && url_cap > 0)
             json_find_string(resp, end, "remoteUrl", url_out, url_cap);
-        ok = (strlen(code_out) == 4);
+        ok = is_valid_remote_code(code_out);
     }
     if (!ok && err_out && err_cap > 0)
     {
@@ -1219,7 +1232,7 @@ bool YouTubeRemoteCreate(char *code_out, size_t code_cap, char *url_out, size_t 
 
 int YouTubeRemotePoll(const char *code, char *vid_out, size_t vid_cap, char *title_out, size_t title_cap)
 {
-    if (!code || strlen(code) != 4) return -1;
+    if (!is_valid_remote_code(code)) return -1;
     if (vid_out && vid_cap > 0) vid_out[0] = 0;
     if (title_out && title_cap > 0) title_out[0] = 0;
 
@@ -1273,16 +1286,16 @@ int YouTubeRemotePoll(const char *code, char *vid_out, size_t vid_cap, char *tit
     return res;
 }
 
-static char g_active_remote_code[8] = {0};
+static char g_active_remote_code[16] = {0};
 
 void YouTubeSetActiveRemoteCode(const char *code)
 {
-    if (!code || strlen(code) != 4)
+    if (!is_valid_remote_code(code))
         g_active_remote_code[0] = 0;
     else
     {
-        memcpy(g_active_remote_code, code, 4);
-        g_active_remote_code[4] = 0;
+        memcpy(g_active_remote_code, code, 9);
+        g_active_remote_code[9] = 0;
     }
 }
 
@@ -1293,7 +1306,7 @@ const char *YouTubeGetActiveRemoteCode()
 
 bool YouTubeRemoteReportState(const char *code, const char *state, const char *title, const char *videoId)
 {
-    if (!code || strlen(code) != 4 || !state || !state[0])
+    if (!is_valid_remote_code(code) || !state || !state[0])
         return false;
 
     char base[128], api[256], body[512];

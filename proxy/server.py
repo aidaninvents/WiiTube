@@ -14,6 +14,7 @@ import hmac
 import html
 import os
 import random
+import string
 import re
 import shutil
 import subprocess
@@ -45,7 +46,7 @@ VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 YT_URL_ID_RE = re.compile(
     r"(?:v=|youtu\.be/|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})"
 )
-ROOM_CODE_RE = re.compile(r"^\d{4}$")
+ROOM_CODE_RE = re.compile(r"^\d{4}-[a-z][A-Z][a-z][A-Z]$")
 ROOM_TTL_SEC = 7200
 MAX_ROOMS = 500
 _rooms_lock = threading.Lock()
@@ -1144,7 +1145,13 @@ def remote_create():
             _rooms.pop(oldest, None)
         code = None
         for _ in range(50):
-            cand = f"{random.randint(1000, 9999)}"
+            cand = (
+                f"{random.randint(1000, 9999)}-"
+                f"{random.choice(string.ascii_lowercase)}"
+                f"{random.choice(string.ascii_uppercase)}"
+                f"{random.choice(string.ascii_lowercase)}"
+                f"{random.choice(string.ascii_uppercase)}"
+            )
             if cand not in _rooms:
                 code = cand
                 break
@@ -1158,7 +1165,7 @@ def remote_create():
         }
     return jsonify({
         "code": code,
-        "remoteUrl": f"{_base_url()}/remote",
+        "remoteUrl": "https://wiitube.com/remote",
     })
 
 
@@ -1169,7 +1176,7 @@ def remote_send():
     data = request.get_json(silent=True) or {}
     code = str(data.get("code") or "").strip()
     if not ROOM_CODE_RE.match(code):
-        return jsonify({"error": "Enter the 4-digit TV code shown on Wii Tube."}), 400
+        return jsonify({"error": "Enter the TV code shown on Wii Tube (e.g. 1234-aBcD)."}), 400
     action = str(data.get("action") or "play").strip().lower()
 
     with _rooms_lock:
@@ -1326,9 +1333,9 @@ REMOTE_HTML = """<!doctype html>
 <div class="card">
   <div id="form-view">
     <h1>Wii Tube Device Connect</h1>
-    <p>Enter the 4-digit TV code shown on your Wii, then paste a YouTube link or search for a video.</p>
+    <p>Enter the TV code shown on your Wii (e.g. 1234-aBcD), then paste a YouTube link or search for a video.</p>
     <label for="code">TV Code</label>
-    <input id="code" type="text" inputmode="numeric" maxlength="4" placeholder="1234" autocomplete="off">
+    <input id="code" type="text" maxlength="9" placeholder="1234-aBcD" autocomplete="off">
     <label for="q">YouTube Link, Video ID, or Search</label>
     <input id="q" type="text" placeholder="https://youtu.be/... or search terms">
     <button onclick="sendPlay()">Play on TV</button>
@@ -1372,7 +1379,7 @@ function startPolling() {
   stopPolling();
   pollTimer = setInterval(async () => {
     const code = codeEl.value.trim();
-    if (code.length !== 4) return;
+    if (!/^\d{4}-[a-z][A-Z][a-z][A-Z]$/.test(code)) return;
     try {
       const r = await fetch('/api/remote/status?code=' + encodeURIComponent(code));
       const d = await r.json();
