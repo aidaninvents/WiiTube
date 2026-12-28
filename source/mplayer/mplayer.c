@@ -6091,6 +6091,21 @@ void wiiSetSubtitleSize(float size)
 	vo_osd_changed(OSDTYPE_SUBTITLE);
 }
 
+void wiiLoadSubtitles(const char *path)
+{
+	if(!path || !path[0])
+		return;
+	mp_cmd_t *cmd = calloc(1, sizeof(*cmd));
+	if(!cmd)
+		return;
+	cmd->id = MP_CMD_SUB_LOAD;
+	cmd->name = strdup("sub_load");
+	cmd->args[0].v.s = strdup(path);
+	mp_input_queue_cmd(cmd);
+	sub_visibility = 1;
+	vo_osd_changed(OSDTYPE_SUBTITLE);
+}
+
 bool wiiFindRestorePoint(char *filename, char *partitionlabel)
 {
 	int i;
