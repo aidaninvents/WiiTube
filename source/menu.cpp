@@ -3674,7 +3674,9 @@ static int LoadNewFile()
 		/* Automatic Download-Then-Play fallback if HTTP/HTTPS streaming fails */
 		static bool g_inDlFallback = false;
 		if(!g_inDlFallback && wii_error != 1 &&
-		   (strncmp(loadedFile, "http://", 7) == 0 || strncmp(loadedFile, "https://", 8) == 0))
+		   (strncmp(loadedFile, "http://", 7) == 0 || strncmp(loadedFile, "https://", 8) == 0) &&
+		   strstr(loadedFile, ".m3u8") == NULL && strstr(loadedFile, "manifest/hls") == NULL &&
+		   strstr(loadedFileDisplay, "LIVE") == NULL)
 		{
 			char saveDir[256];
 			const char *ap = appPath;

@@ -576,6 +576,7 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 	char *line = NULL;
 	char *redirect = NULL;
 	char encoding[128] = { 0 };
+	char content_type[128] = { 0 };
 	bool chunked = false;
 	redirect = (char*) malloc(2048);
 	line = (char*) malloc(2055);
@@ -598,6 +599,8 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 			sscanf(line + 9, " %2047s", redirect);
 		else if (strncasecmp(line, "Transfer-Encoding:", 18) == 0)
 			sscanf(line + 18, " %127s", encoding);
+		else if (strncasecmp(line, "Content-Type:", 13) == 0)
+			sscanf(line + 13, " %127s", content_type);
 	}
 
 	if (http_status != 200)
@@ -617,6 +620,17 @@ static u32 http_request(char *url, FILE *hfile, char *buffer, u32 maxsize, bool 
 		return 0;
 	}
 	free(redirect);
+
+	// Never try to download-to-file an endless live stream (MPEG-TS / HLS)
+	if (hfile != NULL && (strncasecmp(content_type, "video/mp2t", 10) == 0 ||
+	    strncasecmp(content_type, "application/vnd.apple.mpegurl", 29) == 0 ||
+	    strncasecmp(content_type, "application/x-mpegurl", 21) == 0))
+	{
+		snprintf(g_http_last_error, sizeof(g_http_last_error), "Live stream cannot be downloaded");
+		free(line);
+		tls_close(s);
+		return 0;
+	}
 
 	// length unknown - just read as much as we can
 	if(content_length == 0)
