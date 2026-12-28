@@ -11069,12 +11069,24 @@ static void ShowVideoMoreDialog()
 				snprintf(dlUrl, sizeof(dlUrl), "%s/stream/%s?q=%d", WiiSettings.ytProxyUrl, curVid, (int)WiiSettings.ytQuality);
 			else
 				snprintf(dlUrl, sizeof(dlUrl), "%s", loadedFile);
+			char proxyErr[96] = {0};
+			char directErr[96] = {0};
 			http_set_read_timeout_ms(120000);
 			u32 got = http_request(dlUrl, f, NULL, 250 * 1024 * 1024, false);
-			if(got <= 1024 && strcmp(dlUrl, loadedFile) != 0)
+			if(got <= 1024)
 			{
-				fseek(f, 0, SEEK_SET);
-				got = http_request(loadedFile, f, NULL, 250 * 1024 * 1024, false);
+				const char *he = http_last_error();
+				if(he && he[0]) snprintf(proxyErr, sizeof(proxyErr), "%s", he);
+				if(strcmp(dlUrl, loadedFile) != 0)
+				{
+					fseek(f, 0, SEEK_SET);
+					got = http_request(loadedFile, f, NULL, 250 * 1024 * 1024, false);
+					if(got <= 1024)
+					{
+						const char *de = http_last_error();
+						if(de && de[0]) snprintf(directErr, sizeof(directErr), "%s", de);
+					}
+				}
 			}
 			http_set_read_timeout_ms(15000);
 			fclose(f);
@@ -11087,8 +11099,16 @@ static void ShowVideoMoreDialog()
 			else
 			{
 				remove(outPath);
-				const char *he = http_last_error();
-				ErrorPrompt((he && he[0]) ? he : "Download failed.");
+				char errMsg[220];
+				if(proxyErr[0] && directErr[0])
+					snprintf(errMsg, sizeof(errMsg), "Proxy: %s | Direct: %s", proxyErr, directErr);
+				else if(proxyErr[0])
+					snprintf(errMsg, sizeof(errMsg), "%s", proxyErr);
+				else if(directErr[0])
+					snprintf(errMsg, sizeof(errMsg), "%s", directErr);
+				else
+					snprintf(errMsg, sizeof(errMsg), "Download failed.");
+				ErrorPrompt(errMsg);
 			}
 		}
 	}
