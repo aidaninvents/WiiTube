@@ -3292,3 +3292,119 @@ int YouTubeFetchSponsorBlock(const char *videoId, YTSponsorSegment *out, int max
     mem2_free(resp, MEM2_OTHER);
     return count;
 }
+
+/* -------------------------------------------------------------------------
+ * Optional in-app Wii Tube Channel Installer downloader (keeps both apps)
+ * ------------------------------------------------------------------------- */
+bool YouTubeInstallChannelInstaller(char *out_dir, size_t out_dir_cap, char *err_out, size_t err_cap)
+{
+    if (out_dir && out_dir_cap > 0) out_dir[0] = 0;
+    if (err_out && err_cap > 0) err_out[0] = 0;
+
+    const char *dirs[5] = {
+        appPath[0] ? appPath : NULL,
+        "sd1:/apps/wiitube",
+        "usb1:/apps/wiitube",
+        "sd:/apps/wiitube",
+        "usb:/apps/wiitube"
+    };
+
+    char apps_dir[160] = {0};
+    char zip_path[220] = {0};
+    FILE *zfp = NULL;
+    for (int i = 0; i < 5; i++)
+    {
+        if (!dirs[i] || !dirs[i][0]) continue;
+        char clean[160];
+        snprintf(clean, sizeof(clean), "%s", dirs[i]);
+        strip_trailing_slashes(clean);
+        if (!get_parent_dir(clean, apps_dir, sizeof(apps_dir))) continue;
+        snprintf(zip_path, sizeof(zip_path), "%s/wt_installer_dl.zip", apps_dir);
+        zfp = fopen(zip_path, "wb");
+        if (zfp) break;
+    }
+    if (!zfp)
+    {
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "No writable SD/USB apps folder found.");
+        return false;
+    }
+
+    char dl_url[256];
+    snprintf(dl_url, sizeof(dl_url),
+        "https://github.com/aidaninvents/WiiTube-Channel-Installer/releases/latest/download/WiiTubeChannelInstaller.zip");
+    http_set_read_timeout_ms(60000);
+    u32 dl_bytes = http_request(dl_url, zfp, NULL, 15 * 1024 * 1024, false);
+    http_set_read_timeout_ms(15000);
+    fflush(zfp);
+    fclose(zfp);
+
+    if (dl_bytes < 100 * 1024)
+    {
+        const char *he = http_last_error();
+        unlink(zip_path);
+        if (err_out && err_cap > 0)
+            snprintf(err_out, err_cap, (he && he[0]) ? "Download failed: %.80s" : "Installer download failed.", he ? he : "");
+        return false;
+    }
+
+    char dest_dir[220];
+    snprintf(dest_dir, sizeof(dest_dir), "%s/wiitube_channel_installer", apps_dir);
+    mkdir(dest_dir, 0777);
+
+    ShowAction("Extracting Channel Installer...");
+    unzFile uf = unzOpen(zip_path);
+    if (!uf)
+    {
+        unlink(zip_path);
+        CancelAction();
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Could not open installer zip.");
+        return false;
+    }
+
+    int extracted = 0;
+    if (unzGoToFirstFile(uf) == UNZ_OK)
+    {
+        char *buf = (char *)malloc(32768);
+        if (buf)
+        {
+            do
+            {
+                char fname[256] = {0};
+                unz_file_info finfo;
+                if (unzGetCurrentFileInfo(uf, &finfo, fname, sizeof(fname) - 1, NULL, 0, NULL, 0) != UNZ_OK)
+                    continue;
+                size_t flen = strlen(fname);
+                if (flen == 0 || fname[flen - 1] == '/') continue;
+                const char *base = strrchr(fname, '/');
+                base = base ? (base + 1) : fname;
+                if (!base[0]) continue;
+                if (unzOpenCurrentFile(uf) != UNZ_OK) continue;
+                char out_path[320];
+                snprintf(out_path, sizeof(out_path), "%s/%s", dest_dir, base);
+                FILE *ofp = fopen(out_path, "wb");
+                if (ofp)
+                {
+                    int n;
+                    while ((n = unzReadCurrentFile(uf, buf, 32768)) > 0)
+                        fwrite(buf, 1, (size_t)n, ofp);
+                    fclose(ofp);
+                    extracted++;
+                }
+                unzCloseCurrentFile(uf);
+            } while (unzGoToNextFile(uf) == UNZ_OK);
+            free(buf);
+        }
+    }
+    unzClose(uf);
+    unlink(zip_path);
+    CancelAction();
+
+    if (extracted <= 0)
+    {
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "No files extracted from installer zip.");
+        return false;
+    }
+    if (out_dir && out_dir_cap > 0)
+        snprintf(out_dir, out_dir_cap, "%s", dest_dir);
+    return true;
+}

@@ -7923,6 +7923,7 @@ static void MenuSettingsOnlineMedia()
 	sprintf(options.name[i++], "Proxy Mode");
 	sprintf(options.name[i++], "Proxy Server");
 	sprintf(options.name[i++], "Test Server");
+	sprintf(options.name[i++], "Install Channel Installer");
 
 	options.length = i;
 
@@ -8066,6 +8067,23 @@ static void MenuSettingsOnlineMedia()
 					ErrorPrompt("Proxy server unreachable (will use Direct fallback).");
 				break;
 			}
+			case 10:
+			{
+				if(!InitializeNetwork(false)) { ErrorPrompt("Unable to initialize network!"); break; }
+				char destDir[220] = {0}, cerr[160] = {0};
+				ShowAction("Downloading Channel Installer...");
+				bool ok = YouTubeInstallChannelInstaller(destDir, sizeof(destDir), cerr, sizeof(cerr));
+				CancelAction();
+				if(ok)
+				{
+					char msg[260];
+					snprintf(msg, sizeof(msg), "Installed to %s. Both apps are available in Homebrew Channel!", destDir);
+					InfoPrompt("Channel Installer Installed", msg);
+				}
+				else
+					ErrorPrompt(cerr[0] ? cerr : "Failed to install Channel Installer.");
+				break;
+			}
 		}
 
 		if(ret >= 0 || firstRun)
@@ -8119,6 +8137,7 @@ static void MenuSettingsOnlineMedia()
 			}
 			snprintf(options.value[8], 59, "%s", WiiSettings.ytProxyUrl);
 			sprintf(options.value[9], "Ping /health");
+			sprintf(options.value[10], "Homebrew App (Optional)");
 			optionBrowser.TriggerUpdate();
 		}
 

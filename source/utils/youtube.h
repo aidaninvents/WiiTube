@@ -125,6 +125,7 @@ bool YouTubeCheckUpdate(const char *current_ver, char *latest_out, size_t latest
  * settings.xml, verify boot.dol, and swap into place (wiitube_old cleaned on next launch). */
 bool YouTubeDownloadUpdate(const char *zip_url, char *err_out, size_t err_cap);
 void YouTubeCleanupOldUpdate();
+bool YouTubeInstallChannelInstaller(char *out_dir, size_t out_dir_cap, char *err_out, size_t err_cap);
 
 /* Wii Tube Device Connect (4-digit TV code web remote) */
 bool YouTubeRemoteCreate(char *code_out, size_t code_cap, char *url_out, size_t url_cap, char *err_out, size_t err_cap);
