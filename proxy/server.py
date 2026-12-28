@@ -1073,11 +1073,13 @@ def stream_video(video_id: str):
             cmd += [
                 "-fflags", "+genpts+discardcorrupt",
                 "-avoid_negative_ts", "make_zero",
-                "-c", "copy", "-f", "matroska", "pipe:1",
+                "-c:v", "copy",
+                "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+                "-f", "matroska", "pipe:1",
             ]
 
             def generate():
-                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=65536)
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=None, bufsize=65536)
                 try:
                     while True:
                         chunk = proc.stdout.read(4096)
