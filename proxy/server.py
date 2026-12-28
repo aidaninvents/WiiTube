@@ -627,10 +627,14 @@ def _extract_live_streams(video_id: str, quality: str) -> tuple[dict | None, str
         format_candidates = (
             f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}][fps<=30]+bestaudio[ext=m4a]/"
             f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}][fps<=30]/"
+            f"best[protocol*=m3u8][vcodec^=avc1][height<={max_h}][fps<=30]/"
+            f"best[protocol*=m3u8][height<={max_h}][fps<=30]/"
             f"best[protocol*=m3u8][height<={max_h}]/"
             f"bestvideo[ext=mp4][vcodec^=avc1][height<={max_h}]+bestaudio[ext=m4a]/"
             f"best[ext=mp4][vcodec^=avc1][acodec^=mp4a][height<={max_h}]/"
             f"best[ext=mp4][height<={max_h}]/"
+            f"best[protocol*=m3u8][vcodec^=avc1][fps<=30]/"
+            f"best[protocol*=m3u8][fps<=30]/"
             f"best[protocol*=m3u8]/"
             f"bestvideo[ext=mp4][vcodec^=avc1][height<=360]+bestaudio[ext=m4a]/best[ext=mp4][vcodec^=avc1]"
         )
@@ -1050,14 +1054,27 @@ def stream_video(video_id: str):
     if FFMPEG_EXE:
         entry, err = _extract_live_streams(video_id, quality)
         if entry and not err and entry.get("is_live"):
-            cmd = [FFMPEG_EXE, "-loglevel", "error", "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "2"]
+            cmd = [
+                FFMPEG_EXE, "-loglevel", "error",
+                "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "2",
+                "-rw_timeout", "10000000",
+                "-live_start_index", "-3",
+            ]
             cmd += _build_ffmpeg_header_args(entry.get("video_headers") or {})
             cmd += ["-i", entry["video_url"]]
             if entry.get("audio_url"):
-                cmd += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "2"]
+                cmd += [
+                    "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "2",
+                    "-rw_timeout", "10000000",
+                    "-live_start_index", "-3",
+                ]
                 cmd += _build_ffmpeg_header_args(entry.get("audio_headers") or {})
                 cmd += ["-i", entry["audio_url"]]
-            cmd += ["-fflags", "+nobuffer", "-c", "copy", "-f", "mpegts", "pipe:1"]
+            cmd += [
+                "-fflags", "+genpts+discardcorrupt",
+                "-avoid_negative_ts", "make_zero",
+                "-c", "copy", "-f", "mpegts", "pipe:1",
+            ]
 
             def generate():
                 proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=65536)
