@@ -1054,6 +1054,7 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
                     g_proxy_cooldown_until_ms = 0;
                     strncpy(out->userAgent, "WiiTube/" APPVERSION, sizeof(out->userAgent) - 1);
                     out->audioUrl[0] = 0; /* combined H.264+AAC stream from proxy */
+                    YouTubeRecordWatchHistory(id11, out->title);
                     mem2_free(presp, MEM2_OTHER);
                     return true;
                 }
@@ -1158,6 +1159,7 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
     if (best_vid_score >= 900)
         out->audioUrl[0] = 0;
 
+    YouTubeRecordWatchHistory(id11, out->title);
     mem2_free(resp, MEM2_OTHER);
     return true;
 }
@@ -1843,6 +1845,8 @@ int YouTubeSearchCards(const char *query, YTVideoCard *out, int max_out)
 {
     if (!query || !query[0] || !out || max_out <= 0)
         return 0;
+
+    YouTubeRecordSearchHistory(query);
 
     char body[512];
     snprintf(body, sizeof(body),
