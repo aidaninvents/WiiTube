@@ -43,6 +43,22 @@ FFMPEG_EXE = _find_ffmpeg()
 
 app = Flask(__name__)
 
+REMOTE_CORS_ORIGINS = {"https://wiitube.org", "https://www.wiitube.org"}
+
+
+@app.after_request
+def _add_remote_cors(response):
+    if request.path.startswith("/api/remote/"):
+        origin = request.headers.get("Origin", "")
+        if origin in REMOTE_CORS_ORIGINS:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Vary"] = "Origin"
+        else:
+            response.headers["Access-Control-Allow-Origin"] = "https://wiitube.org"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    return response
+
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 YT_URL_ID_RE = re.compile(
     r"(?:v=|youtu\.be/|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})"
