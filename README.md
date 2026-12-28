@@ -17,12 +17,13 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 
 ## Getting Started
 
-1. Download **`WiiTube.zip`** from the [v1.0.6.2 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.6.2).
+1. Download **`WiiTube.zip`** from the [v1.0.6.3 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.6.3).
 2. Extract it to the root of your SD card or FAT32 USB drive (`apps/wiitube/`).
 3. Launch it from the Homebrew Channel (or Dolphin Emulator). (we’re fixing the ai stuff and rewriting the mds)
 
 ## Changelog
 
+* **v1.0.6.3:** Switched normal VOD playback to RiiTube (`http://riitube.rc24.xyz/video/wii/?q=`) for fast plain-HTTP full-length streaming, kept live streams routed through your proxy/Railway with TwitchWii-inspired HLS settings (`avc1` 30fps preference, `-live_start_index -3`, continuous timestamps), switched the live proxy muxer from MPEG-TS to Matroska with AAC-LC audio re-encoding (`-c:v copy -c:a aac`) to fix empty-header EOF errors, and skipped Download-Then-Play fallback on live HLS/MPEG-TS streams.
 * **v1.0.6.2:** Added optional in-app **Install Channel Installer** (`Settings → Online Media`, installs `WiiTubeChannelInstaller.zip` alongside Wii Tube), **Load Captions (CC)** in the in-player `...` menu backed by `/api/captions` (matching `en`, `en-*`, and fallback tracks), **Watch & Search History** dialog in Settings (`sd:/wiitube/`), **Device Connect** queue (`Add to Queue` / `Up Next`) at `https://wiitube.org/remote`, `/api/sponsorblock` endpoint, 1-click home-PC relay launcher (`proxy/Start-WiiTube-Relay.bat`), `WiiTube-Debug` (`wiimc.elf`) CI artifact, and `sync-community.yml` concurrency lock.
 * **v1.0.6.1:** Removed **Download to Storage Media** from the in-player `...` menu, changed the default proxy URL to the public Railway proxy (`https://wiitube-proxy-production.up.railway.app`), updated **Device Connect** pairing codes to `NNNN-lLlL` with the remote hosted at `https://wiitube.org/remote` (plus CORS support), fixed `tcp_connect()` handling of non-blocking `-EINPROGRESS` / `-120` connects, fixed the 15 MB `MAX_SIZE` cap blocking file downloads, and fixed `proxy/server.py` (`import tempfile`, `nodejs` + `yt-dlp[default]`, DASH/HLS support, `/best` fallback).
 * **v1.0.6:** Fixed real-Wii playback freezes (removed the `Buffering...` popup/overlay, kept direct `/stream/` RAM cache, restored stock `5 MB` `MEM2_OTHER` with `>512 KB` HTTP buffers in `MEM2_BROWSER`, added Download-Then-Play fallback, required H.264 `avc1` in proxy), fixed **Download to Storage Media**, added **Save to Other Playlist** in the `...` menu, added private/unlisted uploads + **Edit Title** on your own Videos tab, added a **`+`** upload button next to your name for resumable `.mp4` uploads from USB/SD, and added real Wii USB keyboard typing (`-lwiikeyboard`).
