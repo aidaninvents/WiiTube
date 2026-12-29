@@ -29,7 +29,7 @@
 #define YT_PLAYER_URL       "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
 #define YT_OAUTH_DEVICE_URL "https://oauth2.googleapis.com/device/code"
 #define YT_OAUTH_TOKEN_URL  "https://oauth2.googleapis.com/token"
-#define YT_OAUTH_SCOPE      "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
+#define YT_OAUTH_SCOPE      "https://www.googleapis.com/auth/youtube.force-ssl"
 #define YT_ANDROID_UA       "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
 #define YT_WEB_UA           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
