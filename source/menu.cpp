@@ -7106,7 +7106,18 @@ static void MenuBrowse(int menu)
 			}
 			else if(!YouTubeOAuthLoadConfig())
 			{
-				ErrorPrompt("Missing oauth.cfg! Put client_id (and client_secret) from Google Cloud TV OAuth in sd:/apps/wiitube/oauth.cfg");
+				if(!InitializeNetwork(false))
+					ErrorPrompt("Unable to initialize network!");
+				else if(ShowForceSslAuthDialog())
+				{
+					YTChannelInfo tmp;
+					if(YouTubeOAuthFetchChannel(&tmp))
+					{
+						char msg[160];
+						snprintf(msg, sizeof(msg), "Signed in as %s!", tmp.title[0] ? tmp.title : "YouTube User");
+						InfoPrompt("Connected", msg);
+					}
+				}
 			}
 			else if(!InitializeNetwork(false))
 			{
@@ -7219,7 +7230,18 @@ static void MenuBrowse(int menu)
 					{
 						if(!YouTubeOAuthLoadConfig())
 						{
-							ErrorPrompt("Missing oauth.cfg! Put client_id (and client_secret) from Google Cloud TV OAuth in sd:/apps/wiitube/oauth.cfg");
+							if(!InitializeNetwork(false))
+								ErrorPrompt("Unable to initialize network!");
+							else if(ShowForceSslAuthDialog())
+							{
+								YTChannelInfo tmp;
+								if(YouTubeOAuthFetchChannel(&tmp))
+								{
+									char msg[160];
+									snprintf(msg, sizeof(msg), "Signed in as %s!", tmp.title[0] ? tmp.title : "YouTube User");
+									InfoPrompt("Connected", msg);
+								}
+							}
 							continue;
 						}
 						if(!InitializeNetwork(false))

@@ -96,8 +96,9 @@ static void oauth_save_config()
     FILE *fp = fopen(g_oauth_cfg_path, "wb");
     if (!fp)
         return;
-    fprintf(fp, "# Wii Tube YouTube TV OAuth 2.0 configuration\n");
-    fprintf(fp, "client_id=%s\n", g_oauth_client_id);
+    fprintf(fp, "# Wii Tube YouTube OAuth 2.0 configuration\n");
+    if (g_oauth_client_id[0])
+        fprintf(fp, "client_id=%s\n", g_oauth_client_id);
     if (g_oauth_client_secret[0])
         fprintf(fp, "client_secret=%s\n", g_oauth_client_secret);
     if (g_oauth_refresh_token[0])
@@ -161,7 +162,7 @@ bool YouTubeOAuthLoadConfig()
             strncpy(g_cmt_refresh, v, sizeof(g_cmt_refresh) - 1);
     }
     fclose(fp);
-    return g_oauth_client_id[0] != 0;
+    return (g_oauth_client_id[0] != 0 || g_cmt_refresh[0] != 0);
 }
 
 bool YouTubeOAuthIsConfigured()
@@ -175,7 +176,7 @@ bool YouTubeOAuthIsSignedIn()
 {
     if (!g_oauth_loaded)
         YouTubeOAuthLoadConfig();
-    return (g_oauth_access_token[0] != 0 || g_oauth_refresh_token[0] != 0);
+    return (g_cmt_access[0] != 0 || g_cmt_refresh[0] != 0 || g_oauth_access_token[0] != 0 || g_oauth_refresh_token[0] != 0);
 }
 
 void YouTubeOAuthSignOut()
@@ -188,8 +189,7 @@ void YouTubeOAuthSignOut()
     g_cmt_expires_at = 0;
     memset(&g_oauth_channel, 0, sizeof(g_oauth_channel));
     g_watch_later_pl_id[0] = 0;
-    if (g_oauth_client_id[0])
-        oauth_save_config();
+    oauth_save_config();
 }
 
 const YTChannelInfo *YouTubeOAuthGetChannel()
@@ -386,6 +386,9 @@ static const char *oauth_active_token()
 {
     if (!g_oauth_loaded)
         YouTubeOAuthLoadConfig();
+    const char *ct = comment_active_token();
+    if (ct && ct[0])
+        return ct;
     if (g_oauth_access_token[0])
     {
         if (g_oauth_expires_at == 0 || gettime() < g_oauth_expires_at)
