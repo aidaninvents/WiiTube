@@ -3832,7 +3832,7 @@ bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr
             if (!msg[0]) json_find_string(resp, resp + n, "reason", msg, sizeof(msg));
         }
         if (status == 403)
-            snprintf(outErr, errCap, "Run 1-time auth: wiitube-proxy-production.up.railway.app/oauth/start?code=WII");
+            snprintf(outErr, errCap, "HTTP 403: Need force-ssl auth. Use Enable Comments.");
         else if (msg[0])
             snprintf(outErr, errCap, "HTTP %u: %.96s", (unsigned)status, msg);
         else
@@ -3840,4 +3840,54 @@ bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr
     }
     mem2_free(resp, MEM2_OTHER);
     return false;
+}
+
+int YouTubePollForceSslToken(const char *code, char *err_out, size_t err_cap)
+{
+    if (err_out && err_cap) err_out[0] = 0;
+    if (!code || !code[0]) return -1;
+    const char *proxy = (WiiSettings.ytProxyUrl[0]) ? WiiSettings.ytProxyUrl
+                        : "https://wiitube-proxy-production.up.railway.app";
+    char url[256];
+    snprintf(url, sizeof(url), "%s/api/oauth/poll?code=%s", proxy, code);
+    char *resp = (char *)mem2_malloc(8192, MEM2_OTHER);
+    if (!resp)
+    {
+        if (err_out && err_cap) snprintf(err_out, err_cap, "Out of memory.");
+        return -1;
+    }
+    u32 status = 0;
+    u32 n = http_get_auth(url, "WiiTube/" APPVERSION, NULL, resp, 8192, &status);
+    if (n == 0 || status != 200)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        if (err_out && err_cap) snprintf(err_out, err_cap, "Poll failed (HTTP %u).", (unsigned)status);
+        return -1;
+    }
+    const char *end = resp + n;
+    if (strstr(resp, "\"ready\":true") || strstr(resp, "\"ready\": true"))
+    {
+        char acc[1024] = {0};
+        char ref[512] = {0};
+        json_find_string(resp, end, "access_token", acc, sizeof(acc));
+        json_find_string(resp, end, "refresh_token", ref, sizeof(ref));
+        mem2_free(resp, MEM2_OTHER);
+        if (!acc[0])
+        {
+            if (err_out && err_cap) snprintf(err_out, err_cap, "Server returned empty token.");
+            return -1;
+        }
+        strncpy(g_oauth_access_token, acc, sizeof(g_oauth_access_token) - 1);
+        g_oauth_access_token[sizeof(g_oauth_access_token) - 1] = 0;
+        if (ref[0])
+        {
+            strncpy(g_oauth_refresh_token, ref, sizeof(g_oauth_refresh_token) - 1);
+            g_oauth_refresh_token[sizeof(g_oauth_refresh_token) - 1] = 0;
+        }
+        g_oauth_expires_at = ticks_to_secs(gettime()) + 3000;
+        oauth_save_config();
+        return 1;
+    }
+    mem2_free(resp, MEM2_OTHER);
+    return 0;
 }

@@ -177,5 +177,8 @@ bool YouTubeFetchVideoDetails(const char *videoId, YTVideoDetails *out);
 int  YouTubeFetchComments(const char *videoId, YTComment *out, int max_out, char *err_out, size_t err_cap);
 bool YouTubeOAuthLikeVideo(const char *videoId, char *outErr, size_t errCap);
 bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr, size_t errCap);
+/* Poll Railway 1-time force-ssl OAuth callback (/api/oauth/poll?code=...).
+ * Returns: 1 = token saved & ready, 0 = still waiting, -1 = error. */
+int  YouTubePollForceSslToken(const char *code, char *err_out, size_t err_cap);
 
 #endif /* _YOUTUBE_H_ */
