@@ -4295,116 +4295,132 @@ static void format_count_commas(const char *src, char *dst, size_t cap)
 
 static bool ShowForceSslAuthDialog()
 {
-	static const char alpha[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-	u64 t = gettime();
-	char code[8];
-	snprintf(code, sizeof(code), "WII%c%c%c",
-		alpha[(t >> 3) % 32],
-		alpha[(t >> 8) % 32],
-		alpha[(t >> 13) % 32]);
+	char code[16] = {0};
+	char berr[128] = {0};
+	ShowAction("Getting pairing code...");
+	bool began = YouTubeForceSslBegin(code, sizeof(code), berr, sizeof(berr));
+	CancelAction();
+	if(!began)
+	{
+		ErrorPrompt(berr[0] ? berr : "Could not get a pairing code.");
+		return false;
+	}
 
 	const char *proxy = (WiiSettings.ytProxyUrl[0]) ? WiiSettings.ytProxyUrl
 	                    : "https://wiitube-proxy-production.up.railway.app";
 	char authUrl[256];
 	snprintf(authUrl, sizeof(authUrl), "%s/oauth/start?code=%s", proxy, code);
 
-	u64 lastPollMs = 0;
-	char statusMsg[128] = "Waiting for sign-in on your phone or PC...";
+	/* Build the dialog ONCE. Polling only updates the status line in place,
+	 * so the screen no longer flashes every few seconds. */
+	GuiWindow dlg(screenwidth, screenheight);
+	GuiImage dim(4, 4, (GXColor){0, 0, 0, 210});
+	dim.SetScaleX((float)screenwidth / 4.0f); dim.SetScaleY((float)screenheight / 4.0f);
+	dlg.Append(&dim);
+
+	GuiImage panel(4, 4, (GXColor){24, 24, 28, 255});
+	panel.SetScaleX(560.0f / 4.0f); panel.SetScaleY(330.0f / 4.0f);
+	panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	dlg.Append(&panel);
+
+	GuiText hdr("Enable Direct Wii Commenting", 20, (GXColor){255, 255, 255, 255});
+	hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hdr.SetPosition(0, -128);
+	dlg.Append(&hdr);
+
+	GuiText sub("1) On your phone or PC, open this link and sign in with Google:", 13, (GXColor){190, 200, 218, 255});
+	sub.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); sub.SetPosition(0, -94);
+	sub.SetMaxWidth(520);
+	dlg.Append(&sub);
+
+	GuiImage urlBox(4, 4, (GXColor){38, 42, 52, 255});
+	urlBox.SetScaleX(530.0f / 4.0f); urlBox.SetScaleY(40.0f / 4.0f);
+	urlBox.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); urlBox.SetPosition(0, -56);
+	dlg.Append(&urlBox);
+
+	GuiText urlTxt(authUrl, 12, (GXColor){145, 210, 255, 255});
+	urlTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); urlTxt.SetPosition(0, -56);
+	urlTxt.SetWrap(true, 510);
+	dlg.Append(&urlTxt);
+
+	char codeLine[96];
+	snprintf(codeLine, sizeof(codeLine), "Your code: %s   (valid 10 min)", code);
+	GuiText codeTxt(codeLine, 14, (GXColor){255, 225, 130, 255});
+	codeTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); codeTxt.SetPosition(0, -14);
+	dlg.Append(&codeTxt);
+
+	GuiText note("Or open /oauth/start on any device and type the code. (Not google.com/device)", 12, (GXColor){220, 160, 160, 255});
+	note.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); note.SetPosition(0, 12);
+	note.SetMaxWidth(520);
+	dlg.Append(&note);
+
+	GuiText stTxt("2) Waiting for sign-in...", 14, (GXColor){185, 225, 185, 255});
+	stTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); stTxt.SetPosition(0, 52);
+	stTxt.SetMaxWidth(520);
+	dlg.Append(&stTxt);
+
+	GuiImage chkBg(4, 4, (GXColor){48, 86, 62, 255}); chkBg.SetScaleX(180.0f / 4.0f); chkBg.SetScaleY(36.0f / 4.0f);
+	GuiImage chkBgO(4, 4, (GXColor){70, 130, 92, 255}); chkBgO.SetScaleX(180.0f / 4.0f); chkBgO.SetScaleY(36.0f / 4.0f);
+	GuiText chkTxt("Check Now", 15, (GXColor){255, 255, 255, 255});
+	GuiButton chkBtn(180, 36);
+	chkBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); chkBtn.SetPosition(-102, 112);
+	chkBtn.SetImage(&chkBg); chkBtn.SetImageOver(&chkBgO); chkBtn.SetLabel(&chkTxt); chkBtn.SetTrigger(trigA);
+	dlg.Append(&chkBtn);
+
+	GuiImage cBg(4, 4, (GXColor){56, 58, 68, 255}); cBg.SetScaleX(180.0f / 4.0f); cBg.SetScaleY(36.0f / 4.0f);
+	GuiImage cBgO(4, 4, (GXColor){90, 96, 112, 255}); cBgO.SetScaleX(180.0f / 4.0f); cBgO.SetScaleY(36.0f / 4.0f);
+	GuiText cTxt("Cancel (B)", 15, (GXColor){255, 255, 255, 255});
+	GuiButton cBtn(180, 36);
+	cBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cBtn.SetPosition(102, 112);
+	cBtn.SetImage(&cBg); cBtn.SetImageOver(&cBgO); cBtn.SetLabel(&cTxt); cBtn.SetTrigger(trigA); cBtn.SetTrigger(trigB);
+	dlg.Append(&cBtn);
+
+	SuspendGui();
+	mainWindow->SetVisible(true);
+	mainWindow->Append(&dlg);
+	ResumeGui();
+
 	bool connected = false;
 	bool done = false;
-
+	u64 lastPollMs = ticks_to_millisecs(gettime());
+	int failStreak = 0;
 	while(!done && !guiShutdown)
 	{
-		GuiWindow dlg(screenwidth, screenheight);
-		GuiImage dim(4, 4, (GXColor){0, 0, 0, 210});
-		dim.SetScaleX((float)screenwidth / 4.0f); dim.SetScaleY((float)screenheight / 4.0f);
-		dlg.Append(&dim);
+		usleep(THREAD_SLEEP);
+		bool doPoll = false;
+		if(cBtn.GetState() == STATE_CLICKED) { done = true; break; }
+		if(chkBtn.GetState() == STATE_CLICKED) { chkBtn.ResetState(); doPoll = true; }
+		else if(ticks_to_millisecs(gettime()) - lastPollMs > 3000) doPoll = true;
 
-		GuiImage panel(4, 4, (GXColor){24, 24, 28, 255});
-		panel.SetScaleX(540.0f / 4.0f); panel.SetScaleY(310.0f / 4.0f);
-		panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-		dlg.Append(&panel);
-
-		GuiText hdr("Enable Direct Wii Commenting", 20, (GXColor){255, 255, 255, 255});
-		hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hdr.SetPosition(0, -116);
-		dlg.Append(&hdr);
-
-		GuiText sub("Open this link once on a phone or PC (grants youtube.force-ssl):", 13, (GXColor){190, 200, 218, 255});
-		sub.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); sub.SetPosition(0, -76);
-		dlg.Append(&sub);
-
-		GuiImage urlBox(4, 4, (GXColor){38, 42, 52, 255});
-		urlBox.SetScaleX(500.0f / 4.0f); urlBox.SetScaleY(42.0f / 4.0f);
-		urlBox.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); urlBox.SetPosition(0, -34);
-		dlg.Append(&urlBox);
-
-		GuiText urlTxt(authUrl, 12, (GXColor){145, 210, 255, 255});
-		urlTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); urlTxt.SetPosition(0, -34);
-		urlTxt.SetMaxWidth(486);
-		dlg.Append(&urlTxt);
-
-		char codeLine[48];
-		snprintf(codeLine, sizeof(codeLine), "Pairing Code:  %s", code);
-		GuiText codeTxt(codeLine, 18, (GXColor){255, 225, 130, 255});
-		codeTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); codeTxt.SetPosition(0, 16);
-		dlg.Append(&codeTxt);
-
-		GuiText stTxt(statusMsg, 13, (GXColor){185, 225, 185, 255});
-		stTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); stTxt.SetPosition(0, 54);
-		stTxt.SetMaxWidth(490);
-		dlg.Append(&stTxt);
-
-		GuiImage chkBg(4, 4, (GXColor){48, 86, 62, 255}); chkBg.SetScaleX(180.0f / 4.0f); chkBg.SetScaleY(36.0f / 4.0f);
-		GuiImage chkBgO(4, 4, (GXColor){70, 130, 92, 255}); chkBgO.SetScaleX(180.0f / 4.0f); chkBgO.SetScaleY(36.0f / 4.0f);
-		GuiText chkTxt("Check Now", 15, (GXColor){255, 255, 255, 255});
-		GuiButton chkBtn(180, 36);
-		chkBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); chkBtn.SetPosition(-102, 108);
-		chkBtn.SetImage(&chkBg); chkBtn.SetImageOver(&chkBgO); chkBtn.SetLabel(&chkTxt); chkBtn.SetTrigger(trigA);
-		dlg.Append(&chkBtn);
-
-		GuiImage cBg(4, 4, (GXColor){56, 58, 68, 255}); cBg.SetScaleX(180.0f / 4.0f); cBg.SetScaleY(36.0f / 4.0f);
-		GuiImage cBgO(4, 4, (GXColor){90, 96, 112, 255}); cBgO.SetScaleX(180.0f / 4.0f); cBgO.SetScaleY(36.0f / 4.0f);
-		GuiText cTxt("Cancel (B)", 15, (GXColor){255, 255, 255, 255});
-		GuiButton cBtn(180, 36);
-		cBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cBtn.SetPosition(102, 108);
-		cBtn.SetImage(&cBg); cBtn.SetImageOver(&cBgO); cBtn.SetLabel(&cTxt); cBtn.SetTrigger(trigA); cBtn.SetTrigger(trigB);
-		dlg.Append(&cBtn);
-
-		SuspendGui();
-		mainWindow->SetVisible(true);
-		mainWindow->Append(&dlg);
-		ResumeGui();
-
-		int act = 0;
-		while(act == 0 && !guiShutdown)
+		if(doPoll)
 		{
-			usleep(THREAD_SLEEP);
-			if(cBtn.GetState() == STATE_CLICKED) act = 1;
-			else if(chkBtn.GetState() == STATE_CLICKED) act = 2;
-			else if(ticks_to_millisecs(gettime()) - lastPollMs > 2500) act = 2;
-		}
-
-		SuspendGui();
-		mainWindow->Remove(&dlg);
-		ResumeGui();
-
-		if(act == 1) done = true;
-		else if(act == 2)
-		{
-			lastPollMs = ticks_to_millisecs(gettime());
+			stTxt.SetText("Checking...");
 			char perr[128] = {0};
 			int res = YouTubePollForceSslToken(code, perr, sizeof(perr));
-			if(res == 1)
+			lastPollMs = ticks_to_millisecs(gettime());
+			if(res == 1) { connected = true; done = true; }
+			else if(res == -2)
 			{
-				connected = true;
-				done = true;
+				stTxt.SetText("Code expired. Close this and choose Enable Comments again.");
+				lastPollMs = ticks_to_millisecs(gettime()) + 3600000ULL;
 			}
 			else if(res < 0)
-				snprintf(statusMsg, sizeof(statusMsg), "%s", perr[0] ? perr : "Waiting for server...");
+			{
+				failStreak++;
+				char m[160];
+				snprintf(m, sizeof(m), "%s (retrying...)", perr[0] ? perr : "Server unreachable");
+				stTxt.SetText(m);
+			}
 			else
-				snprintf(statusMsg, sizeof(statusMsg), "Still waiting for authorization...");
+			{
+				failStreak = 0;
+				stTxt.SetText("2) Waiting for sign-in... (finish on your phone/PC)");
+			}
 		}
 	}
+
+	SuspendGui();
+	mainWindow->Remove(&dlg);
+	ResumeGui();
 
 	if(connected)
 		InfoPrompt("Comments Enabled!", "You can now post comments directly from your Wii.");
@@ -4809,9 +4825,9 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 		else if(act == 6) scrollIdx = 0;
 		else if(act == 4)
 		{
-			if(!YouTubeOAuthIsSignedIn())
+			if(!YouTubeCommentAuthReady())
 			{
-				if(WindowPrompt("Sign In", "Enable direct commenting with 1-time Railway auth now?", "Yes", "No") == 1)
+				if(WindowPrompt("Sign In", "Enable commenting on this Wii now? (one-time pairing code)", "Yes", "No") == 1)
 					ShowForceSslAuthDialog();
 			}
 			else
@@ -5023,9 +5039,9 @@ static void ShowVideoLikeAction(const char *videoId)
 
 static void ShowVideoCommentAction(const char *videoId)
 {
-	if(!YouTubeOAuthIsSignedIn())
+	if(!YouTubeCommentAuthReady())
 	{
-		if(WindowPrompt("Sign In", "Enable direct commenting with 1-time Railway auth now?", "Yes", "No") == 1)
+		if(WindowPrompt("Sign In", "Enable commenting on this Wii now? (one-time pairing code)", "Yes", "No") == 1)
 			ShowForceSslAuthDialog();
 		return;
 	}

@@ -1148,16 +1148,80 @@ def api_post_comment():
         return jsonify({"error": str(e)[:160]}), 502
 
 
-# --- One-time Railway force-ssl OAuth callback for Wii commenting ---
-_OAUTH_SESSIONS = {}  # code -> {"access_token", "refresh_token", "ts"}
+# --- Secure one-time Railway force-ssl OAuth pairing for Wii commenting ---
+# Flow: Wii -> /api/oauth/begin (server issues short user code + private device secret)
+#       phone/PC -> /oauth/start?code=XXXXXX -> Google -> /oauth/callback
+#       Wii -> /api/oauth/poll?code=XXXXXX&secret=... (only the secret holder can collect tokens)
+#       Wii -> POST /api/oauth/refresh (rt=...) keeps the client secret server-side.
+import secrets as _secrets
+import html as _html
+
+_OAUTH_PENDING = {}  # code -> {"secret", "ts", "tokens"}
+_OAUTH_TTL_SEC = 600
+_OAUTH_MAX_PENDING = 200
+_OAUTH_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ"
+
+
+def _oauth_gc():
+    now = time.time()
+    for k in [k for k, v in _OAUTH_PENDING.items() if now - v["ts"] > _OAUTH_TTL_SEC]:
+        _OAUTH_PENDING.pop(k, None)
+    while len(_OAUTH_PENDING) > _OAUTH_MAX_PENDING:
+        oldest = min(_OAUTH_PENDING, key=lambda k: _OAUTH_PENDING[k]["ts"])
+        _OAUTH_PENDING.pop(oldest, None)
+
+
+def _oauth_page(title: str, body: str, status: int = 200) -> Response:
+    page = (
+        "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
+        f"<title>{_html.escape(title)}</title></head>"
+        "<body style='background:#141414;color:#eee;font-family:system-ui;text-align:center;padding:48px 20px'>"
+        f"<h2>{_html.escape(title)}</h2>{body}</body></html>"
+    )
+    return Response(page, status=status, mimetype="text/html")
+
+
+def _oauth_norm_code(raw: str) -> str:
+    return re.sub(r"[^A-Z0-9]", "", (raw or "").upper())[:12]
+
+
+@app.route("/api/oauth/begin")
+def api_oauth_begin():
+    if _rate_limited(_client_ip()):
+        return jsonify({"error": "rate limited"}), 429
+    _oauth_gc()
+    code = ""
+    for _ in range(20):
+        code = "".join(_secrets.choice(_OAUTH_ALPHABET) for _ in range(6))
+        if code not in _OAUTH_PENDING:
+            break
+    secret = _secrets.token_urlsafe(18)
+    _OAUTH_PENDING[code] = {"secret": secret, "ts": time.time(), "tokens": None}
+    return jsonify({"code": code, "secret": secret, "ttl": _OAUTH_TTL_SEC})
+
 
 @app.route("/oauth/start")
 def oauth_start():
     import urllib.parse as _up
-    code = (request.args.get("code") or "").strip().upper()[:12]
-    client_id = (request.args.get("client_id") or os.environ.get("WEB_OAUTH_CLIENT_ID") or "").strip()
-    if not code or not client_id:
-        return Response("Missing code or WEB_OAUTH_CLIENT_ID env var on Railway.", status=400)
+    _oauth_gc()
+    code = _oauth_norm_code(request.args.get("code") or "")
+    client_id = (os.environ.get("WEB_OAUTH_CLIENT_ID") or "").strip()
+    if not client_id:
+        return _oauth_page("Server not configured", "<p>WEB_OAUTH_CLIENT_ID is not set on the server.</p>", 500)
+    if not code:
+        return _oauth_page(
+            "Wii Tube - Enter your Wii code",
+            "<p>Type the 6-letter code shown on your Wii.</p>"
+            "<form method='get' action='/oauth/start'>"
+            "<input name='code' maxlength='12' autofocus autocapitalize='characters' "
+            "style='font-size:28px;letter-spacing:6px;text-transform:uppercase;text-align:center;width:11em;padding:8px'>"
+            "<p><button style='font-size:20px;padding:10px 28px'>Continue</button></p></form>")
+    if code not in _OAUTH_PENDING:
+        return _oauth_page(
+            "Invalid or expired code",
+            "<p>That code is not valid (or it expired after 10 minutes).</p>"
+            "<p>On your Wii open <b>Enable Comments</b> again to get a fresh code, then "
+            "<a style='color:#8cf' href='/oauth/start'>enter it here</a>.</p>", 400)
     redir = f"{_base_url()}/oauth/callback"
     qs = _up.urlencode({
         "client_id": client_id,
@@ -1170,15 +1234,31 @@ def oauth_start():
     })
     return Response(status=302, headers={"Location": f"https://accounts.google.com/o/oauth2/v2/auth?{qs}"})
 
+
 @app.route("/oauth/callback")
 def oauth_callback():
-    import urllib.request as _ur, urllib.parse as _up
+    import urllib.request as _ur, urllib.parse as _up, urllib.error as _ue
+    _oauth_gc()
     auth_code = (request.args.get("code") or "").strip()
-    state = (request.args.get("state") or "").strip().upper()[:12]
+    state = _oauth_norm_code(request.args.get("state") or "")
+    gerr = (request.args.get("error") or "").strip()
+    if gerr:
+        return _oauth_page("Sign-in cancelled", f"<p>Google returned: {_html.escape(gerr)}</p>"
+                           "<p>Go back to your Wii and try Enable Comments again.</p>", 400)
+    if not auth_code or not state:
+        return _oauth_page(
+            "Start from your Wii",
+            "<p>This page is only the return point after Google sign-in.</p>"
+            "<p>On your Wii choose <b>Enable Comments</b>, then open the link it shows "
+            "(or <a style='color:#8cf' href='/oauth/start'>enter the code here</a>).</p>", 400)
+    sess = _OAUTH_PENDING.get(state)
+    if not sess:
+        return _oauth_page("Invalid or expired code",
+                           "<p>This sign-in session expired. Get a new code on your Wii and try again.</p>", 400)
     client_id = (os.environ.get("WEB_OAUTH_CLIENT_ID") or "").strip()
     client_secret = (os.environ.get("WEB_OAUTH_CLIENT_SECRET") or "").strip()
-    if not auth_code or not state or not client_id or not client_secret:
-        return Response("OAuth callback missing code/state or WEB_OAUTH_CLIENT_ID/SECRET env vars.", status=400)
+    if not client_id or not client_secret:
+        return _oauth_page("Server not configured", "<p>OAuth client env vars are missing.</p>", 500)
     body = _up.urlencode({
         "code": auth_code,
         "client_id": client_id,
@@ -1190,32 +1270,66 @@ def oauth_callback():
         req = _ur.Request("https://oauth2.googleapis.com/token", data=body, method="POST")
         with _ur.urlopen(req, timeout=15) as r:
             tok = json.loads(r.read().decode("utf-8"))
-        _OAUTH_SESSIONS[state] = {
-            "access_token": tok.get("access_token", ""),
-            "refresh_token": tok.get("refresh_token", ""),
-            "ts": time.time(),
-        }
-        return Response(
-            "<html><body style='background:#141414;color:#eee;font-family:system-ui;text-align:center;padding:60px'>"
-            "<h2>Wii Tube Connected!</h2><p>Return to your Wii — comments are now enabled.</p></body></html>",
-            mimetype="text/html"
-        )
+    except _ue.HTTPError as e:
+        try:
+            detail = json.loads(e.read().decode("utf-8")).get("error_description") or str(e)
+        except Exception:
+            detail = str(e)
+        return _oauth_page("Google rejected the sign-in", f"<p>{_html.escape(detail[:200])}</p>", 502)
     except Exception as e:
-        return Response(f"Token exchange failed: {e}", status=502)
+        return _oauth_page("Token exchange failed", f"<p>{_html.escape(str(e)[:200])}</p>", 502)
+    sess["tokens"] = {
+        "access_token": tok.get("access_token", ""),
+        "refresh_token": tok.get("refresh_token", ""),
+        "expires_in": int(tok.get("expires_in") or 3000),
+    }
+    sess["ts"] = time.time()
+    return _oauth_page("Wii Tube connected!", "<p>Return to your Wii - commenting is now enabled.</p>")
+
 
 @app.route("/api/oauth/poll")
 def api_oauth_poll():
-    code = (request.args.get("code") or "").strip().upper()[:12]
-    if not code:
-        return jsonify({"ready": False}), 400
-    sess = _OAUTH_SESSIONS.pop(code, None)
+    if _rate_limited(_client_ip()):
+        return jsonify({"error": "rate limited"}), 429
+    _oauth_gc()
+    code = _oauth_norm_code(request.args.get("code") or "")
+    secret = (request.args.get("secret") or "").strip()
+    sess = _OAUTH_PENDING.get(code)
     if not sess:
+        return jsonify({"ready": False, "expired": True, "error": "invalid or expired code"})
+    if not secret or not _secrets.compare_digest(secret, sess["secret"]):
+        return jsonify({"ready": False, "error": "invalid code"}), 403
+    if not sess["tokens"]:
         return jsonify({"ready": False})
-    return jsonify({
-        "ready": True,
-        "access_token": sess.get("access_token", ""),
-        "refresh_token": sess.get("refresh_token", ""),
-    })
+    toks = sess["tokens"]
+    _OAUTH_PENDING.pop(code, None)
+    return jsonify({"ready": True, **toks})
+
+
+@app.route("/api/oauth/refresh", methods=["POST"])
+def api_oauth_refresh():
+    import urllib.request as _ur, urllib.parse as _up, urllib.error as _ue
+    if _rate_limited(_client_ip()):
+        return jsonify({"error": "rate limited"}), 429
+    rt = (request.form.get("rt") or "").strip()
+    client_id = (os.environ.get("WEB_OAUTH_CLIENT_ID") or "").strip()
+    client_secret = (os.environ.get("WEB_OAUTH_CLIENT_SECRET") or "").strip()
+    if not rt or not client_id or not client_secret:
+        return jsonify({"error": "missing refresh token or server config"}), 400
+    body = _up.urlencode({
+        "refresh_token": rt, "client_id": client_id,
+        "client_secret": client_secret, "grant_type": "refresh_token",
+    }).encode("utf-8")
+    try:
+        req = _ur.Request("https://oauth2.googleapis.com/token", data=body, method="POST")
+        with _ur.urlopen(req, timeout=15) as r:
+            tok = json.loads(r.read().decode("utf-8"))
+        return jsonify({"access_token": tok.get("access_token", ""),
+                        "expires_in": int(tok.get("expires_in") or 3000)})
+    except _ue.HTTPError as e:
+        return jsonify({"error": "refresh rejected"}), 401
+    except Exception as e:
+        return jsonify({"error": str(e)[:120]}), 502
 
 
 @app.route("/stream/<video_id>")

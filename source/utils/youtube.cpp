@@ -46,6 +46,14 @@ static u64  g_oauth_expires_at = 0;
 static YTChannelInfo g_oauth_channel = {0};
 static char g_current_video_id[16] = {0};
 static char g_watch_later_pl_id[48] = {0};
+/* Separate web-client (force-ssl) grant used ONLY for posting comments. */
+static char g_cmt_access[1024] = {0};
+static char g_cmt_refresh[512] = {0};
+static char g_cmt_pair_secret[64] = {0};
+static u64  g_cmt_expires_at = 0;
+static const char *comment_active_token();
+static bool comment_refresh_now();
+
 
 const char *YouTubeGetCurrentVideoId()
 {
@@ -93,6 +101,8 @@ static void oauth_save_config()
         fprintf(fp, "client_secret=%s\n", g_oauth_client_secret);
     if (g_oauth_refresh_token[0])
         fprintf(fp, "refresh_token=%s\n", g_oauth_refresh_token);
+    if (g_cmt_refresh[0])
+        fprintf(fp, "comment_refresh_token=%s\n", g_cmt_refresh);
     fclose(fp);
 }
 
@@ -112,6 +122,7 @@ bool YouTubeOAuthLoadConfig()
     g_oauth_client_id[0] = 0;
     g_oauth_client_secret[0] = 0;
     g_oauth_refresh_token[0] = 0;
+    g_cmt_refresh[0] = 0;
 
     FILE *fp = NULL;
     for (int i = 0; paths[i]; i++)
@@ -145,6 +156,8 @@ bool YouTubeOAuthLoadConfig()
             strncpy(g_oauth_client_secret, v, sizeof(g_oauth_client_secret) - 1);
         else if (strcmp(k, "refresh_token") == 0)
             strncpy(g_oauth_refresh_token, v, sizeof(g_oauth_refresh_token) - 1);
+        else if (strcmp(k, "comment_refresh_token") == 0)
+            strncpy(g_cmt_refresh, v, sizeof(g_cmt_refresh) - 1);
     }
     fclose(fp);
     return g_oauth_client_id[0] != 0;
@@ -169,6 +182,9 @@ void YouTubeOAuthSignOut()
     g_oauth_access_token[0] = 0;
     g_oauth_refresh_token[0] = 0;
     g_oauth_expires_at = 0;
+    g_cmt_access[0] = 0;
+    g_cmt_refresh[0] = 0;
+    g_cmt_expires_at = 0;
     memset(&g_oauth_channel, 0, sizeof(g_oauth_channel));
     g_watch_later_pl_id[0] = 0;
     if (g_oauth_client_id[0])
@@ -3801,10 +3817,10 @@ bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr
         if (outErr && errCap) snprintf(outErr, errCap, "Empty comment or invalid video.");
         return false;
     }
-    const char *tok = oauth_active_token();
+    const char *tok = comment_active_token();
     if (!tok || !tok[0])
     {
-        if (outErr && errCap) snprintf(outErr, errCap, "Sign in with Google OAuth to comment.");
+        if (outErr && errCap) snprintf(outErr, errCap, "Comment auth needed (force-ssl). Use Enable Comments.");
         return false;
     }
     char esc[512];
@@ -3818,6 +3834,12 @@ bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr
     u32 status = 0;
     u32 n = http_post_raw("https://www.googleapis.com/youtube/v3/commentThreads?part=snippet",
         "WiiTube/" APPVERSION, "application/json", tok, body, resp, 16384, true, &status);
+    if (status == 401 && comment_refresh_now())
+    {
+        tok = g_cmt_access;
+        n = http_post_raw("https://www.googleapis.com/youtube/v3/commentThreads?part=snippet",
+            "WiiTube/" APPVERSION, "application/json", tok, body, resp, 16384, true, &status);
+    }
     if (n > 0 && (status == 200 || status == 201))
     {
         mem2_free(resp, MEM2_OTHER);
@@ -3831,8 +3853,8 @@ bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr
             json_find_string(resp, resp + n, "message", msg, sizeof(msg));
             if (!msg[0]) json_find_string(resp, resp + n, "reason", msg, sizeof(msg));
         }
-        if (status == 403)
-            snprintf(outErr, errCap, "HTTP 403: Need force-ssl auth. Use Enable Comments.");
+        if (status == 403 || status == 401)
+            snprintf(outErr, errCap, "HTTP %u: force-ssl auth needed. Use Enable Comments.", (unsigned)status);
         else if (msg[0])
             snprintf(outErr, errCap, "HTTP %u: %.96s", (unsigned)status, msg);
         else
@@ -3842,14 +3864,93 @@ bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr
     return false;
 }
 
+static const char *comment_proxy_base()
+{
+    return (WiiSettings.ytProxyUrl[0]) ? WiiSettings.ytProxyUrl
+           : "https://wiitube-proxy-production.up.railway.app";
+}
+
+static bool comment_refresh_now()
+{
+    if (!g_cmt_refresh[0]) return false;
+    char enc[640];
+    url_encode(g_cmt_refresh, enc, sizeof(enc));
+    char body[700];
+    snprintf(body, sizeof(body), "rt=%s", enc);
+    char url[256];
+    snprintf(url, sizeof(url), "%s/api/oauth/refresh", comment_proxy_base());
+    char *resp = (char *)mem2_malloc(4096, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    u32 n = http_post_raw(url, "WiiTube/" APPVERSION, "application/x-www-form-urlencoded",
+                          NULL, body, resp, 4096, true, &status);
+    bool ok = false;
+    if (n > 0 && status == 200)
+    {
+        json_find_string(resp, resp + n, "access_token", g_cmt_access, sizeof(g_cmt_access));
+        if (g_cmt_access[0])
+        {
+            g_cmt_expires_at = gettime() + secs_to_ticks(3000);
+            ok = true;
+        }
+    }
+    mem2_free(resp, MEM2_OTHER);
+    return ok;
+}
+
+static const char *comment_active_token()
+{
+    if (!g_oauth_loaded)
+        YouTubeOAuthLoadConfig();
+    if (g_cmt_access[0] && (g_cmt_expires_at == 0 || gettime() < g_cmt_expires_at))
+        return g_cmt_access;
+    if (g_cmt_refresh[0] && comment_refresh_now())
+        return g_cmt_access;
+    return NULL;
+}
+
+bool YouTubeCommentAuthReady()
+{
+    if (!g_oauth_loaded)
+        YouTubeOAuthLoadConfig();
+    return g_cmt_refresh[0] != 0 || g_cmt_access[0] != 0;
+}
+
+bool YouTubeForceSslBegin(char *code_out, size_t code_cap, char *err_out, size_t err_cap)
+{
+    if (code_out && code_cap) code_out[0] = 0;
+    if (err_out && err_cap) err_out[0] = 0;
+    g_cmt_pair_secret[0] = 0;
+    char url[256];
+    snprintf(url, sizeof(url), "%s/api/oauth/begin", comment_proxy_base());
+    char *resp = (char *)mem2_malloc(2048, MEM2_OTHER);
+    if (!resp)
+    {
+        if (err_out && err_cap) snprintf(err_out, err_cap, "Out of memory.");
+        return false;
+    }
+    u32 status = 0;
+    u32 n = http_get_auth(url, "WiiTube/" APPVERSION, NULL, resp, 2048, &status);
+    bool ok = false;
+    if (n > 0 && status == 200)
+    {
+        json_find_string(resp, resp + n, "code", code_out, code_cap);
+        json_find_string(resp, resp + n, "secret", g_cmt_pair_secret, sizeof(g_cmt_pair_secret));
+        ok = (code_out && code_out[0] && g_cmt_pair_secret[0]);
+    }
+    if (!ok && err_out && err_cap)
+        snprintf(err_out, err_cap, "Could not reach pairing server (HTTP %u).", (unsigned)status);
+    mem2_free(resp, MEM2_OTHER);
+    return ok;
+}
+
 int YouTubePollForceSslToken(const char *code, char *err_out, size_t err_cap)
 {
     if (err_out && err_cap) err_out[0] = 0;
-    if (!code || !code[0]) return -1;
-    const char *proxy = (WiiSettings.ytProxyUrl[0]) ? WiiSettings.ytProxyUrl
-                        : "https://wiitube-proxy-production.up.railway.app";
-    char url[256];
-    snprintf(url, sizeof(url), "%s/api/oauth/poll?code=%s", proxy, code);
+    if (!code || !code[0] || !g_cmt_pair_secret[0]) return -1;
+    char url[320];
+    snprintf(url, sizeof(url), "%s/api/oauth/poll?code=%s&secret=%s",
+             comment_proxy_base(), code, g_cmt_pair_secret);
     char *resp = (char *)mem2_malloc(8192, MEM2_OTHER);
     if (!resp)
     {
@@ -3861,49 +3962,40 @@ int YouTubePollForceSslToken(const char *code, char *err_out, size_t err_cap)
     if (n == 0 || status != 200)
     {
         mem2_free(resp, MEM2_OTHER);
-        if (err_out && err_cap) snprintf(err_out, err_cap, "Poll failed (HTTP %u).", (unsigned)status);
+        if (err_out && err_cap) snprintf(err_out, err_cap, "Server busy (HTTP %u)", (unsigned)status);
         return -1;
     }
     const char *end = resp + n;
-    if (strstr(resp, "\"ready\":true") || strstr(resp, "\"ready\": true"))
+    if (strstr(resp, "\"expired\":true"))
+    {
+        mem2_free(resp, MEM2_OTHER);
+        if (err_out && err_cap) snprintf(err_out, err_cap, "Code expired.");
+        return -2;
+    }
+    if (strstr(resp, "\"ready\":true"))
     {
         char acc[1024] = {0};
         char ref[512] = {0};
         json_find_string(resp, end, "access_token", acc, sizeof(acc));
         json_find_string(resp, end, "refresh_token", ref, sizeof(ref));
         mem2_free(resp, MEM2_OTHER);
-        if (!acc[0])
+        if (!acc[0] && !ref[0])
         {
-            if (err_out && err_cap) snprintf(err_out, err_cap, "Server returned empty token.");
+            if (err_out && err_cap) snprintf(err_out, err_cap, "Server returned no token.");
             return -1;
         }
-        strncpy(g_oauth_access_token, acc, sizeof(g_oauth_access_token) - 1);
-        g_oauth_access_token[sizeof(g_oauth_access_token) - 1] = 0;
+        strncpy(g_cmt_access, acc, sizeof(g_cmt_access) - 1);
+        g_cmt_access[sizeof(g_cmt_access) - 1] = 0;
         if (ref[0])
         {
-            strncpy(g_oauth_refresh_token, ref, sizeof(g_oauth_refresh_token) - 1);
-            g_oauth_refresh_token[sizeof(g_oauth_refresh_token) - 1] = 0;
+            strncpy(g_cmt_refresh, ref, sizeof(g_cmt_refresh) - 1);
+            g_cmt_refresh[sizeof(g_cmt_refresh) - 1] = 0;
         }
-        g_oauth_expires_at = ticks_to_secs(gettime()) + 3000;
+        g_cmt_expires_at = gettime() + secs_to_ticks(3000);
+        g_cmt_pair_secret[0] = 0;
         oauth_save_config();
         return 1;
     }
     mem2_free(resp, MEM2_OTHER);
     return 0;
-}
-
-void YouTubeClearWatchHistory()
-{
-    char path[128];
-    yt_history_path("watch_history.txt", path, sizeof(path));
-    FILE *wf = fopen(path, "w");
-    if (wf) fclose(wf);
-}
-
-void YouTubeClearSearchHistory()
-{
-    char path[128];
-    yt_history_path("search_history.txt", path, sizeof(path));
-    FILE *wf = fopen(path, "w");
-    if (wf) fclose(wf);
 }

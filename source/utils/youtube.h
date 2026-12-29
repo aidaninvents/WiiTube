@@ -181,6 +181,12 @@ bool YouTubeOAuthLikeVideo(const char *videoId, char *outErr, size_t errCap);
 bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr, size_t errCap);
 /* Poll Railway 1-time force-ssl OAuth callback (/api/oauth/poll?code=...).
  * Returns: 1 = token saved & ready, 0 = still waiting, -1 = error. */
+/* Secure pairing: server issues a short user code + private device secret.
+ * Begin -> user opens <proxy>/oauth/start?code=CODE -> Poll until ready.
+ * Poll returns: 1 = token saved, 0 = waiting, -1 = error (retry), -2 = code expired. */
+bool YouTubeForceSslBegin(char *code_out, size_t code_cap, char *err_out, size_t err_cap);
 int  YouTubePollForceSslToken(const char *code, char *err_out, size_t err_cap);
+/* True when a commenting (force-ssl) grant is stored on this Wii. */
+bool YouTubeCommentAuthReady();
 
 #endif /* _YOUTUBE_H_ */
