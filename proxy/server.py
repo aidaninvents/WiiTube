@@ -1050,6 +1050,34 @@ def api_video_info():
         return jsonify({"error": str(e)[:140]}), 502
 
 
+_EMOJI_MAP = {
+    "\U0001f602": "[laugh]", "\U0001f923": "[rofl]", "\U0001f60d": "[love]",
+    "\U0001f525": "[fire]",  "\U0001f44d": "[+1]",   "\U0001f44e": "[-1]",
+    "\U0001f62d": "[cry]",   "\U0001f622": "[sad]",  "\U0001f64f": "[pray]",
+    "\U0001f480": "[skull]", "\U0001f389": "[party]","\U0001f4af": "[100]",
+    "\U0001f60e": "[cool]",  "\U0001f60a": ":)",     "\U0001f600": ":D",
+    "\U0001f601": ":D",      "\U0001f609": ";)",     "\U0001f621": "[angry]",
+    "\U0001f631": "[shock]", "\U0001f914": "[think]","\U0001f44f": "[clap]",
+    "\U0001f440": "[eyes]",  "\U0001f49c": "<3",     "\U0001f499": "<3",
+    "\U0001f49a": "<3",      "\U0001f49b": "<3",     "\U0001f9e1": "<3",
+    "\U0001f5a4": "<3",      "\U0001f90d": "<3",     "\u2764": "<3",
+    "\U0001f494": "</3",     "\u2b50": "*",          "\U0001f31f": "*",
+    "\u2705": "[ok]",        "\u274c": "[x]",        "\u26a0": "[!]",
+    "\U0001f3b5": "[music]", "\U0001f3b6": "[music]","\U0001f3ae": "[game]",
+    "\U0001f451": "[crown]", "\U0001f410": "[goat]", "\U0001f680": "[rocket]",
+    "\ufe0f": "", "\ufe0e": "", "\u200d": "",
+}
+
+def _clean_emoji_text(s: str) -> str:
+    if not s:
+        return ""
+    for emo, rep in _EMOJI_MAP.items():
+        if emo in s:
+            s = s.replace(emo, f" {rep} " if rep else "")
+    # Collapse excess spaces
+    return " ".join(s.replace("\n", " ").split())
+
+
 @app.route("/api/comments")
 def api_video_comments():
     if _rate_limited(_client_ip()):
@@ -1075,9 +1103,9 @@ def api_video_comments():
         out = []
         for c in raw[:max_c]:
             out.append({
-                "author": (c.get("author") or "user")[:44],
+                "author": _clean_emoji_text(c.get("author") or "user")[:44],
                 "authorAvatarUrl": (c.get("author_thumbnail") or "")[:190],
-                "text": (c.get("text") or "")[:230].replace("\n", " "),
+                "text": _clean_emoji_text(c.get("text") or "")[:230],
                 "likes": str(c.get("like_count") if c.get("like_count") is not None else ""),
             })
         return jsonify({"id": video_id, "comments": out})
@@ -1118,6 +1146,76 @@ def api_post_comment():
             return jsonify({"ok": True, "status": r.status})
     except Exception as e:
         return jsonify({"error": str(e)[:160]}), 502
+
+
+# --- One-time Railway force-ssl OAuth callback for Wii commenting ---
+_OAUTH_SESSIONS = {}  # code -> {"access_token", "refresh_token", "ts"}
+
+@app.route("/oauth/start")
+def oauth_start():
+    import urllib.parse as _up
+    code = (request.args.get("code") or "").strip().upper()[:12]
+    client_id = (request.args.get("client_id") or os.environ.get("WEB_OAUTH_CLIENT_ID") or "").strip()
+    if not code or not client_id:
+        return Response("Missing code or WEB_OAUTH_CLIENT_ID env var on Railway.", status=400)
+    redir = f"{_base_url()}/oauth/callback"
+    qs = _up.urlencode({
+        "client_id": client_id,
+        "redirect_uri": redir,
+        "response_type": "code",
+        "scope": "https://www.googleapis.com/auth/youtube.force-ssl",
+        "access_type": "offline",
+        "prompt": "consent",
+        "state": code,
+    })
+    return Response(status=302, headers={"Location": f"https://accounts.google.com/o/oauth2/v2/auth?{qs}"})
+
+@app.route("/oauth/callback")
+def oauth_callback():
+    import urllib.request as _ur, urllib.parse as _up
+    auth_code = (request.args.get("code") or "").strip()
+    state = (request.args.get("state") or "").strip().upper()[:12]
+    client_id = (os.environ.get("WEB_OAUTH_CLIENT_ID") or "").strip()
+    client_secret = (os.environ.get("WEB_OAUTH_CLIENT_SECRET") or "").strip()
+    if not auth_code or not state or not client_id or not client_secret:
+        return Response("OAuth callback missing code/state or WEB_OAUTH_CLIENT_ID/SECRET env vars.", status=400)
+    body = _up.urlencode({
+        "code": auth_code,
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "redirect_uri": f"{_base_url()}/oauth/callback",
+        "grant_type": "authorization_code",
+    }).encode("utf-8")
+    try:
+        req = _ur.Request("https://oauth2.googleapis.com/token", data=body, method="POST")
+        with _ur.urlopen(req, timeout=15) as r:
+            tok = json.loads(r.read().decode("utf-8"))
+        _OAUTH_SESSIONS[state] = {
+            "access_token": tok.get("access_token", ""),
+            "refresh_token": tok.get("refresh_token", ""),
+            "ts": time.time(),
+        }
+        return Response(
+            "<html><body style='background:#141414;color:#eee;font-family:system-ui;text-align:center;padding:60px'>"
+            "<h2>Wii Tube Connected!</h2><p>Return to your Wii — comments are now enabled.</p></body></html>",
+            mimetype="text/html"
+        )
+    except Exception as e:
+        return Response(f"Token exchange failed: {e}", status=502)
+
+@app.route("/api/oauth/poll")
+def api_oauth_poll():
+    code = (request.args.get("code") or "").strip().upper()[:12]
+    if not code:
+        return jsonify({"ready": False}), 400
+    sess = _OAUTH_SESSIONS.pop(code, None)
+    if not sess:
+        return jsonify({"ready": False})
+    return jsonify({
+        "ready": True,
+        "access_token": sess.get("access_token", ""),
+        "refresh_token": sess.get("refresh_token", ""),
+    })
 
 
 @app.route("/stream/<video_id>")

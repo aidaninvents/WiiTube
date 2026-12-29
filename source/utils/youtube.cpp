@@ -3832,7 +3832,7 @@ bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr
             if (!msg[0]) json_find_string(resp, resp + n, "reason", msg, sizeof(msg));
         }
         if (status == 403)
-            snprintf(outErr, errCap, "Post comments at wiitube.org/remote (Google blocks Wii Device Flow).");
+            snprintf(outErr, errCap, "Run 1-time auth: wiitube-proxy-production.up.railway.app/oauth/start?code=WII");
         else if (msg[0])
             snprintf(outErr, errCap, "HTTP %u: %.96s", (unsigned)status, msg);
         else
