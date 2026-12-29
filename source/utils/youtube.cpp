@@ -3619,14 +3619,6 @@ int YouTubeFetchComments(const char *videoId, YTComment *out, int max_out, char 
     if (err_out && err_cap) err_out[0] = 0;
     if (!videoId || strlen(videoId) != 11 || !out || max_out <= 0) return 0;
 
-    const char *tok = oauth_active_token();
-    if (!tok || !tok[0])
-    {
-        if (err_out && err_cap)
-            snprintf(err_out, err_cap, "Sign in with Google OAuth to load comments.");
-        return 0;
-    }
-
     char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
     if (!resp)
     {
@@ -3634,54 +3626,44 @@ int YouTubeFetchComments(const char *videoId, YTComment *out, int max_out, char 
         return 0;
     }
 
-    char url[256];
     int lim = (max_out > 15) ? 15 : max_out;
-    snprintf(url, sizeof(url),
-        "https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&videoId=%s&maxResults=%d&order=relevance&textFormat=plainText",
-        videoId, lim);
     u32 status = 0;
-    u32 n = http_get_auth(url, "WiiTube/" APPVERSION, tok, resp, 65536, &status);
-    if (n == 0 || status != 200)
+    u32 n = 0;
+
+    /* 1) Primary: proxy /api/comments (works WITHOUT OAuth and avoids Google Device Flow 403!) */
+    const char *proxy = (WiiSettings.ytProxyUrl[0]) ? WiiSettings.ytProxyUrl
+                        : "https://wiitube-proxy-production.up.railway.app";
+    char url[256];
+    snprintf(url, sizeof(url), "%s/api/comments?id=%s&max=%d", proxy, videoId, lim);
+    n = http_get_auth(url, "WiiTube/" APPVERSION, NULL, resp, 65536, &status);
+    if (n > 0 && status == 200)
     {
-        mem2_free(resp, MEM2_OTHER);
-        if (err_out && err_cap)
+        int count = 0;
+        const char *p = resp;
+        const char *end = resp + n;
+        while (count < max_out && (p = strstr(p, "{\"author\"")) != NULL)
         {
-            if (status == 403) snprintf(err_out, err_cap, "Comments disabled or sign in again.");
-            else snprintf(err_out, err_cap, "Could not load comments (HTTP %u).", (unsigned)status);
+            const char *nextItem = strstr(p + 9, "{\"author\"");
+            const char *itemEnd = nextItem ? nextItem : end;
+            YTComment *c = &out[count];
+            memset(c, 0, sizeof(*c));
+            json_find_string(p, itemEnd, "author", c->author, sizeof(c->author));
+            json_find_string(p, itemEnd, "authorAvatarUrl", c->authorAvatarUrl, sizeof(c->authorAvatarUrl));
+            json_find_string(p, itemEnd, "text", c->text, sizeof(c->text));
+            json_find_string(p, itemEnd, "likes", c->likes, sizeof(c->likes));
+            if (c->text[0]) count++;
+            p = itemEnd;
         }
-        return 0;
+        mem2_free(resp, MEM2_OTHER);
+        if (count == 0 && err_out && err_cap)
+            snprintf(err_out, err_cap, "No comments found for this video.");
+        return count;
     }
 
-    int count = 0;
-    const char *p = resp;
-    const char *end = resp + n;
-    while (count < max_out && (p = strstr(p, "\"topLevelComment\"")) != NULL)
-    {
-        const char *nextItem = strstr(p + 17, "\"topLevelComment\"");
-        const char *itemEnd = nextItem ? nextItem : end;
-        YTComment *c = &out[count];
-        memset(c, 0, sizeof(*c));
-        json_find_string(p, itemEnd, "authorDisplayName", c->author, sizeof(c->author));
-        json_find_string(p, itemEnd, "authorProfileImageUrl", c->authorAvatarUrl, sizeof(c->authorAvatarUrl));
-        json_find_string(p, itemEnd, "textDisplay", c->text, sizeof(c->text));
-        if (!c->text[0]) json_find_string(p, itemEnd, "textOriginal", c->text, sizeof(c->text));
-        const char *lc = strstr(p, "\"likeCount\"");
-        if (lc && lc < itemEnd)
-        {
-            lc += 11;
-            while (lc < itemEnd && (*lc == ' ' || *lc == ':' || *lc == '\t')) lc++;
-            size_t j = 0;
-            while (lc < itemEnd && *lc >= '0' && *lc <= '9' && j + 1 < sizeof(c->likes))
-                c->likes[j++] = *lc++;
-            c->likes[j] = '\0';
-        }
-        if (c->text[0]) count++;
-        p = itemEnd;
-    }
     mem2_free(resp, MEM2_OTHER);
-    if (count == 0 && err_out && err_cap)
-        snprintf(err_out, err_cap, "No comments found for this video.");
-    return count;
+    if (err_out && err_cap)
+        snprintf(err_out, err_cap, "Could not load comments (HTTP %u).", (unsigned)status);
+    return 0;
 }
 
 bool YouTubeOAuthLikeVideo(const char *videoId, char *outErr, size_t errCap)
@@ -3755,7 +3737,9 @@ bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr
             json_find_string(resp, resp + n, "message", msg, sizeof(msg));
             if (!msg[0]) json_find_string(resp, resp + n, "reason", msg, sizeof(msg));
         }
-        if (msg[0])
+        if (status == 403)
+            snprintf(outErr, errCap, "Post comments at wiitube.org/remote (Google blocks Wii Device Flow).");
+        else if (msg[0])
             snprintf(outErr, errCap, "HTTP %u: %.96s", (unsigned)status, msg);
         else
             snprintf(outErr, errCap, "Comment failed (HTTP %u).", (unsigned)status);

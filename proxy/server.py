@@ -1051,6 +1051,75 @@ def api_video_info():
         return jsonify({"error": str(e)[:140]}), 502
 
 
+@app.route("/api/comments")
+def api_video_comments():
+    if _rate_limited(_client_ip()):
+        return jsonify({"error": "Rate limit exceeded"}), 429
+    video_id = (request.args.get("id") or "").strip()
+    if not VIDEO_ID_RE.match(video_id):
+        return jsonify({"error": "Invalid video ID"}), 400
+    try:
+        max_c = min(int(request.args.get("max") or 12), 25)
+    except ValueError:
+        max_c = 12
+    try:
+        opts = _yt_dlp_base_opts()
+        opts.update({
+            "skip_download": True,
+            "getcomments": True,
+            "extractor_args": {"youtube": {"max_comments": [str(max_c), str(max_c), "0", "0"]}},
+        })
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+        raw = info.get("comments") or []
+        out = []
+        for c in raw[:max_c]:
+            out.append({
+                "author": (c.get("author") or "user")[:44],
+                "authorAvatarUrl": (c.get("author_thumbnail") or "")[:190],
+                "text": (c.get("text") or "")[:230].replace("\n", " "),
+                "likes": str(c.get("like_count") if c.get("like_count") is not None else ""),
+            })
+        return jsonify({"id": video_id, "comments": out})
+    except Exception as e:
+        return jsonify({"error": str(e)[:140], "comments": []}), 502
+
+
+@app.route("/api/comment", methods=["POST", "OPTIONS"])
+def api_post_comment():
+    if request.method == "OPTIONS":
+        return ("", 204)
+    if _rate_limited(_client_ip()):
+        return jsonify({"error": "Rate limit exceeded"}), 429
+    data = request.get_json(silent=True) or {}
+    video_id = (data.get("videoId") or "").strip()
+    text = (data.get("text") or "").strip()
+    access_token = (data.get("accessToken") or "").strip()
+    if not VIDEO_ID_RE.match(video_id) or not text or not access_token:
+        return jsonify({"error": "Missing videoId, text, or accessToken"}), 400
+    try:
+        import urllib.request as _ur
+        payload = json.dumps({
+            "snippet": {
+                "videoId": video_id,
+                "topLevelComment": {"snippet": {"textOriginal": text}},
+            }
+        }).encode("utf-8")
+        req = _ur.Request(
+            "https://www.googleapis.com/youtube/v3/commentThreads?part=snippet",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with _ur.urlopen(req, timeout=15) as r:
+            return jsonify({"ok": True, "status": r.status})
+    except Exception as e:
+        return jsonify({"error": str(e)[:160]}), 502
+
+
 @app.route("/stream/<video_id>")
 def stream_video(video_id: str):
     if _rate_limited(_client_ip()):
