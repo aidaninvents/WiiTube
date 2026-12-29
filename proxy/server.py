@@ -1026,6 +1026,31 @@ def api_stream():
     })
 
 
+@app.route("/api/info")
+def api_video_info():
+    if _rate_limited(_client_ip()):
+        return jsonify({"error": "Rate limit exceeded"}), 429
+    video_id = (request.args.get("id") or "").strip()
+    if not VIDEO_ID_RE.match(video_id):
+        return jsonify({"error": "Invalid video ID"}), 400
+    try:
+        opts = _yt_dlp_base_opts()
+        opts.update({"skip_download": True, "extract_flat": False})
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+        return jsonify({
+            "id": video_id,
+            "title": (info.get("title") or "")[:160],
+            "author": (info.get("uploader") or info.get("channel") or "")[:80],
+            "views": str(info.get("view_count") if info.get("view_count") is not None else "N/A"),
+            "likes": str(info.get("like_count") if info.get("like_count") is not None else "N/A"),
+            "description": (info.get("description") or "")[:1200],
+            "isLive": bool(info.get("is_live")),
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)[:140]}), 502
+
+
 @app.route("/stream/<video_id>")
 def stream_video(video_id: str):
     if _rate_limited(_client_ip()):
