@@ -986,35 +986,9 @@
 				<h1 class="page-title">Beta / Pre-release Changelog</h1>
 				<p>Test builds before they become official releases. Pre-releases may contain work-in-progress features — please report bugs in the <a href="#issues" data-tab="issues">Issues</a> tab.</p>
 
-				<article class="entry">
-					<header class="entry-header">
-						<h2 class="entry-title"><a href="https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.6.5-beta2" target="_blank" rel="noopener">Wii Tube 1.0.6.5 Beta 2</a></h2>
-						<p class="entry-meta"><time datetime="2026-12-29">December 29, 2026</time> &middot; <a href="https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.6.5-beta2" target="_blank" rel="noopener">Download WiiTube.zip</a></p>
-					</header>
-					<div class="entry-content">
-						<ul>
-							<li><strong>Fixed OAuth scope overlap:</strong> Changed <code>YT_OAUTH_SCOPE</code> to <code>https://www.googleapis.com/auth/youtube.force-ssl</code> only (Google warns requesting both <code>youtube</code> and <code>youtube.force-ssl</code> together can cause consent rejections).</li>
-							<li><strong>Channel Home tab mix:</strong> Latest Video, latest Short, latest Post, latest Live, 1 random Short, and 1 random Video.</li>
-							<li><strong>Channel Videos tab filter:</strong> Prioritizes videos longer than 3 minutes / non-Short landscape videos.</li>
-							<li><strong>Post viewer upgrade:</strong> Displays the post image, <code>&lt;</code> / <code>&gt;</code> slider controls, wrapped text, and likes/meta.</li>
-							<li><strong>Split-screen Comments panel:</strong> Video, Short, or Live stream keeps playing on the left half while comments show on the right half with tiny PFPs, <code>@handles</code>, multi-line wrapped text, vertical <code>^</code> / <code>v</code> scroll buttons, ~10s live auto-refresh, and a pinned <strong>Comment</strong> button.</li>
-						</ul>
-					</div>
-				</article>
+				<div id="beta-releases"></div>
 
-				<article class="entry">
-					<header class="entry-header">
-						<h2 class="entry-title"><a href="https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.6.5-beta" target="_blank" rel="noopener">Wii Tube 1.0.6.5 Beta 1</a></h2>
-						<p class="entry-meta"><time datetime="2026-12-29">December 29, 2026</time></p>
-					</header>
-					<div class="entry-content">
-						<ul>
-							<li>Initial beta adding <code>youtube.force-ssl</code>, Home/Videos tab filtering, upgraded Post viewer, and split-screen Comments panel.</li>
-						</ul>
-					</div>
-				</article>
-
-				<p><a class="btn btn-secondary" href="https://github.com/aidaninvents/WiiTube/releases" target="_blank" rel="noopener">View all pre-releases on GitHub</a></p>
+				<p><a class="btn btn-secondary" href="https://github.com/aidaninvents/WiiTube/releases" target="_blank" rel="noopener">View all releases on GitHub</a></p>
 			</div>
 		</section>
 
@@ -1466,7 +1440,7 @@
 		if (!feed) return;
 		const q = (query || "").trim().toLowerCase();
 		const visible = repoCache.wiitube.filter(function (r) {
-			if (r.draft) return false;
+			if (r.draft || r.prerelease) return false;
 			if (!q) return true;
 			const haystack = ((r.name || "") + " " + (r.tag_name || "") + " " + (r.body || "")).toLowerCase();
 			return haystack.indexOf(q) !== -1;
@@ -1547,7 +1521,7 @@
 		const q = (query || "").trim().toLowerCase();
 
 		const visible = (Array.isArray(releases) ? releases : []).filter(function (r) {
-			if (r.draft) return false;
+			if (r.draft || r.prerelease) return false;
 			if (!q) return true;
 			const haystack = ((r.name || "") + " " + (r.tag_name || "") + " " + (r.body || "")).toLowerCase();
 			return haystack.indexOf(q) !== -1;
@@ -1580,6 +1554,36 @@
 				'<thead><tr><th>Release</th><th>Published</th><th>Download</th></tr></thead>' +
 				'<tbody>' + rows + '</tbody>' +
 			'</table></div>';
+	}
+
+	function renderBeta(releases) {
+		const container = document.getElementById("beta-releases");
+		if (!container) return;
+		const betas = (Array.isArray(releases) ? releases : []).filter(function (r) {
+			return !r.draft && r.prerelease;
+		});
+		if (betas.length === 0) {
+			container.innerHTML = '<div class="notice"><p>No beta or pre-release builds published yet.</p></div>';
+			return;
+		}
+		container.innerHTML = betas.map(function (rel) {
+			const title = rel.name || rel.tag_name || "Untitled Pre-release";
+			const date = formatDate(rel.published_at);
+			const asset = pickDownloadAsset(rel, "WiiTube.zip");
+			const bodyHtml = rel.body ? renderMarkdown(rel.body) : "<p>No changelog provided.</p>";
+			return (
+				'<article class="entry">' +
+					'<header class="entry-header">' +
+						'<h2 class="entry-title"><a href="' + escapeHtml(rel.html_url) + '" target="_blank" rel="noopener">' + escapeHtml(title) + '</a> <span class="pre-badge">Pre-release</span></h2>' +
+						'<p class="entry-meta">' + (date ? '<time>' + escapeHtml(date) + '</time> &middot; ' : '') +
+							'Tag: <code>' + escapeHtml(rel.tag_name) + '</code> &middot; ' +
+							'<a href="' + escapeHtml(asset.url) + '" target="_blank" rel="noopener">Download ' + escapeHtml(asset.name) + '</a>' +
+						'</p>' +
+					'</header>' +
+					'<div class="entry-content">' + bodyHtml + '</div>' +
+				'</article>'
+			);
+		}).join("");
 	}
 
 	function applyRepoReleases(key, releases, opts) {
@@ -1618,6 +1622,7 @@
 
 		if (key === "wiitube") {
 			renderNewsFeed(searchInput ? searchInput.value : "");
+			renderBeta(sorted);
 		}
 		renderArchive(opts.archiveId, sorted, opts.preferredAsset, searchInput ? searchInput.value : "");
 	}
