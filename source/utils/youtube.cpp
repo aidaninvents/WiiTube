@@ -46,6 +46,7 @@ static u64  g_oauth_expires_at = 0;
 static YTChannelInfo g_oauth_channel = {0};
 static char g_current_video_id[16] = {0};
 static char g_watch_later_pl_id[48] = {0};
+static bool json_find_string_multiline(const char *s, const char *end, const char *key, char *out, size_t cap);
 /* Separate web-client (force-ssl) grant used ONLY for posting comments. */
 static char g_cmt_access[1024] = {0};
 static char g_cmt_refresh[512] = {0};
@@ -1066,7 +1067,7 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
     {
         char base[128];
         if (is_live_hint && is_default_railway)
-            strncpy(base, "http://192.168.1.175:8787", sizeof(base) - 1);
+            strncpy(base, "https://commented-queries-payments-arrange.trycloudflare.com", sizeof(base) - 1);
         else
             strncpy(base, WiiSettings.ytProxyUrl, sizeof(base) - 1);
         base[sizeof(base) - 1] = 0;
