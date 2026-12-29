@@ -21,16 +21,28 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 * **Direct or Proxied Playback:** Connects directly to YouTube over TLS 1.2 with selectable quality (`144p`–`480p`), AAC audio support, and a temporary USB/SD video cache that cleans itself up. For full-length, uninterrupted streams (without 1 MB caps or cloud-IP bot blocks), you can run the included one-click local PC server (`proxy\Start-WiiTube-Server.bat`).
 * **YouTube TV Interface:** Features a sleek dark layout with a left icon rail (Home, Trending, Music, Gaming), live 16:9 thumbnails, an on-screen search keyboard, and Wii Remote pointer controls.
 * **Phone Remote ("Device Connect"):** Pairs with a web remote using a 4-digit TV code so you can send videos, pause/play, and seek right from your phone's browser.
-* **Optional Sign-In:** Supports browsing without an account, or you can configure your own Google OAuth credentials (`oauth.cfg`) to sign in via `google.com/device`, view your channel profile/picture, and access your stats.
+* **Zero-`oauth.cfg` Sign-In & Direct Commenting:** Browse without an account, or tap **Sign In** on the Wii to pair once using a 6-letter code on your phone/PC — no `oauth.cfg` or Google Cloud project required!
 
 ## Getting Started
 
-1. Download **`WiiTube.zip`** from the [v1.0.6.4 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.6.4).
+1. Download **`WiiTube.zip`** from the [v1.0.7 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.7).
 2. Extract it to the root of your SD card or FAT32 USB drive (`apps/wiitube/`).
 3. Launch it from the Homebrew Channel (or Dolphin Emulator). (we’re fixing the ai stuff and rewriting the mds)
 
+## How to Sign In & Comment (No `oauth.cfg` Needed!)
+
+1. Open **Wii Tube v1.0.7** on your Wii or Dolphin.
+2. Click the **Account / Profile** icon in the top-right corner (or **Comment → Enable Comments** on any video).
+3. Your Wii displays a **6-letter pairing code** and link:
+   `https://wiitube-proxy-production.up.railway.app/oauth/start?code=XXXXXX`
+4. Open that link on your phone or PC (or go to `/oauth/start` and type the 6-letter code) and sign in with Google.
+5. Wait a moment — your Wii automatically connects, saves your session token to `sd:/apps/wiitube/oauth.cfg` so you stay signed in across reboots, and enables **full account access + direct commenting with emojis**!
+
+> *(Legacy users with a custom TV Device `oauth.cfg` are still supported as a fallback, and you can sign out anytime from the Account menu.)*
+
 ## Changelog
 
+* **v1.0.7:** Major release! Zero-`oauth.cfg` unified Google Sign-In via Railway pairing (one login for account + direct commenting), **Emoji + Quick-Reply Comment Composer**, **Split-Screen Comments Panel** (PFPs, likes, Top/Refresh, D-pad scroll, playback keeps running), hardened `/api/comments` with retry & Railway fallback, transparent **`Live` broadcast** & **`Posts` pen-on-square** left-rail icons, **Real Community Posts feed** with **poll percentage bars** & **side-by-side dual photos**, multiline **Channel About** formatting, **Theme Accent** presets in Settings (`Classic Blue`, `YouTube Red`, `Emerald`, `Purple`, `Gold`), **Wii Tube 1.0.7 Hub**, **Watch & Search History Manager**, **Quick-Search Dialog**, **Paginated Multi-Playlist Picker**, **Video Info & Diagnostics**, and live streams routed through Cloudflare Tunnel.
 * **v1.0.6.4:** Added horizontal slide animation (`SCROLL_HORIZONTAL`) for long YouTube card titles, added a top-right **`...`** menu on every video thumbnail box (**See Description** with title/views/likes/description, **See Comments**, **Like Video** on real YouTube via OAuth, and **Comment** via on-screen keyboard), added all 4 options to the in-player **`...`** menu, and updated the greyscale `icon.png`.
 * **v1.0.6.3:** Switched normal VOD playback to RiiTube (`http://riitube.rc24.xyz/video/wii/?q=`) for fast plain-HTTP full-length streaming, kept live streams routed through your proxy/Railway with TwitchWii-inspired HLS settings (`avc1` 30fps preference, `-live_start_index -3`, continuous timestamps), switched the live proxy muxer from MPEG-TS to Matroska with AAC-LC audio re-encoding (`-c:v copy -c:a aac`) to fix empty-header EOF errors, and skipped Download-Then-Play fallback on live HLS/MPEG-TS streams.
 * **v1.0.6.2:** Added optional in-app **Install Channel Installer** (`Settings → Online Media`, installs `WiiTubeChannelInstaller.zip` alongside Wii Tube), **Load Captions (CC)** in the in-player `...` menu backed by `/api/captions` (matching `en`, `en-*`, and fallback tracks), **Watch & Search History** dialog in Settings (`sd:/wiitube/`), **Device Connect** queue (`Add to Queue` / `Up Next`) at `https://wiitube.org/remote`, `/api/sponsorblock` endpoint, 1-click home-PC relay launcher (`proxy/Start-WiiTube-Relay.bat`), `WiiTube-Debug` (`wiimc.elf`) CI artifact, and `sync-community.yml` concurrency lock.
