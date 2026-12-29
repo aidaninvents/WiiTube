@@ -5066,6 +5066,8 @@ static const char *wt_accent_name()
 	return names[g_wt_accent_idx % 5];
 }
 
+static void ShowHistoryManagerDialog();
+
 static void ShowWiiTubeHubDialog()
 {
 	bool done = false;
