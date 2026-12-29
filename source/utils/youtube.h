@@ -71,6 +71,12 @@ struct YTVideoCard {
     int durationSec;
     bool isChannel;
     bool isLive;
+    /* Community Post extras (populated when videoId == "post") */
+    char postLikes[24];
+    int  postImageCount;
+    char postImages[4][200];
+    int  pollCount;
+    char pollChoices[4][56];
 };
 
 /* Fetch the signed-in user's uploaded videos via YouTube Data API v3. */

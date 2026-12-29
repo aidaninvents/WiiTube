@@ -2524,6 +2524,69 @@ static int parse_channel_cards_from_browse(const char *resp, u32 n, int tab, YTV
             snprintf(out[count].title, sizeof(out[count].title), "%s", text);
             snprintf(out[count].meta, sizeof(out[count].meta), "POST%s%s", pub[0] ? "  |  " : "", pub);
             snprintf(out[count].thumbUrl, sizeof(out[count].thumbUrl), "%s", th);
+            /* Likes (voteCount) */
+            const char *vc = strstr(scan, "\"voteCount\":");
+            if (vc && vc < bend)
+            {
+                if (!json_find_string(vc, bend, "simpleText", out[count].postLikes, sizeof(out[count].postLikes)))
+                    json_find_string(vc, bend, "text", out[count].postLikes, sizeof(out[count].postLikes));
+            }
+            /* Multi-image URLs (up to 4) */
+            const char *ms = scan;
+            int nimg = 0;
+            while (ms < bend && nimg < 4)
+            {
+                const char *u = strstr(ms, "\"url\":\"https://");
+                if (!u || u >= bend) break;
+                u += 7;
+                const char *ue = strchr(u, '"');
+                if (!ue || ue >= bend) break;
+                size_t ulen = (size_t)(ue - u);
+                if (ulen > 20 && ulen < sizeof(out[count].postImages[0]) &&
+                    (strncmp(u, "https://yt3.ggpht.com/", 22) == 0 ||
+                     strncmp(u, "https://yt3.googleusercontent.com/", 32) == 0) &&
+                    !strstr(u, "=s48-") && !strstr(u, "=s68-") && !strstr(u, "=s88-"))
+                {
+                    bool dup = false;
+                    for (int d = 0; d < nimg; d++)
+                        if (strncmp(out[count].postImages[d], u, ulen) == 0) dup = true;
+                    if (!dup)
+                    {
+                        memcpy(out[count].postImages[nimg], u, ulen);
+                        out[count].postImages[nimg][ulen] = '\0';
+                        nimg++;
+                    }
+                }
+                ms = ue + 1;
+            }
+            if (nimg == 0 && th[0] && strlen(th) < sizeof(out[count].postImages[0]))
+            {
+                strcpy(out[count].postImages[0], th);
+                nimg = 1;
+            }
+            out[count].postImageCount = nimg;
+            /* Poll choices (pollRenderer) */
+            const char *pr = strstr(scan, "\"pollRenderer\":");
+            if (pr && pr < bend)
+            {
+                const char *chp = pr;
+                int npoll = 0;
+                while (chp < bend && npoll < 4)
+                {
+                    const char *tk = strstr(chp, "\"text\":{\"runs\":[{\"text\":\"");
+                    if (!tk || tk >= bend) break;
+                    const char *ts = tk + 25;
+                    const char *te = strchr(ts, '"');
+                    if (!te || te >= bend) break;
+                    size_t tlen = (size_t)(te - ts);
+                    if (tlen >= sizeof(out[count].pollChoices[0])) tlen = sizeof(out[count].pollChoices[0]) - 1;
+                    memcpy(out[count].pollChoices[npoll], ts, tlen);
+                    out[count].pollChoices[npoll][tlen] = '\0';
+                    npoll++;
+                    chp = te + 1;
+                }
+                out[count].pollCount = npoll;
+            }
             count++;
         }
         return count;
@@ -3557,6 +3620,37 @@ static void yt_json_escape_copy(const char *src, char *dst, size_t cap)
     dst[j] = '\0';
 }
 
+static bool json_find_string_multiline(const char *s, const char *end, const char *key, char *out, size_t cap)
+{
+    if (!s || !key || !out || cap == 0) return false;
+    out[0] = '\0';
+    char pat[80];
+    snprintf(pat, sizeof(pat), "\"%s\"", key);
+    const char *p = strstr(s, pat);
+    if (!p || (end && p >= end)) return false;
+    p += strlen(pat);
+    while ((!end || p < end) && (*p == ' ' || *p == '\t' || *p == ':' || *p == '\r' || *p == '\n')) p++;
+    if ((end && p >= end) || *p != '"') return false;
+    p++;
+    size_t j = 0;
+    while ((!end || p < end) && *p && *p != '"' && j + 1 < cap)
+    {
+        if (*p == '\\' && (!end || p + 1 < end))
+        {
+            p++;
+            if (*p == 'n') out[j++] = '\n';
+            else if (*p == 'r') { /* skip */ }
+            else if (*p == 't') out[j++] = ' ';
+            else if (*p == 'u' && (!end || p + 4 < end)) { p += 4; out[j++] = ' '; }
+            else out[j++] = *p;
+        }
+        else out[j++] = *p;
+        p++;
+    }
+    out[j] = '\0';
+    return j > 0;
+}
+
 bool YouTubeFetchVideoDetails(const char *videoId, YTVideoDetails *out)
 {
     if (!videoId || strlen(videoId) != 11 || !out) return false;
@@ -3580,7 +3674,7 @@ bool YouTubeFetchVideoDetails(const char *videoId, YTVideoDetails *out)
             {
                 const char *end = resp + n;
                 json_find_string(resp, end, "title", out->title, sizeof(out->title));
-                json_find_string(resp, end, "description", out->description, sizeof(out->description));
+                json_find_string_multiline(resp, end, "description", out->description, sizeof(out->description));
                 json_find_string(resp, end, "viewCount", out->views, sizeof(out->views));
                 json_find_string(resp, end, "likeCount", out->likes, sizeof(out->likes));
                 out->loaded = (out->title[0] != 0 || out->description[0] != 0);
@@ -3607,7 +3701,7 @@ bool YouTubeFetchVideoDetails(const char *videoId, YTVideoDetails *out)
         const char *s = vd ? vd : resp;
         json_find_string(s, end, "title", out->title, sizeof(out->title));
         json_find_string(s, end, "viewCount", out->views, sizeof(out->views));
-        json_find_string(s, end, "shortDescription", out->description, sizeof(out->description));
+        json_find_string_multiline(s, end, "shortDescription", out->description, sizeof(out->description));
         out->loaded = (out->title[0] != 0 || out->description[0] != 0);
     }
     mem2_free(resp, MEM2_OTHER);

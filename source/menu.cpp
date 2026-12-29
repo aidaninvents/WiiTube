@@ -4110,11 +4110,11 @@ static void ShowChannelBioDialog(const char *title, const char *desc)
 	if(!desc || !desc[0]) desc = "No channel description.";
 
 	/* Word-wrap into up to 48 lines respecting real newlines and escaped \n */
-	static char lines[48][56];
+	static char lines[96][64];
 	int lineCount = 0;
-	const int maxCols = 46;
+	const int maxCols = 54;
 	const char *src = desc;
-	while(*src && lineCount < 48)
+	while(*src && lineCount < 96)
 	{
 		int len = 0;
 		int lastSpace = -1;
@@ -4511,90 +4511,144 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 static void ShowPostViewerDialog(const YTVideoCard *card)
 {
 	if(!card) return;
-	GuiImageData *imgData = NULL;
-	if(card->thumbUrl[0])
+	int totalImgs = (card->postImageCount > 0) ? card->postImageCount : (card->thumbUrl[0] ? 1 : 0);
+	if(totalImgs > 4) totalImgs = 4;
+
+	GuiImageData *imgDatas[4] = {NULL};
+	for(int i = 0; i < totalImgs; i++)
 	{
+		const char *u = (card->postImageCount > 0) ? card->postImages[i] : card->thumbUrl;
+		if(!u || !u[0]) continue;
 		u8 *buf = (u8 *)mem2_malloc(131072, MEM2_OTHER);
 		if(buf)
 		{
-			u32 got = http_request((char *)card->thumbUrl, NULL, (char *)buf, 131072, true);
-			if(got > 256) imgData = new GuiImageData(buf, (int)got, GX_TF_RGBA8);
+			u32 got = http_request((char *)u, NULL, (char *)buf, 131072, true);
+			if(got > 256) imgDatas[i] = new GuiImageData(buf, (int)got, GX_TF_RGBA8);
 			mem2_free(buf, MEM2_OTHER);
 		}
 	}
-	GuiWindow dlg(screenwidth, screenheight);
-	GuiImage dim(4, 4, (GXColor){0, 0, 0, 210});
-	dim.SetScaleX((float)screenwidth / 4.0f); dim.SetScaleY((float)screenheight / 4.0f);
-	dlg.Append(&dim);
 
-	GuiImage panel(4, 4, (GXColor){24, 24, 28, 255});
-	panel.SetScaleX(520.0f / 4.0f); panel.SetScaleY(390.0f / 4.0f);
-	panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-	dlg.Append(&panel);
-
-	GuiText meta(card->meta[0] ? card->meta : "Community Post", 14, (GXColor){175, 190, 220, 255});
-	meta.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
-	meta.SetPosition(0, 58);
-	dlg.Append(&meta);
-
-	GuiImage *pImg = NULL;
-	int textY = 92;
-	if(imgData && imgData->GetWidth() > 0 && imgData->GetHeight() > 0)
+	int curImg = 0;
+	bool done = false;
+	while(!done && !guiShutdown)
 	{
-		pImg = new GuiImage(imgData);
-		pImg->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
-		pImg->SetPosition(0, 86);
-		pImg->SetScale(220, 148);
-		dlg.Append(pImg);
-		textY = 246;
+		GuiWindow dlg(screenwidth, screenheight);
+		GuiImage dim(4, 4, (GXColor){0, 0, 0, 215});
+		dim.SetScaleX((float)screenwidth / 4.0f); dim.SetScaleY((float)screenheight / 4.0f);
+		dlg.Append(&dim);
+
+		GuiImage panel(4, 4, (GXColor){24, 24, 28, 255});
+		panel.SetScaleX(540.0f / 4.0f); panel.SetScaleY(410.0f / 4.0f);
+		panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		dlg.Append(&panel);
+
+		char metaLine[140];
+		if(card->postLikes[0])
+			snprintf(metaLine, sizeof(metaLine), "%s   |   %s likes", card->meta[0] ? card->meta : "POST", card->postLikes);
+		else
+			snprintf(metaLine, sizeof(metaLine), "%s", card->meta[0] ? card->meta : "Community Post");
+		GuiText meta(metaLine, 13, (GXColor){175, 190, 220, 255});
+		meta.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+		meta.SetPosition(0, 48);
+		dlg.Append(&meta);
+
+		GuiImage *pImg = NULL;
+		int y = 74;
+		if(totalImgs > 0 && imgDatas[curImg] && imgDatas[curImg]->GetWidth() > 0 && imgDatas[curImg]->GetHeight() > 0)
+		{
+			pImg = new GuiImage(imgDatas[curImg]);
+			pImg->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+			pImg->SetPosition(0, y);
+			pImg->SetScale(220, 140);
+			dlg.Append(pImg);
+			y += 148;
+		}
+
+		char slideLbl[24];
+		snprintf(slideLbl, sizeof(slideLbl), "%d / %d", curImg + 1, totalImgs);
+		GuiText slideTxt(slideLbl, 12, (GXColor){190, 195, 210, 255});
+		slideTxt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+		slideTxt.SetPosition(0, 218);
+		if(totalImgs > 1) dlg.Append(&slideTxt);
+
+		GuiText txt(card->title, 13, (GXColor){245, 245, 248, 255});
+		txt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+		txt.SetPosition(0, y + (totalImgs > 1 ? 14 : 4));
+		txt.SetWrap(true, 480);
+		dlg.Append(&txt);
+		y += (totalImgs > 1 ? 58 : 48);
+
+		GuiText *pollTxts[4] = {NULL};
+		for(int pi = 0; pi < card->pollCount && pi < 4; pi++)
+		{
+			char pline[72];
+			snprintf(pline, sizeof(pline), "[Poll] %s", card->pollChoices[pi]);
+			pollTxts[pi] = new GuiText(pline, 12, (GXColor){185, 220, 255, 255});
+			pollTxts[pi]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+			pollTxts[pi]->SetPosition(0, y);
+			pollTxts[pi]->SetMaxWidth(460);
+			dlg.Append(pollTxts[pi]);
+			y += 18;
+		}
+
+		GuiImage lBg(4, 4, (GXColor){48, 52, 62, 255}); lBg.SetScaleX(38.0f / 4.0f); lBg.SetScaleY(30.0f / 4.0f);
+		GuiImage lBgO(4, 4, (GXColor){90, 96, 112, 255}); lBgO.SetScaleX(38.0f / 4.0f); lBgO.SetScaleY(30.0f / 4.0f);
+		GuiText lTxt("<", 16, (GXColor){255, 255, 255, 255});
+		GuiButton lBtn(38, 30);
+		lBtn.SetAlignment(ALIGN_CENTRE, ALIGN_TOP); lBtn.SetPosition(-145, 130);
+		lBtn.SetImage(&lBg); lBtn.SetImageOver(&lBgO); lBtn.SetLabel(&lTxt); lBtn.SetTrigger(trigA);
+
+		GuiImage rBg(4, 4, (GXColor){48, 52, 62, 255}); rBg.SetScaleX(38.0f / 4.0f); rBg.SetScaleY(30.0f / 4.0f);
+		GuiImage rBgO(4, 4, (GXColor){90, 96, 112, 255}); rBgO.SetScaleX(38.0f / 4.0f); rBgO.SetScaleY(30.0f / 4.0f);
+		GuiText rTxt(">", 16, (GXColor){255, 255, 255, 255});
+		GuiButton rBtn(38, 30);
+		rBtn.SetAlignment(ALIGN_CENTRE, ALIGN_TOP); rBtn.SetPosition(145, 130);
+		rBtn.SetImage(&rBg); rBtn.SetImageOver(&rBgO); rBtn.SetLabel(&rTxt); rBtn.SetTrigger(trigA);
+		if(totalImgs > 1) { dlg.Append(&lBtn); dlg.Append(&rBtn); }
+
+		GuiImage cmBg(4, 4, (GXColor){48, 52, 62, 255}); cmBg.SetScaleX(132.0f / 4.0f); cmBg.SetScaleY(32.0f / 4.0f);
+		GuiImage cmBgO(4, 4, (GXColor){90, 96, 112, 255}); cmBgO.SetScaleX(132.0f / 4.0f); cmBgO.SetScaleY(32.0f / 4.0f);
+		GuiText cmTxt("Comment", 14, (GXColor){255, 255, 255, 255});
+		GuiButton cmBtn(132, 32);
+		cmBtn.SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM); cmBtn.SetPosition(-80, -48);
+		cmBtn.SetImage(&cmBg); cmBtn.SetImageOver(&cmBgO); cmBtn.SetLabel(&cmTxt); cmBtn.SetTrigger(trigA);
+		dlg.Append(&cmBtn);
+
+		GuiImage cBg(4, 4, (GXColor){64, 64, 72, 255}); cBg.SetScaleX(132.0f / 4.0f); cBg.SetScaleY(32.0f / 4.0f);
+		GuiImage cBgO(4, 4, (GXColor){105, 105, 115, 255}); cBgO.SetScaleX(132.0f / 4.0f); cBgO.SetScaleY(32.0f / 4.0f);
+		GuiText cTxt("Close (B)", 14, (GXColor){255, 255, 255, 255});
+		GuiButton cBtn(132, 32);
+		cBtn.SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM); cBtn.SetPosition(80, -48);
+		cBtn.SetImage(&cBg); cBtn.SetImageOver(&cBgO); cBtn.SetLabel(&cTxt); cBtn.SetTrigger(trigA); cBtn.SetTrigger(trigB);
+		dlg.Append(&cBtn);
+
+		SuspendGui();
+		mainWindow->Append(&dlg);
+		ResumeGui();
+
+		int act = 0;
+		while(act == 0 && !guiShutdown)
+		{
+			usleep(THREAD_SLEEP);
+			if(cBtn.GetState() == STATE_CLICKED) act = 1;
+			else if(totalImgs > 1 && lBtn.GetState() == STATE_CLICKED) act = 2;
+			else if(totalImgs > 1 && rBtn.GetState() == STATE_CLICKED) act = 3;
+			else if(cmBtn.GetState() == STATE_CLICKED) act = 4;
+		}
+
+		SuspendGui();
+		mainWindow->Remove(&dlg);
+		ResumeGui();
+		if(pImg) delete pImg;
+		for(int pi = 0; pi < 4; pi++) if(pollTxts[pi]) delete pollTxts[pi];
+
+		if(act == 1) done = true;
+		else if(act == 2) curImg = (curImg + totalImgs - 1) % totalImgs;
+		else if(act == 3) curImg = (curImg + 1) % totalImgs;
+		else if(act == 4) InfoPrompt("Post Comments", "Post comments on YouTube at wiitube.org/remote (Google blocks Wii Device Flow).");
 	}
 
-	GuiText txt(card->title, 14, (GXColor){245, 245, 248, 255});
-	txt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
-	txt.SetPosition(0, textY);
-	txt.SetWrap(true, 460);
-	dlg.Append(&txt);
-
-	GuiImage lBg(4, 4, (GXColor){48, 52, 62, 255}); lBg.SetScaleX(38.0f / 4.0f); lBg.SetScaleY(30.0f / 4.0f);
-	GuiImage lBgO(4, 4, (GXColor){90, 96, 112, 255}); lBgO.SetScaleX(38.0f / 4.0f); lBgO.SetScaleY(30.0f / 4.0f);
-	GuiText lTxt("<", 16, (GXColor){255, 255, 255, 255});
-	GuiButton lBtn(38, 30);
-	lBtn.SetAlignment(ALIGN_CENTRE, ALIGN_TOP); lBtn.SetPosition(-145, 145);
-	lBtn.SetImage(&lBg); lBtn.SetImageOver(&lBgO); lBtn.SetLabel(&lTxt); lBtn.SetTrigger(trigA);
-
-	GuiImage rBg(4, 4, (GXColor){48, 52, 62, 255}); rBg.SetScaleX(38.0f / 4.0f); rBg.SetScaleY(30.0f / 4.0f);
-	GuiImage rBgO(4, 4, (GXColor){90, 96, 112, 255}); rBgO.SetScaleX(38.0f / 4.0f); rBgO.SetScaleY(30.0f / 4.0f);
-	GuiText rTxt(">", 16, (GXColor){255, 255, 255, 255});
-	GuiButton rBtn(38, 30);
-	rBtn.SetAlignment(ALIGN_CENTRE, ALIGN_TOP); rBtn.SetPosition(145, 145);
-	rBtn.SetImage(&rBg); rBtn.SetImageOver(&rBgO); rBtn.SetLabel(&rTxt); rBtn.SetTrigger(trigA);
-	if(pImg) { dlg.Append(&lBtn); dlg.Append(&rBtn); }
-
-	GuiImage cBg(4, 4, (GXColor){64, 64, 72, 255}); cBg.SetScaleX(132.0f / 4.0f); cBg.SetScaleY(34.0f / 4.0f);
-	GuiImage cBgO(4, 4, (GXColor){105, 105, 115, 255}); cBgO.SetScaleX(132.0f / 4.0f); cBgO.SetScaleY(34.0f / 4.0f);
-	GuiText cTxt("Close (B)", 15, (GXColor){255, 255, 255, 255});
-	GuiButton cBtn(132, 34);
-	cBtn.SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM); cBtn.SetPosition(0, -60);
-	cBtn.SetImage(&cBg); cBtn.SetImageOver(&cBgO); cBtn.SetLabel(&cTxt); cBtn.SetTrigger(trigA); cBtn.SetTrigger(trigB);
-	dlg.Append(&cBtn);
-
-	SuspendGui();
-	mainWindow->Append(&dlg);
-	ResumeGui();
-
-	while(!guiShutdown)
-	{
-		usleep(THREAD_SLEEP);
-		if(cBtn.GetState() == STATE_CLICKED) break;
-		if(lBtn.GetState() == STATE_CLICKED) lBtn.ResetState();
-		if(rBtn.GetState() == STATE_CLICKED) rBtn.ResetState();
-	}
-
-	SuspendGui();
-	mainWindow->Remove(&dlg);
-	ResumeGui();
-	if(pImg) delete pImg;
-	if(imgData) delete imgData;
+	for(int i = 0; i < 4; i++) if(imgDatas[i]) delete imgDatas[i];
 }
 
 static void ShowVideoLikeAction(const char *videoId)
