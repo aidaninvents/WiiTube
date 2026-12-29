@@ -5044,6 +5044,120 @@ static void ShowVideoCommentAction(const char *videoId)
 	else ErrorPrompt(err[0] ? err : "Could not post comment.");
 }
 
+static bool ShowQuickSearchDialog(char *outQuery, size_t outCap)
+{
+	if(!outQuery || outCap < 2) return false;
+	static const char *const cats[6] = {
+		"Gaming", "Music", "News", "Sports", "Tech", "Wii Homebrew"
+	};
+	char recents[6][96];
+	int rc = YouTubeLoadSearchHistory(recents, 6);
+
+	GuiWindow dlg(screenwidth, screenheight);
+	GuiImage dim(4, 4, (GXColor){0, 0, 0, 200});
+	dim.SetScaleX((float)screenwidth / 4.0f); dim.SetScaleY((float)screenheight / 4.0f);
+	dlg.Append(&dim);
+
+	GuiImage panel(4, 4, (GXColor){22, 24, 30, 255});
+	panel.SetScaleX(560.0f / 4.0f); panel.SetScaleY(370.0f / 4.0f);
+	panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	dlg.Append(&panel);
+
+	GuiText hdr("Search YouTube", 19, (GXColor){255, 255, 255, 255});
+	hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hdr.SetPosition(0, -152);
+	dlg.Append(&hdr);
+
+	GuiImage oskBg(4, 4, (GXColor){44, 82, 130, 255}); oskBg.SetScaleX(320.0f / 4.0f); oskBg.SetScaleY(36.0f / 4.0f);
+	GuiImage oskBgO(4, 4, (GXColor){68, 118, 180, 255}); oskBgO.SetScaleX(320.0f / 4.0f); oskBgO.SetScaleY(36.0f / 4.0f);
+	GuiText oskTxt("Type Search Query (Keyboard)", 15, (GXColor){255, 255, 255, 255});
+	GuiButton oskBtn(320, 36);
+	oskBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); oskBtn.SetPosition(0, -108);
+	oskBtn.SetImage(&oskBg); oskBtn.SetImageOver(&oskBgO); oskBtn.SetLabel(&oskTxt); oskBtn.SetTrigger(trigA);
+	dlg.Append(&oskBtn);
+
+	GuiText catLbl("Categories:", 12, (GXColor){170, 185, 210, 255});
+	catLbl.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); catLbl.SetPosition(-212, -72);
+	dlg.Append(&catLbl);
+
+	GuiButton *cBtns[6]; GuiImage *cBgs[6]; GuiImage *cBgOs[6]; GuiText *cTxts[6];
+	for(int i = 0; i < 6; i++)
+	{
+		int col = i % 3, row = i / 3;
+		cBgs[i] = new GuiImage(4, 4, (GXColor){46, 52, 64, 255}); cBgs[i]->SetScaleX(164.0f / 4.0f); cBgs[i]->SetScaleY(30.0f / 4.0f);
+		cBgOs[i] = new GuiImage(4, 4, (GXColor){88, 98, 120, 255}); cBgOs[i]->SetScaleX(164.0f / 4.0f); cBgOs[i]->SetScaleY(30.0f / 4.0f);
+		cTxts[i] = new GuiText(cats[i], 13, (GXColor){245, 245, 248, 255});
+		cBtns[i] = new GuiButton(164, 30);
+		cBtns[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		cBtns[i]->SetPosition((col - 1) * 176, -42 + row * 36);
+		cBtns[i]->SetImage(cBgs[i]); cBtns[i]->SetImageOver(cBgOs[i]);
+		cBtns[i]->SetLabel(cTxts[i]); cBtns[i]->SetTrigger(trigA);
+		dlg.Append(cBtns[i]);
+	}
+
+	GuiText recLbl(rc > 0 ? "Recent Searches:" : "Recent Searches (none yet):", 12, (GXColor){170, 185, 210, 255});
+	recLbl.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); recLbl.SetPosition(rc > 0 ? -194 : -168, 26);
+	dlg.Append(&recLbl);
+
+	GuiButton *rBtns[6] = {NULL}; GuiImage *rBgs[6] = {NULL}; GuiImage *rBgOs[6] = {NULL}; GuiText *rTxts[6] = {NULL};
+	for(int i = 0; i < rc && i < 6; i++)
+	{
+		int col = i % 2, row = i / 2;
+		rBgs[i] = new GuiImage(4, 4, (GXColor){42, 46, 56, 255}); rBgs[i]->SetScaleX(246.0f / 4.0f); rBgs[i]->SetScaleY(28.0f / 4.0f);
+		rBgOs[i] = new GuiImage(4, 4, (GXColor){82, 90, 110, 255}); rBgOs[i]->SetScaleX(246.0f / 4.0f); rBgOs[i]->SetScaleY(28.0f / 4.0f);
+		rTxts[i] = new GuiText(recents[i], 12, (GXColor){215, 224, 240, 255});
+		rTxts[i]->SetMaxWidth(230);
+		rBtns[i] = new GuiButton(246, 28);
+		rBtns[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		rBtns[i]->SetPosition((col == 0 ? -130 : 130), 54 + row * 34);
+		rBtns[i]->SetImage(rBgs[i]); rBtns[i]->SetImageOver(rBgOs[i]);
+		rBtns[i]->SetLabel(rTxts[i]); rBtns[i]->SetTrigger(trigA);
+		dlg.Append(rBtns[i]);
+	}
+
+	GuiText canTxt("Cancel (B)", 14, (GXColor){210, 214, 224, 255});
+	GuiButton canBtn(160, 30);
+	canBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); canBtn.SetPosition(0, 158);
+	canBtn.SetLabel(&canTxt); canBtn.SetTrigger(trigA); canBtn.SetTrigger(trigB);
+	dlg.Append(&canBtn);
+
+	SuspendGui(); mainWindow->Append(&dlg); ResumeGui();
+	int act = 0;
+	while(act == 0 && !guiShutdown)
+	{
+		usleep(THREAD_SLEEP);
+		if(canBtn.GetState() == STATE_CLICKED) act = -1;
+		else if(oskBtn.GetState() == STATE_CLICKED) act = 1;
+		else
+		{
+			for(int i = 0; i < 6; i++)
+				if(cBtns[i]->GetState() == STATE_CLICKED) { act = 10 + i; break; }
+			if(act == 0)
+				for(int i = 0; i < rc && i < 6; i++)
+					if(rBtns[i]->GetState() == STATE_CLICKED) { act = 20 + i; break; }
+		}
+	}
+	SuspendGui(); mainWindow->Remove(&dlg); ResumeGui();
+	for(int i = 0; i < 6; i++) { delete cBtns[i]; delete cTxts[i]; delete cBgOs[i]; delete cBgs[i]; }
+	for(int i = 0; i < rc && i < 6; i++) { delete rBtns[i]; delete rTxts[i]; delete rBgOs[i]; delete rBgs[i]; }
+
+	if(act == 1)
+	{
+		OnScreenKeyboard(outQuery, outCap);
+		return outQuery[0] != 0;
+	}
+	else if(act >= 10 && act < 16)
+	{
+		snprintf(outQuery, outCap, "%s", cats[act - 10]);
+		return true;
+	}
+	else if(act >= 20 && act < 26)
+	{
+		snprintf(outQuery, outCap, "%s", recents[act - 20]);
+		return true;
+	}
+	return false;
+}
+
 static void ShowHistoryManagerDialog()
 {
 	bool done = false;
@@ -6916,7 +7030,7 @@ static void MenuBrowse(int menu)
 					if(strcmp(ytUri, "yt://search") == 0)
 					{
 						char query[100] = {0};
-						OnScreenKeyboard(query, 100);
+						if(!ShowQuickSearchDialog(query, 100)) continue;
 						if(query[0] == 0)
 							continue;
 						if(!InitializeNetwork(false))
