@@ -147,6 +147,8 @@ void YouTubeRecordSearchHistory(const char *query);
 int  YouTubeLoadSearchHistory(char out[][96], int max_out);
 void YouTubeRecordWatchHistory(const char *videoId, const char *title);
 int  YouTubeLoadWatchHistory(char ids[][16], char titles[][96], int max_out);
+void YouTubeClearWatchHistory();
+void YouTubeClearSearchHistory();
 
 /* SponsorBlock segments fetched via proxy /api/sponsorblock */
 typedef struct {

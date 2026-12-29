@@ -3891,3 +3891,19 @@ int YouTubePollForceSslToken(const char *code, char *err_out, size_t err_cap)
     mem2_free(resp, MEM2_OTHER);
     return 0;
 }
+
+void YouTubeClearWatchHistory()
+{
+    char path[128];
+    yt_history_path("watch_history.txt", path, sizeof(path));
+    FILE *wf = fopen(path, "w");
+    if (wf) fclose(wf);
+}
+
+void YouTubeClearSearchHistory()
+{
+    char path[128];
+    yt_history_path("search_history.txt", path, sizeof(path));
+    FILE *wf = fopen(path, "w");
+    if (wf) fclose(wf);
+}

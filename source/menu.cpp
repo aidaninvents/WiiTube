@@ -5044,6 +5044,97 @@ static void ShowVideoCommentAction(const char *videoId)
 	else ErrorPrompt(err[0] ? err : "Could not post comment.");
 }
 
+static void ShowHistoryManagerDialog()
+{
+	bool done = false;
+	while(!done && !guiShutdown)
+	{
+		char wids[8][16];
+		char wtitles[8][96];
+		char searches[8][96];
+		int wc = YouTubeLoadWatchHistory(wids, wtitles, 8);
+		int sc = YouTubeLoadSearchHistory(searches, 8);
+
+		char body[1024];
+		int pos = 0;
+		pos += snprintf(body + pos, sizeof(body) - pos, "Recent Videos (%d):\n", wc);
+		if(wc == 0) pos += snprintf(body + pos, sizeof(body) - pos, "  (none yet)\n");
+		for(int k = 0; k < wc && k < 6 && pos < (int)sizeof(body) - 56; k++)
+			pos += snprintf(body + pos, sizeof(body) - pos, "  - %.42s\n", wtitles[k]);
+		pos += snprintf(body + pos, sizeof(body) - pos, "\nRecent Searches (%d):\n", sc);
+		if(sc == 0) pos += snprintf(body + pos, sizeof(body) - pos, "  (none yet)");
+		for(int k = 0; k < sc && k < 6 && pos < (int)sizeof(body) - 56; k++)
+			pos += snprintf(body + pos, sizeof(body) - pos, "  - %.42s\n", searches[k]);
+
+		GuiWindow dlg(screenwidth, screenheight);
+		GuiImage dim(4, 4, (GXColor){0, 0, 0, 200});
+		dim.SetScaleX((float)screenwidth / 4.0f); dim.SetScaleY((float)screenheight / 4.0f);
+		dlg.Append(&dim);
+
+		GuiImage panel(4, 4, (GXColor){22, 24, 30, 255});
+		panel.SetScaleX(540.0f / 4.0f); panel.SetScaleY(380.0f / 4.0f);
+		panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		dlg.Append(&panel);
+
+		GuiText hdr("Watch & Search History", 19, (GXColor){255, 255, 255, 255});
+		hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hdr.SetPosition(0, -158);
+		dlg.Append(&hdr);
+
+		GuiText txt(body, 12, (GXColor){225, 230, 242, 255});
+		txt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+		txt.SetPosition((screenwidth - 492) / 2, (screenheight - 380) / 2 + 56);
+		txt.SetWrap(true, 492);
+		dlg.Append(&txt);
+
+		GuiImage cwBg(4, 4, (GXColor){88, 44, 44, 255}); cwBg.SetScaleX(158.0f / 4.0f); cwBg.SetScaleY(34.0f / 4.0f);
+		GuiImage cwBgO(4, 4, (GXColor){132, 62, 62, 255}); cwBgO.SetScaleX(158.0f / 4.0f); cwBgO.SetScaleY(34.0f / 4.0f);
+		GuiText cwTxt("Clear Watch", 14, (GXColor){255, 255, 255, 255});
+		GuiButton cwBtn(158, 34);
+		cwBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cwBtn.SetPosition(-170, 152);
+		cwBtn.SetImage(&cwBg); cwBtn.SetImageOver(&cwBgO); cwBtn.SetLabel(&cwTxt); cwBtn.SetTrigger(trigA);
+		dlg.Append(&cwBtn);
+
+		GuiImage csBg(4, 4, (GXColor){88, 60, 44, 255}); csBg.SetScaleX(158.0f / 4.0f); csBg.SetScaleY(34.0f / 4.0f);
+		GuiImage csBgO(4, 4, (GXColor){132, 86, 62, 255}); csBgO.SetScaleX(158.0f / 4.0f); csBgO.SetScaleY(34.0f / 4.0f);
+		GuiText csTxt("Clear Search", 14, (GXColor){255, 255, 255, 255});
+		GuiButton csBtn(158, 34);
+		csBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); csBtn.SetPosition(0, 152);
+		csBtn.SetImage(&csBg); csBtn.SetImageOver(&csBgO); csBtn.SetLabel(&csTxt); csBtn.SetTrigger(trigA);
+		dlg.Append(&csBtn);
+
+		GuiImage clBg(4, 4, (GXColor){52, 56, 68, 255}); clBg.SetScaleX(158.0f / 4.0f); clBg.SetScaleY(34.0f / 4.0f);
+		GuiImage clBgO(4, 4, (GXColor){90, 96, 114, 255}); clBgO.SetScaleX(158.0f / 4.0f); clBgO.SetScaleY(34.0f / 4.0f);
+		GuiText clTxt("Close (B)", 14, (GXColor){255, 255, 255, 255});
+		GuiButton clBtn(158, 34);
+		clBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); clBtn.SetPosition(170, 152);
+		clBtn.SetImage(&clBg); clBtn.SetImageOver(&clBgO); clBtn.SetLabel(&clTxt); clBtn.SetTrigger(trigA); clBtn.SetTrigger(trigB);
+		dlg.Append(&clBtn);
+
+		SuspendGui(); mainWindow->Append(&dlg); ResumeGui();
+		int act = 0;
+		while(act == 0 && !guiShutdown)
+		{
+			usleep(THREAD_SLEEP);
+			if(clBtn.GetState() == STATE_CLICKED) act = 1;
+			else if(cwBtn.GetState() == STATE_CLICKED) act = 2;
+			else if(csBtn.GetState() == STATE_CLICKED) act = 3;
+		}
+		SuspendGui(); mainWindow->Remove(&dlg); ResumeGui();
+
+		if(act == 1) done = true;
+		else if(act == 2)
+		{
+			if(WindowPrompt("Clear Watch History", "Delete all saved watch history?", "Yes", "No") == 1)
+				YouTubeClearWatchHistory();
+		}
+		else if(act == 3)
+		{
+			if(WindowPrompt("Clear Search History", "Delete all saved search history?", "Yes", "No") == 1)
+				YouTubeClearSearchHistory();
+		}
+	}
+}
+
 static void ShowAddToPlaylistDialog(const char *videoId)
 {
 	if(!videoId || strlen(videoId) != 11) return;
@@ -9118,25 +9209,8 @@ static void MenuSettingsOnlineMedia()
 				break;
 			}
 			case 11:
-			{
-				char wids[8][16];
-				char wtitles[8][96];
-				char searches[8][96];
-				int wc = YouTubeLoadWatchHistory(wids, wtitles, 8);
-				int sc = YouTubeLoadSearchHistory(searches, 8);
-				char msg[512];
-				int pos = 0;
-				pos += snprintf(msg + pos, sizeof(msg) - pos, "Recent Videos (%d):\n", wc);
-				for(int k = 0; k < wc && k < 4 && pos < (int)sizeof(msg) - 40; k++)
-					pos += snprintf(msg + pos, sizeof(msg) - pos, "- %.36s\n", wtitles[k]);
-				if(wc == 0) pos += snprintf(msg + pos, sizeof(msg) - pos, "(none yet)\n");
-				pos += snprintf(msg + pos, sizeof(msg) - pos, "\nRecent Searches (%d):\n", sc);
-				for(int k = 0; k < sc && k < 4 && pos < (int)sizeof(msg) - 40; k++)
-					pos += snprintf(msg + pos, sizeof(msg) - pos, "- %.36s\n", searches[k]);
-				if(sc == 0) pos += snprintf(msg + pos, sizeof(msg) - pos, "(none yet)");
-				InfoPrompt("Watch & Search History", msg);
+				ShowHistoryManagerDialog();
 				break;
-			}
 		}
 
 		if(ret >= 0 || firstRun)
