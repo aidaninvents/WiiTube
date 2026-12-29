@@ -5044,6 +5044,122 @@ static void ShowVideoCommentAction(const char *videoId)
 	else ErrorPrompt(err[0] ? err : "Could not post comment.");
 }
 
+static void ShowAddToPlaylistDialog(const char *videoId)
+{
+	if(!videoId || strlen(videoId) != 11) return;
+	if(!YouTubeOAuthIsSignedIn())
+	{
+		ErrorPrompt("Sign in with Google OAuth to save to playlists.");
+		return;
+	}
+	YTPlaylistItem pls[12];
+	ShowAction("Loading playlists...");
+	int pcnt = YouTubeOAuthListMyPlaylists(pls, 12);
+	CancelAction();
+	if(pcnt <= 0)
+	{
+		ErrorPrompt("No playlists found (or sign out & in again).");
+		return;
+	}
+
+	int page = 0;
+	int pages = (pcnt + 5) / 6;
+	int chosen = -1;
+	bool done = false;
+	while(!done && !guiShutdown)
+	{
+		int start = page * 6;
+		int showN = pcnt - start;
+		if(showN > 6) showN = 6;
+
+		GuiWindow pDlg(screenwidth, screenheight);
+		GuiImage pDim(4, 4, (GXColor){0, 0, 0, 195});
+		pDim.SetScaleX((float)screenwidth / 4.0f); pDim.SetScaleY((float)screenheight / 4.0f);
+		pDlg.Append(&pDim);
+
+		GuiImage pPan(4, 4, (GXColor){24, 24, 28, 255});
+		pPan.SetScaleX(440.0f / 4.0f); pPan.SetScaleY(346.0f / 4.0f);
+		pPan.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		pDlg.Append(&pPan);
+
+		char hdr[64];
+		if(pages > 1) snprintf(hdr, sizeof(hdr), "Save to Playlist (%d/%d)", page + 1, pages);
+		else snprintf(hdr, sizeof(hdr), "Save to Playlist");
+		GuiText pHdr(hdr, 18, (GXColor){255, 255, 255, 255});
+		pHdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pHdr.SetPosition(0, -144);
+		pDlg.Append(&pHdr);
+
+		GuiButton *pBtn[6] = {NULL}; GuiImage *pBg[6] = {NULL}; GuiImage *pBgO[6] = {NULL}; GuiText *pTxt[6] = {NULL};
+		for(int i = 0; i < showN; i++)
+		{
+			pBg[i] = new GuiImage(4, 4, (GXColor){48, 52, 62, 255}); pBg[i]->SetScaleX(380.0f / 4.0f); pBg[i]->SetScaleY(32.0f / 4.0f);
+			pBgO[i] = new GuiImage(4, 4, (GXColor){90, 96, 112, 255}); pBgO[i]->SetScaleX(380.0f / 4.0f); pBgO[i]->SetScaleY(32.0f / 4.0f);
+			pTxt[i] = new GuiText(pls[start + i].title, 14, (GXColor){255, 255, 255, 255});
+			pTxt[i]->SetMaxWidth(360);
+			pBtn[i] = new GuiButton(380, 32); pBtn[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pBtn[i]->SetPosition(0, -96 + i * 38);
+			pBtn[i]->SetImage(pBg[i]); pBtn[i]->SetImageOver(pBgO[i]); pBtn[i]->SetLabel(pTxt[i]); pBtn[i]->SetTrigger(trigA);
+			pDlg.Append(pBtn[i]);
+		}
+
+		GuiImage pvBg(4, 4, (GXColor){44, 48, 58, 255}); pvBg.SetScaleX(76.0f / 4.0f); pvBg.SetScaleY(28.0f / 4.0f);
+		GuiImage pvBgO(4, 4, (GXColor){84, 90, 108, 255}); pvBgO.SetScaleX(76.0f / 4.0f); pvBgO.SetScaleY(28.0f / 4.0f);
+		GuiText pvTxt("< Prev", 13, (GXColor){255, 255, 255, 255});
+		GuiButton pvBtn(76, 28);
+		pvBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pvBtn.SetPosition(-146, 144);
+		pvBtn.SetImage(&pvBg); pvBtn.SetImageOver(&pvBgO); pvBtn.SetLabel(&pvTxt); pvBtn.SetTrigger(trigA); pvBtn.SetTrigger(trigLeft);
+		if(pages > 1) pDlg.Append(&pvBtn);
+
+		GuiImage nxBg(4, 4, (GXColor){44, 48, 58, 255}); nxBg.SetScaleX(76.0f / 4.0f); nxBg.SetScaleY(28.0f / 4.0f);
+		GuiImage nxBgO(4, 4, (GXColor){84, 90, 108, 255}); nxBgO.SetScaleX(76.0f / 4.0f); nxBgO.SetScaleY(28.0f / 4.0f);
+		GuiText nxTxt("Next >", 13, (GXColor){255, 255, 255, 255});
+		GuiButton nxBtn(76, 28);
+		nxBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); nxBtn.SetPosition(146, 144);
+		nxBtn.SetImage(&nxBg); nxBtn.SetImageOver(&nxBgO); nxBtn.SetLabel(&nxTxt); nxBtn.SetTrigger(trigA); nxBtn.SetTrigger(trigRight);
+		if(pages > 1) pDlg.Append(&nxBtn);
+
+		GuiText pCanTxt("Cancel (B)", 14, (GXColor){210, 214, 224, 255});
+		GuiButton pCanBtn(140, 28);
+		pCanBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pCanBtn.SetPosition(0, 144);
+		pCanBtn.SetLabel(&pCanTxt); pCanBtn.SetTrigger(trigA); pCanBtn.SetTrigger(trigB);
+		pDlg.Append(&pCanBtn);
+
+		SuspendGui(); mainWindow->Append(&pDlg); ResumeGui();
+		int pk = -1;
+		while(pk == -1 && !guiShutdown)
+		{
+			usleep(THREAD_SLEEP);
+			if(pCanBtn.GetState() == STATE_CLICKED) pk = -2;
+			else if(pages > 1 && pvBtn.GetState() == STATE_CLICKED) pk = -3;
+			else if(pages > 1 && nxBtn.GetState() == STATE_CLICKED) pk = -4;
+			else
+				for(int i = 0; i < showN; i++)
+					if(pBtn[i]->GetState() == STATE_CLICKED) { pk = start + i; break; }
+		}
+		SuspendGui(); mainWindow->Remove(&pDlg); ResumeGui();
+		for(int i = 0; i < showN; i++) { delete pBtn[i]; delete pBg[i]; delete pBgO[i]; delete pTxt[i]; }
+
+		if(pk == -2) done = true;
+		else if(pk == -3) page = (page + pages - 1) % pages;
+		else if(pk == -4) page = (page + 1) % pages;
+		else if(pk >= 0) { chosen = pk; done = true; }
+	}
+
+	if(chosen >= 0)
+	{
+		char perr[128] = {0};
+		ShowAction("Adding to playlist...");
+		bool ok = YouTubeOAuthAddToPlaylist(pls[chosen].id, videoId, perr, sizeof(perr));
+		CancelAction();
+		if(ok)
+		{
+			char msg[192];
+			snprintf(msg, sizeof(msg), "Added to \"%s\"!", pls[chosen].title);
+			InfoPrompt("Saved!", msg);
+		}
+		else ErrorPrompt(perr[0] ? perr : "Could not add to playlist.");
+	}
+}
+
 static void ShowVideoCardOptionsDialog(const char *videoId, const char *title)
 {
 	if(!videoId || strlen(videoId) != 11) return;
@@ -5131,32 +5247,7 @@ static void ShowVideoCardOptionsDialog(const char *videoId, const char *title)
 			else ErrorPrompt(err[0] ? err : "Could not save to Watch Later.");
 		}
 	}
-	else if(act == 6)
-	{
-		if(!YouTubeOAuthIsSignedIn()) ErrorPrompt("Sign in with Google OAuth to save to playlists.");
-		else
-		{
-			YTPlaylistItem pls[12];
-			ShowAction("Loading playlists...");
-			int pcnt = YouTubeOAuthListMyPlaylists(pls, 12);
-			CancelAction();
-			if(pcnt <= 0) ErrorPrompt("No playlists found.");
-			else
-			{
-				char msg[512];
-				snprintf(msg, sizeof(msg), "Save to playlist: %s?", pls[0].title);
-				if(WindowPrompt("Save to Playlist", msg, "Yes", "No") == 1)
-				{
-					char perr[128] = {0};
-					ShowAction("Saving...");
-					bool ok = YouTubeOAuthAddToPlaylist(pls[0].id, videoId, perr, sizeof(perr));
-					CancelAction();
-					if(ok) InfoPrompt("Saved!", "Video added to playlist.");
-					else ErrorPrompt(perr[0] ? perr : "Could not add to playlist.");
-				}
-			}
-		}
-	}
+	else if(act == 6) ShowAddToPlaylistDialog(videoId);
 	else if(act == 7)
 	{
 		char info[256];
