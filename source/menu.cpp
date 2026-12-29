@@ -4517,7 +4517,7 @@ static void ShowPostViewerDialog(const YTVideoCard *card)
 		u8 *buf = (u8 *)mem2_malloc(131072, MEM2_OTHER);
 		if(buf)
 		{
-			u32 got = http_request(card->thumbUrl, NULL, (char *)buf, 131072, true);
+			u32 got = http_request((char *)card->thumbUrl, NULL, (char *)buf, 131072, true);
 			if(got > 256) imgData = new GuiImageData(buf, (int)got, GX_TF_RGBA8);
 			mem2_free(buf, MEM2_OTHER);
 		}
