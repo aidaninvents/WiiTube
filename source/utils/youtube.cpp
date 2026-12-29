@@ -2560,17 +2560,22 @@ static int parse_channel_cards_from_browse(const char *resp, u32 n, int tab, YTV
                 size_t ulen = (size_t)(ue - u);
                 if (ulen > 20 && ulen < sizeof(out[count].postImages[0]) &&
                     (strncmp(u, "https://yt3.ggpht.com/", 22) == 0 ||
-                     strncmp(u, "https://yt3.googleusercontent.com/", 32) == 0) &&
-                    !strstr(u, "=s48-") && !strstr(u, "=s68-") && !strstr(u, "=s88-"))
+                     strncmp(u, "https://yt3.googleusercontent.com/", 32) == 0))
                 {
-                    bool dup = false;
-                    for (int d = 0; d < nimg; d++)
-                        if (strncmp(out[count].postImages[d], u, ulen) == 0) dup = true;
-                    if (!dup)
+                    char tmpUrl[200];
+                    memcpy(tmpUrl, u, ulen);
+                    tmpUrl[ulen] = '\0';
+                    bool isAvatar = (strstr(tmpUrl, "=s48-") || strstr(tmpUrl, "=s68-") || strstr(tmpUrl, "=s88-"));
+                    if (!isAvatar)
                     {
-                        memcpy(out[count].postImages[nimg], u, ulen);
-                        out[count].postImages[nimg][ulen] = '\0';
-                        nimg++;
+                        bool dup = false;
+                        for (int d = 0; d < nimg; d++)
+                            if (strcmp(out[count].postImages[d], tmpUrl) == 0) dup = true;
+                        if (!dup)
+                        {
+                            strcpy(out[count].postImages[nimg], tmpUrl);
+                            nimg++;
+                        }
                     }
                 }
                 ms = ue + 1;
@@ -2581,7 +2586,7 @@ static int parse_channel_cards_from_browse(const char *resp, u32 n, int tab, YTV
                 nimg = 1;
             }
             out[count].postImageCount = nimg;
-            /* Poll choices (pollRenderer) */
+            /* Poll choices + vote percentages (pollRenderer) */
             const char *pr = strstr(scan, "\"pollRenderer\":");
             if (pr && pr < bend)
             {
@@ -2598,6 +2603,25 @@ static int parse_channel_cards_from_browse(const char *resp, u32 n, int tab, YTV
                     if (tlen >= sizeof(out[count].pollChoices[0])) tlen = sizeof(out[count].pollChoices[0]) - 1;
                     memcpy(out[count].pollChoices[npoll], ts, tlen);
                     out[count].pollChoices[npoll][tlen] = '\0';
+
+                    /* Bound percentage search to just before the next choice */
+                    const char *nextTk = strstr(te + 1, "\"text\":{\"runs\":[{\"text\":\"");
+                    const char *pend = (nextTk && nextTk < bend) ? nextTk : bend;
+                    char pct[16] = {0};
+                    const char *vp = strstr(te + 1, "\"votePercentageIfNotSelected\"");
+                    if (!vp || vp >= pend) vp = strstr(te + 1, "\"votePercentageIfSelected\"");
+                    if (vp && vp < pend)
+                    {
+                        if (!json_find_string(vp, pend, "simpleText", pct, sizeof(pct)))
+                            json_find_string(vp, pend, "text", pct, sizeof(pct));
+                    }
+                    if (pct[0])
+                    {
+                        snprintf(out[count].pollPercents[npoll], sizeof(out[count].pollPercents[0]), "%s", pct);
+                        out[count].pollPctInt[npoll] = atoi(pct);
+                        if (out[count].pollPctInt[npoll] < 0) out[count].pollPctInt[npoll] = 0;
+                        if (out[count].pollPctInt[npoll] > 100) out[count].pollPctInt[npoll] = 100;
+                    }
                     npoll++;
                     chp = te + 1;
                 }
@@ -3740,12 +3764,30 @@ int YouTubeFetchComments(const char *videoId, YTComment *out, int max_out, char 
     u32 status = 0;
     u32 n = 0;
 
-    /* 1) Primary: proxy /api/comments (works WITHOUT OAuth and avoids Google Device Flow 403!) */
-    const char *proxy = (WiiSettings.ytProxyUrl[0]) ? WiiSettings.ytProxyUrl
-                        : "https://wiitube-proxy-production.up.railway.app";
+    /* 1) Primary: configured proxy /api/comments (trim trailing slash, 1 retry + Railway fallback) */
+    const char *candidates[2];
+    char cleanProxy[192] = {0};
+    const char *cfg = (WiiSettings.ytProxyUrl[0]) ? WiiSettings.ytProxyUrl
+                      : "https://wiitube-proxy-production.up.railway.app";
+    strncpy(cleanProxy, cfg, sizeof(cleanProxy) - 1);
+    size_t clen = strlen(cleanProxy);
+    while (clen > 0 && cleanProxy[clen - 1] == '/') cleanProxy[--clen] = 0;
+    candidates[0] = cleanProxy;
+    candidates[1] = (strcmp(cleanProxy, "https://wiitube-proxy-production.up.railway.app") == 0)
+                    ? NULL : "https://wiitube-proxy-production.up.railway.app";
     char url[256];
-    snprintf(url, sizeof(url), "%s/api/comments?id=%s&max=%d", proxy, videoId, lim);
-    n = http_get_auth(url, "WiiTube/" APPVERSION, NULL, resp, 65536, &status);
+    for (int ci = 0; ci < 2 && candidates[ci]; ci++)
+    {
+        for (int att = 0; att < 2; att++)
+        {
+            status = 0;
+            snprintf(url, sizeof(url), "%s/api/comments?id=%s&max=%d", candidates[ci], videoId, lim);
+            n = http_get_auth(url, "WiiTube/" APPVERSION, NULL, resp, 65536, &status);
+            if (n > 0 && status == 200) break;
+            usleep(250000);
+        }
+        if (n > 0 && status == 200) break;
+    }
     if (n > 0 && status == 200)
     {
         int count = 0;

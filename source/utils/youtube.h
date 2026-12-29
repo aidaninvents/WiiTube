@@ -77,6 +77,8 @@ struct YTVideoCard {
     char postImages[4][200];
     int  pollCount;
     char pollChoices[4][56];
+    char pollPercents[4][12];
+    int  pollPctInt[4];
 };
 
 /* Fetch the signed-in user's uploaded videos via YouTube Data API v3. */

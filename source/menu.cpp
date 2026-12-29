@@ -378,6 +378,8 @@ static GuiButton *railFireBtn = NULL;
 static GuiButton *railShortsBtn = NULL;
 static GuiButton *railMusicBtn = NULL;
 static GuiButton *railGamingBtn = NULL;
+static GuiButton *railLiveBtn = NULL;
+static GuiButton *railPostsBtn = NULL;
 static GuiImageData *railHomeData = NULL;
 static GuiImageData *railHomeDarkData = NULL;
 static GuiImageData *railFireData = NULL;
@@ -469,6 +471,32 @@ static void TriggerRailShorts(void *ptr)
 	if(!railShortsBtn || railShortsBtn->GetState() != STATE_CLICKED) return;
 	railShortsBtn->ResetState();
 	ytShortsRequested = true;
+	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
+	{
+		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
+		ChangeMenu(MENU_BROWSE_ONLINEMEDIA);
+	}
+}
+
+static void TriggerRailLive(void *ptr)
+{
+	if(!railLiveBtn || railLiveBtn->GetState() != STATE_CLICKED) return;
+	railLiveBtn->ResetState();
+	strcpy(ytRailFeedQuery, "live stream gaming news now");
+	strcpy(ytRailFeedTitle, "Live Now");
+	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
+	{
+		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
+		ChangeMenu(MENU_BROWSE_ONLINEMEDIA);
+	}
+}
+
+static void TriggerRailPosts(void *ptr)
+{
+	if(!railPostsBtn || railPostsBtn->GetState() != STATE_CLICKED) return;
+	railPostsBtn->ResetState();
+	strcpy(ytRailFeedQuery, "youtube community post update");
+	strcpy(ytRailFeedTitle, "Community Posts");
 	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
 	{
 		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
@@ -4257,7 +4285,7 @@ static void SetChromeVisible(bool vis)
 	GuiElement *els[] = {
 		tvBtn, searchBtn, accountBtn, accountNameTxt, uploadBtn,
 		videosBtn, musicBtn, dvdBtn, onlineBtn, settingsBtn, logoBtn,
-		railHomeBtn, railFireBtn, railShortsBtn, railMusicBtn, railGamingBtn,
+		railHomeBtn, railFireBtn, railShortsBtn, railMusicBtn, railGamingBtn, railLiveBtn, railPostsBtn,
 		navDividerImg
 	};
 	for(size_t i = 0; i < sizeof(els) / sizeof(els[0]); i++)
@@ -4865,6 +4893,8 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 	free(cm);
 }
 
+static GXColor wt_accent_color();
+
 static void ShowPostViewerDialog(const YTVideoCard *card)
 {
 	if(!card) return;
@@ -4910,8 +4940,28 @@ static void ShowPostViewerDialog(const YTVideoCard *card)
 		dlg.Append(&meta);
 
 		GuiImage *pImg = NULL;
-		int y = 66;
-		if(totalImgs > 0 && imgDatas[curImg] && imgDatas[curImg]->GetWidth() > 0 && imgDatas[curImg]->GetHeight() > 0)
+		GuiImage *pImg2 = NULL;
+		int y = 64;
+		bool dualMode = (totalImgs == 2 && imgDatas[0] && imgDatas[1] &&
+		                 imgDatas[0]->GetWidth() > 0 && imgDatas[1]->GetWidth() > 0);
+		if(dualMode)
+		{
+			for(int di = 0; di < 2; di++)
+			{
+				int iw = imgDatas[di]->GetWidth(), ih = imgDatas[di]->GetHeight();
+				float scW = 228.0f / (float)iw, scH = 142.0f / (float)ih;
+				float sc = (scW < scH) ? scW : scH;
+				int dw = (int)(iw * sc), dh = (int)(ih * sc);
+				GuiImage *im = new GuiImage(imgDatas[di]);
+				im->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+				im->SetPosition(di == 0 ? -124 : 124, y + (142 - dh) / 2);
+				im->SetScale(dw, dh);
+				dlg.Append(im);
+				if(di == 0) pImg = im; else pImg2 = im;
+			}
+			y += 150;
+		}
+		else if(totalImgs > 0 && imgDatas[curImg] && imgDatas[curImg]->GetWidth() > 0 && imgDatas[curImg]->GetHeight() > 0)
 		{
 			int iw = imgDatas[curImg]->GetWidth();
 			int ih = imgDatas[curImg]->GetHeight();
@@ -4933,7 +4983,7 @@ static void ShowPostViewerDialog(const YTVideoCard *card)
 		GuiText slideTxt(slideLbl, 12, (GXColor){190, 195, 210, 255});
 		slideTxt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
 		slideTxt.SetPosition(0, 220);
-		if(totalImgs > 1) dlg.Append(&slideTxt);
+		if(totalImgs > 1 && !dualMode) dlg.Append(&slideTxt);
 
 		GuiText txt(card->title, 13, (GXColor){245, 245, 248, 255});
 		txt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
@@ -4943,7 +4993,9 @@ static void ShowPostViewerDialog(const YTVideoCard *card)
 		y += (totalImgs > 1 ? 60 : 50);
 
 		GuiImage *pollBgs[4] = {NULL};
+		GuiImage *pollBars[4] = {NULL};
 		GuiText *pollTxts[4] = {NULL};
+		GXColor barCol = wt_accent_color();
 		for(int pi = 0; pi < card->pollCount && pi < 4; pi++)
 		{
 			pollBgs[pi] = new GuiImage(4, 4, (GXColor){38, 44, 58, 255});
@@ -4952,9 +5004,23 @@ static void ShowPostViewerDialog(const YTVideoCard *card)
 			pollBgs[pi]->SetPosition(0, y - 2);
 			dlg.Append(pollBgs[pi]);
 
-			char pline[72];
-			snprintf(pline, sizeof(pline), "[Poll] %s", card->pollChoices[pi]);
-			pollTxts[pi] = new GuiText(pline, 12, (GXColor){190, 222, 255, 255});
+			if(card->pollPctInt[pi] > 0)
+			{
+				float bw = 470.0f * ((float)card->pollPctInt[pi] / 100.0f);
+				if(bw < 6.0f) bw = 6.0f;
+				pollBars[pi] = new GuiImage(4, 4, barCol);
+				pollBars[pi]->SetScaleX(bw / 4.0f); pollBars[pi]->SetScaleY(20.0f / 4.0f);
+				pollBars[pi]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+				pollBars[pi]->SetPosition((screenwidth - 470) / 2, y - 2);
+				dlg.Append(pollBars[pi]);
+			}
+
+			char pline[96];
+			if(card->pollPercents[pi][0])
+				snprintf(pline, sizeof(pline), "%s  (%s)", card->pollChoices[pi], card->pollPercents[pi]);
+			else
+				snprintf(pline, sizeof(pline), "[Poll] %s", card->pollChoices[pi]);
+			pollTxts[pi] = new GuiText(pline, 12, (GXColor){238, 244, 255, 255});
 			pollTxts[pi]->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
 			pollTxts[pi]->SetPosition(0, y);
 			pollTxts[pi]->SetMaxWidth(452);
@@ -4975,7 +5041,7 @@ static void ShowPostViewerDialog(const YTVideoCard *card)
 		GuiButton rBtn(38, 30);
 		rBtn.SetAlignment(ALIGN_CENTRE, ALIGN_TOP); rBtn.SetPosition(175, 126);
 		rBtn.SetImage(&rBg); rBtn.SetImageOver(&rBgO); rBtn.SetLabel(&rTxt); rBtn.SetTrigger(trigA); rBtn.SetTrigger(trigRight);
-		if(totalImgs > 1) { dlg.Append(&lBtn); dlg.Append(&rBtn); }
+		if(totalImgs > 1 && !dualMode) { dlg.Append(&lBtn); dlg.Append(&rBtn); }
 
 		GuiImage cmBg(4, 4, (GXColor){48, 52, 62, 255}); cmBg.SetScaleX(148.0f / 4.0f); cmBg.SetScaleY(32.0f / 4.0f);
 		GuiImage cmBgO(4, 4, (GXColor){90, 96, 112, 255}); cmBgO.SetScaleX(148.0f / 4.0f); cmBgO.SetScaleY(32.0f / 4.0f);
@@ -5012,9 +5078,11 @@ static void ShowPostViewerDialog(const YTVideoCard *card)
 		mainWindow->Remove(&dlg);
 		ResumeGui();
 		if(pImg) delete pImg;
+		if(pImg2) delete pImg2;
 		for(int pi = 0; pi < 4; pi++)
 		{
 			if(pollTxts[pi]) delete pollTxts[pi];
+			if(pollBars[pi]) delete pollBars[pi];
 			if(pollBgs[pi]) delete pollBgs[pi];
 		}
 
@@ -9309,6 +9377,7 @@ static void MenuSettingsOnlineMedia()
 	sprintf(options.name[i++], "Test Server");
 	sprintf(options.name[i++], "Install Channel Installer");
 	sprintf(options.name[i++], "Watch & Search History");
+	sprintf(options.name[i++], "Theme Accent");
 
 	options.length = i;
 
@@ -9472,6 +9541,9 @@ static void MenuSettingsOnlineMedia()
 			case 11:
 				ShowHistoryManagerDialog();
 				break;
+			case 12:
+				g_wt_accent_idx = (g_wt_accent_idx + 1) % 5;
+				break;
 		}
 
 		if(ret >= 0 || firstRun)
@@ -9527,6 +9599,7 @@ static void MenuSettingsOnlineMedia()
 			sprintf(options.value[9], "Ping /health");
 			sprintf(options.value[10], "Homebrew App (Optional)");
 			sprintf(options.value[11], "View Recent");
+			snprintf(options.value[12], 59, "%s", wt_accent_name());
 			optionBrowser.TriggerUpdate();
 		}
 
@@ -12027,6 +12100,44 @@ static void SetupGui()
 	railGamingBtn->SetSelectable(false);
 	railGamingBtn->SetUpdateCallback(TriggerRailGaming);
 	menuWindow->Append(railGamingBtn);
+
+	/* Live icon button */
+	GuiImage *railLiveBg = new GuiImage(4, 4, (GXColor){155, 32, 32, 235});
+	railLiveBg->SetScaleX(50.0f / 4.0f); railLiveBg->SetScaleY(34.0f / 4.0f);
+	railLiveBg->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	GuiImage *railLiveOverBg = new GuiImage(4, 4, (GXColor){210, 50, 50, 255});
+	railLiveOverBg->SetScaleX(50.0f / 4.0f); railLiveOverBg->SetScaleY(34.0f / 4.0f);
+	railLiveOverBg->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	GuiText *railLiveTxt = new GuiText("LIVE", 11, (GXColor){255, 255, 255, 255});
+	railLiveBtn = new GuiButton(56, 40);
+	railLiveBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	railLiveBtn->SetPosition(2, 368);
+	railLiveBtn->SetImage(railLiveBg);
+	railLiveBtn->SetImageOver(railLiveOverBg);
+	railLiveBtn->SetLabel(railLiveTxt);
+	railLiveBtn->SetTrigger(trigA);
+	railLiveBtn->SetSelectable(false);
+	railLiveBtn->SetUpdateCallback(TriggerRailLive);
+	menuWindow->Append(railLiveBtn);
+
+	/* Posts icon button */
+	GuiImage *railPostsBg = new GuiImage(4, 4, (GXColor){50, 56, 72, 235});
+	railPostsBg->SetScaleX(50.0f / 4.0f); railPostsBg->SetScaleY(34.0f / 4.0f);
+	railPostsBg->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	GuiImage *railPostsOverBg = new GuiImage(4, 4, (GXColor){88, 98, 124, 255});
+	railPostsOverBg->SetScaleX(50.0f / 4.0f); railPostsOverBg->SetScaleY(34.0f / 4.0f);
+	railPostsOverBg->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	GuiText *railPostsTxt = new GuiText("POST", 11, (GXColor){255, 255, 255, 255});
+	railPostsBtn = new GuiButton(56, 40);
+	railPostsBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+	railPostsBtn->SetPosition(2, 414);
+	railPostsBtn->SetImage(railPostsBg);
+	railPostsBtn->SetImageOver(railPostsOverBg);
+	railPostsBtn->SetLabel(railPostsTxt);
+	railPostsBtn->SetTrigger(trigA);
+	railPostsBtn->SetSelectable(false);
+	railPostsBtn->SetUpdateCallback(TriggerRailPosts);
+	menuWindow->Append(railPostsBtn);
 
 	accountIcon = new GuiImageData(nav_account_png);
 	accountIconOver = new GuiImageData(nav_account_over_png);
