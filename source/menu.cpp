@@ -4293,33 +4293,308 @@ static void ShowVideoDescriptionDialog(const char *videoId, const char *fallback
 static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 {
 	if(!videoId || strlen(videoId) != 11) return;
-	ShowAction("Loading comments...");
-	YTComment *cm = (YTComment *)calloc(10, sizeof(YTComment));
+	const int MAX_CM = 15;
+	YTComment *cm = (YTComment *)calloc(MAX_CM, sizeof(YTComment));
+	if(!cm) return;
 	char err[128] = {0};
-	int cnt = cm ? YouTubeFetchComments(videoId, cm, 10, err, sizeof(err)) : 0;
-	CancelAction();
-	if(cnt <= 0)
+	int cnt = YouTubeFetchComments(videoId, cm, MAX_CM, err, sizeof(err));
+
+	/* Fetch tiny PFPs for loaded comments (best-effort) */
+	GuiImageData *pfpData[15] = {NULL};
+	for(int i = 0; i < cnt && i < 8; i++)
 	{
-		if(cm) free(cm);
-		ErrorPrompt(err[0] ? err : "No comments available.");
-		return;
+		if(cm[i].authorAvatarUrl[0])
+		{
+			u8 *buf = (u8 *)mem2_malloc(32768, MEM2_OTHER);
+			if(buf)
+			{
+				u32 got = http_request(cm[i].authorAvatarUrl, NULL, (char *)buf, 32768, true);
+				if(got > 128) pfpData[i] = new GuiImageData(buf, (int)got, GX_TF_RGBA8);
+				mem2_free(buf, MEM2_OTHER);
+			}
+		}
 	}
-	char *body = (char *)malloc(3072);
-	if(!body) { free(cm); return; }
-	size_t off = 0;
-	body[0] = '\0';
-	for(int i = 0; i < cnt && off + 80 < 3072; i++)
+
+	int scrollIdx = 0;
+	u64 lastPollMs = ticks_to_millisecs(gettime());
+	bool done = false;
+
+	while(!done && !guiShutdown && controlledbygui == 0)
 	{
-		if(cm[i].likes[0])
-			off += (size_t)snprintf(body + off, 3072 - off, "%s (%s likes):\n%s\n\n",
-				cm[i].author[0] ? cm[i].author : "User", cm[i].likes, cm[i].text);
+		int paneW = screenwidth / 2;
+		int paneX = screenwidth - paneW;
+
+		GuiWindow dlg(screenwidth, screenheight);
+		/* Transparent left half so video/live/short keeps playing visibly without stretching! */
+		GuiImage paneBg(4, 4, (GXColor){16, 16, 20, 238});
+		paneBg.SetScaleX((float)paneW / 4.0f);
+		paneBg.SetScaleY((float)screenheight / 4.0f);
+		paneBg.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+		paneBg.SetPosition(paneX, 0);
+		dlg.Append(&paneBg);
+
+		GuiImage divLine(4, 4, (GXColor){75, 78, 90, 255});
+		divLine.SetScaleX(2.0f / 4.0f);
+		divLine.SetScaleY((float)screenheight / 4.0f);
+		divLine.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+		divLine.SetPosition(paneX, 0);
+		dlg.Append(&divLine);
+
+		char hdrStr[64];
+		snprintf(hdrStr, sizeof(hdrStr), "Comments (%d)", cnt);
+		GuiText hdr(hdrStr, 17, (GXColor){255, 255, 255, 255});
+		hdr.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+		hdr.SetPosition(paneX + 12, 12);
+		dlg.Append(&hdr);
+
+		/* Vertical < > (^ / v) scroll buttons */
+		GuiImage upBg(4, 4, (GXColor){48, 52, 62, 255}); upBg.SetScaleX(28.0f / 4.0f); upBg.SetScaleY(24.0f / 4.0f);
+		GuiImage upBgO(4, 4, (GXColor){90, 96, 112, 255}); upBgO.SetScaleX(28.0f / 4.0f); upBgO.SetScaleY(24.0f / 4.0f);
+		GuiText upTxt("^", 14, (GXColor){255, 255, 255, 255});
+		GuiButton upBtn(28, 24);
+		upBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); upBtn.SetPosition(paneX + paneW - 104, 10);
+		upBtn.SetImage(&upBg); upBtn.SetImageOver(&upBgO); upBtn.SetLabel(&upTxt); upBtn.SetTrigger(trigA);
+		dlg.Append(&upBtn);
+
+		GuiImage dnBg(4, 4, (GXColor){48, 52, 62, 255}); dnBg.SetScaleX(28.0f / 4.0f); dnBg.SetScaleY(24.0f / 4.0f);
+		GuiImage dnBgO(4, 4, (GXColor){90, 96, 112, 255}); dnBgO.SetScaleX(28.0f / 4.0f); dnBgO.SetScaleY(24.0f / 4.0f);
+		GuiText dnTxt("v", 14, (GXColor){255, 255, 255, 255});
+		GuiButton dnBtn(28, 24);
+		dnBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); dnBtn.SetPosition(paneX + paneW - 72, 10);
+		dnBtn.SetImage(&dnBg); dnBtn.SetImageOver(&dnBgO); dnBtn.SetLabel(&dnTxt); dnBtn.SetTrigger(trigA);
+		dlg.Append(&dnBtn);
+
+		GuiImage xBg(4, 4, (GXColor){90, 36, 36, 255}); xBg.SetScaleX(28.0f / 4.0f); xBg.SetScaleY(24.0f / 4.0f);
+		GuiImage xBgO(4, 4, (GXColor){160, 50, 50, 255}); xBgO.SetScaleX(28.0f / 4.0f); xBgO.SetScaleY(24.0f / 4.0f);
+		GuiText xTxt("X", 13, (GXColor){255, 255, 255, 255});
+		GuiButton xBtn(28, 24);
+		xBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); xBtn.SetPosition(paneX + paneW - 38, 10);
+		xBtn.SetImage(&xBg); xBtn.SetImageOver(&xBgO); xBtn.SetLabel(&xTxt); xBtn.SetTrigger(trigA); xBtn.SetTrigger(trigB);
+		dlg.Append(&xBtn);
+
+		/* Comments list filling the top area down to bottom Comment button */
+		GuiImage *pfpImgs[6] = {NULL};
+		GuiText *authorTxts[6] = {NULL};
+		GuiText *bodyTxts[6] = {NULL};
+		int y = 44;
+		int maxBottom = screenheight - 54;
+		int drawn = 0;
+
+		if(cnt <= 0)
+		{
+			bodyTxts[0] = new GuiText(err[0] ? err : "No comments yet.", 13, (GXColor){185, 190, 200, 255});
+			bodyTxts[0]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+			bodyTxts[0]->SetPosition(paneX + 12, y + 10);
+			bodyTxts[0]->SetMaxWidth(paneW - 24);
+			bodyTxts[0]->SetWrap(true, paneW - 24);
+			dlg.Append(bodyTxts[0]);
+			drawn = 1;
+		}
 		else
-			off += (size_t)snprintf(body + off, 3072 - off, "%s:\n%s\n\n",
-				cm[i].author[0] ? cm[i].author : "User", cm[i].text);
+		{
+			for(int i = scrollIdx; i < cnt && drawn < 6 && y + 34 < maxBottom; i++)
+			{
+				int textX = paneX + 12;
+				if(pfpData[i] && pfpData[i]->GetWidth() > 0 && pfpData[i]->GetHeight() > 0)
+				{
+					pfpImgs[drawn] = new GuiImage(pfpData[i]);
+					pfpImgs[drawn]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+					pfpImgs[drawn]->SetPosition(paneX + 10, y + 2);
+					pfpImgs[drawn]->SetScale(20, 20);
+					dlg.Append(pfpImgs[drawn]);
+					textX = paneX + 36;
+				}
+				char atLine[80];
+				const char *rawAuthor = cm[i].author[0] ? cm[i].author : "user";
+				if(rawAuthor[0] == '@')
+					snprintf(atLine, sizeof(atLine), "%s", rawAuthor);
+				else
+					snprintf(atLine, sizeof(atLine), "@%s", rawAuthor);
+				authorTxts[drawn] = new GuiText(atLine, 12, (GXColor){160, 195, 255, 255});
+				authorTxts[drawn]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+				authorTxts[drawn]->SetPosition(textX, y);
+				authorTxts[drawn]->SetMaxWidth(paneW - (textX - paneX) - 10);
+				dlg.Append(authorTxts[drawn]);
+
+				bodyTxts[drawn] = new GuiText(cm[i].text, 12, (GXColor){238, 238, 242, 255});
+				bodyTxts[drawn]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+				bodyTxts[drawn]->SetPosition(textX, y + 16);
+				bodyTxts[drawn]->SetWrap(true, paneW - (textX - paneX) - 12);
+				dlg.Append(bodyTxts[drawn]);
+
+				int approxLines = (int)(strlen(cm[i].text) / 34) + 1;
+				if(approxLines > 4) approxLines = 4;
+				y += 22 + approxLines * 14 + 8;
+				drawn++;
+			}
+		}
+
+		/* Pinned Comment button at bottom */
+		GuiImage cbBg(4, 4, (GXColor){56, 62, 78, 255}); cbBg.SetScaleX((float)(paneW - 24) / 4.0f); cbBg.SetScaleY(34.0f / 4.0f);
+		GuiImage cbBgO(4, 4, (GXColor){90, 100, 125, 255}); cbBgO.SetScaleX((float)(paneW - 24) / 4.0f); cbBgO.SetScaleY(34.0f / 4.0f);
+		GuiText cbTxt("Comment", 15, (GXColor){255, 255, 255, 255});
+		GuiButton cbBtn(paneW - 24, 34);
+		cbBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); cbBtn.SetPosition(paneX + 12, screenheight - 44);
+		cbBtn.SetImage(&cbBg); cbBtn.SetImageOver(&cbBgO); cbBtn.SetLabel(&cbTxt); cbBtn.SetTrigger(trigA);
+		dlg.Append(&cbBtn);
+
+		SuspendGui();
+		mainWindow->SetVisible(true);
+		mainWindow->Append(&dlg);
+		ResumeGui();
+
+		int act = 0;
+		while(act == 0 && !guiShutdown && controlledbygui == 0)
+		{
+			usleep(THREAD_SLEEP);
+			if(xBtn.GetState() == STATE_CLICKED) act = 1;
+			else if(upBtn.GetState() == STATE_CLICKED) act = 2;
+			else if(dnBtn.GetState() == STATE_CLICKED) act = 3;
+			else if(cbBtn.GetState() == STATE_CLICKED) act = 4;
+			else if(ticks_to_millisecs(gettime()) - lastPollMs > 10000)
+			{
+				lastPollMs = ticks_to_millisecs(gettime());
+				act = 5; /* auto-refresh live comments */
+			}
+		}
+
+		SuspendGui();
+		mainWindow->Remove(&dlg);
+		ResumeGui();
+		for(int i = 0; i < 6; i++)
+		{
+			if(pfpImgs[i]) delete pfpImgs[i];
+			if(authorTxts[i]) delete authorTxts[i];
+			if(bodyTxts[i]) delete bodyTxts[i];
+		}
+
+		if(act == 1) done = true;
+		else if(act == 2) { if(scrollIdx > 0) scrollIdx--; }
+		else if(act == 3) { if(scrollIdx + 1 < cnt) scrollIdx++; }
+		else if(act == 4)
+		{
+			if(!YouTubeOAuthIsSignedIn())
+			{
+				ErrorPrompt("Sign in with Google OAuth to comment.");
+			}
+			else
+			{
+				char ctext[240] = {0};
+				OnScreenKeyboard(ctext, sizeof(ctext));
+				if(ctext[0])
+				{
+					char perr[128] = {0};
+					ShowAction("Posting comment...");
+					bool ok = YouTubeOAuthPostComment(videoId, ctext, perr, sizeof(perr));
+					CancelAction();
+					if(ok)
+					{
+						cnt = YouTubeFetchComments(videoId, cm, MAX_CM, err, sizeof(err));
+						scrollIdx = 0;
+					}
+					else ErrorPrompt(perr[0] ? perr : "Could not post comment.");
+				}
+			}
+		}
+		else if(act == 5)
+		{
+			int ncnt = YouTubeFetchComments(videoId, cm, MAX_CM, err, sizeof(err));
+			if(ncnt > 0) cnt = ncnt;
+		}
 	}
+
+	for(int i = 0; i < 15; i++)
+		if(pfpData[i]) delete pfpData[i];
 	free(cm);
-	ShowChannelBioDialog(title && title[0] ? title : "Comments", body);
-	free(body);
+}
+
+static void ShowPostViewerDialog(const YTVideoCard *card)
+{
+	if(!card) return;
+	GuiImageData *imgData = NULL;
+	if(card->thumbUrl[0])
+	{
+		u8 *buf = (u8 *)mem2_malloc(131072, MEM2_OTHER);
+		if(buf)
+		{
+			u32 got = http_request(card->thumbUrl, NULL, (char *)buf, 131072, true);
+			if(got > 256) imgData = new GuiImageData(buf, (int)got, GX_TF_RGBA8);
+			mem2_free(buf, MEM2_OTHER);
+		}
+	}
+	GuiWindow dlg(screenwidth, screenheight);
+	GuiImage dim(4, 4, (GXColor){0, 0, 0, 210});
+	dim.SetScaleX((float)screenwidth / 4.0f); dim.SetScaleY((float)screenheight / 4.0f);
+	dlg.Append(&dim);
+
+	GuiImage panel(4, 4, (GXColor){24, 24, 28, 255});
+	panel.SetScaleX(520.0f / 4.0f); panel.SetScaleY(390.0f / 4.0f);
+	panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	dlg.Append(&panel);
+
+	GuiText meta(card->meta[0] ? card->meta : "Community Post", 14, (GXColor){175, 190, 220, 255});
+	meta.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+	meta.SetPosition(0, 58);
+	dlg.Append(&meta);
+
+	GuiImage *pImg = NULL;
+	int textY = 92;
+	if(imgData && imgData->GetWidth() > 0 && imgData->GetHeight() > 0)
+	{
+		pImg = new GuiImage(imgData);
+		pImg->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+		pImg->SetPosition(0, 86);
+		pImg->SetScale(220, 148);
+		dlg.Append(pImg);
+		textY = 246;
+	}
+
+	GuiText txt(card->title, 14, (GXColor){245, 245, 248, 255});
+	txt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+	txt.SetPosition(0, textY);
+	txt.SetWrap(true, 460);
+	dlg.Append(&txt);
+
+	GuiImage lBg(4, 4, (GXColor){48, 52, 62, 255}); lBg.SetScaleX(38.0f / 4.0f); lBg.SetScaleY(30.0f / 4.0f);
+	GuiImage lBgO(4, 4, (GXColor){90, 96, 112, 255}); lBgO.SetScaleX(38.0f / 4.0f); lBgO.SetScaleY(30.0f / 4.0f);
+	GuiText lTxt("<", 16, (GXColor){255, 255, 255, 255});
+	GuiButton lBtn(38, 30);
+	lBtn.SetAlignment(ALIGN_CENTRE, ALIGN_TOP); lBtn.SetPosition(-145, 145);
+	lBtn.SetImage(&lBg); lBtn.SetImageOver(&lBgO); lBtn.SetLabel(&lTxt); lBtn.SetTrigger(trigA);
+
+	GuiImage rBg(4, 4, (GXColor){48, 52, 62, 255}); rBg.SetScaleX(38.0f / 4.0f); rBg.SetScaleY(30.0f / 4.0f);
+	GuiImage rBgO(4, 4, (GXColor){90, 96, 112, 255}); rBgO.SetScaleX(38.0f / 4.0f); rBgO.SetScaleY(30.0f / 4.0f);
+	GuiText rTxt(">", 16, (GXColor){255, 255, 255, 255});
+	GuiButton rBtn(38, 30);
+	rBtn.SetAlignment(ALIGN_CENTRE, ALIGN_TOP); rBtn.SetPosition(145, 145);
+	rBtn.SetImage(&rBg); rBtn.SetImageOver(&rBgO); rBtn.SetLabel(&rTxt); rBtn.SetTrigger(trigA);
+	if(pImg) { dlg.Append(&lBtn); dlg.Append(&rBtn); }
+
+	GuiImage cBg(4, 4, (GXColor){64, 64, 72, 255}); cBg.SetScaleX(132.0f / 4.0f); cBg.SetScaleY(34.0f / 4.0f);
+	GuiImage cBgO(4, 4, (GXColor){105, 105, 115, 255}); cBgO.SetScaleX(132.0f / 4.0f); cBgO.SetScaleY(34.0f / 4.0f);
+	GuiText cTxt("Close (B)", 15, (GXColor){255, 255, 255, 255});
+	GuiButton cBtn(132, 34);
+	cBtn.SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM); cBtn.SetPosition(0, -60);
+	cBtn.SetImage(&cBg); cBtn.SetImageOver(&cBgO); cBtn.SetLabel(&cTxt); cBtn.SetTrigger(trigA); cBtn.SetTrigger(trigB);
+	dlg.Append(&cBtn);
+
+	SuspendGui();
+	mainWindow->Append(&dlg);
+	ResumeGui();
+
+	while(!guiShutdown)
+	{
+		usleep(THREAD_SLEEP);
+		if(cBtn.GetState() == STATE_CLICKED) break;
+		if(lBtn.GetState() == STATE_CLICKED) lBtn.ResetState();
+		if(rBtn.GetState() == STATE_CLICKED) rBtn.ResetState();
+	}
+
+	SuspendGui();
+	mainWindow->Remove(&dlg);
+	ResumeGui();
+	if(pImg) delete pImg;
+	if(imgData) delete imgData;
 }
 
 static void ShowVideoLikeAction(const char *videoId)
@@ -4925,7 +5200,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			int ci = startIdx + (action - 10);
 			if(strcmp(cards[ci].videoId, "post") == 0)
 			{
-				InfoPrompt(cards[ci].meta[0] ? cards[ci].meta : "Post", cards[ci].title);
+				ShowPostViewerDialog(&cards[ci]);
 				continue;
 			}
 			if(strcmp(cards[ci].videoId, "wl_private") == 0 || strncmp(cards[ci].videoId, "PL", 2) == 0)

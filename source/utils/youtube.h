@@ -162,6 +162,7 @@ struct YTVideoDetails {
 
 struct YTComment {
     char author[48];
+    char authorAvatarUrl[192];
     char text[240];
     char likes[24];
 };

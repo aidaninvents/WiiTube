@@ -29,7 +29,7 @@
 #define YT_PLAYER_URL       "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
 #define YT_OAUTH_DEVICE_URL "https://oauth2.googleapis.com/device/code"
 #define YT_OAUTH_TOKEN_URL  "https://oauth2.googleapis.com/token"
-#define YT_OAUTH_SCOPE      "https://www.googleapis.com/auth/youtube"
+#define YT_OAUTH_SCOPE      "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
 #define YT_ANDROID_UA       "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
 #define YT_WEB_UA           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
@@ -2753,6 +2753,50 @@ int YouTubeGetChannelTabCards(const YTChannelInfo *ch, const char *channel_id,
                 }
                 int found = parse_channel_cards_from_browse(resp, n, tab, out + offset, max_out - offset);
                 mem2_free(resp, MEM2_OTHER);
+                /* Channel Videos tab (tab == 1): prefer landscape / >3min videos, skip obvious Shorts */
+                if (tab == 1 && found > 0)
+                {
+                    int keep = 0;
+                    for (int i = 0; i < found; i++)
+                    {
+                        bool isShortTag = (strstr(out[offset + i].title, "#shorts") ||
+                                           strstr(out[offset + i].title, "#Shorts") ||
+                                           strstr(out[offset + i].meta, "SHORT"));
+                        if (out[offset + i].durationSec >= 180 || (!isShortTag && out[offset + i].durationSec == 0) ||
+                            (!isShortTag && out[offset + i].durationSec > 60))
+                        {
+                            if (keep != i) out[offset + keep] = out[offset + i];
+                            keep++;
+                        }
+                    }
+                    if (keep > 0) found = keep;
+                }
+                /* Channel Home tab (tab == 0): Latest Video, Latest Short, Latest Post, Latest Live, 1 Random Short, 1 Random Video */
+                if (tab == 0 && max_out >= 6)
+                {
+                    static int s_home_pick = 0;
+                    s_home_pick++;
+                    YTVideoCard vids[8], shorts[8], posts[4], lives[4];
+                    int nv = YouTubeGetChannelTabCards(ch, cid, 1, vids, 8);
+                    int ns = YouTubeGetChannelTabCards(ch, cid, 2, shorts, 8);
+                    int np = YouTubeGetChannelTabCards(ch, cid, 5, posts, 4);
+                    int nl = YouTubeGetChannelTabCards(ch, cid, 3, lives, 4);
+                    int mixed = 0;
+                    if (nv > 0 && mixed < max_out) out[mixed++] = vids[0];
+                    if (ns > 0 && mixed < max_out) out[mixed++] = shorts[0];
+                    if (np > 0 && mixed < max_out) out[mixed++] = posts[0];
+                    if (nl > 0 && mixed < max_out) { lives[0].isLive = true; out[mixed++] = lives[0]; }
+                    if (ns > 1 && mixed < max_out) {
+                        int ri = 1 + ((int)(gettime() + s_home_pick) % (ns - 1));
+                        out[mixed++] = shorts[ri];
+                    }
+                    if (nv > 1 && mixed < max_out) {
+                        int ri = 1 + ((int)(gettime() + s_home_pick * 7) % (nv - 1));
+                        out[mixed++] = vids[ri];
+                    }
+                    /* Top up with any remaining browse cards if some tabs were empty */
+                    if (mixed >= 3) return mixed;
+                }
                 return found + offset;
             }
             mem2_free(resp, MEM2_OTHER);
@@ -3618,6 +3662,7 @@ int YouTubeFetchComments(const char *videoId, YTComment *out, int max_out, char 
         YTComment *c = &out[count];
         memset(c, 0, sizeof(*c));
         json_find_string(p, itemEnd, "authorDisplayName", c->author, sizeof(c->author));
+        json_find_string(p, itemEnd, "authorProfileImageUrl", c->authorAvatarUrl, sizeof(c->authorAvatarUrl));
         json_find_string(p, itemEnd, "textDisplay", c->text, sizeof(c->text));
         if (!c->text[0]) json_find_string(p, itemEnd, "textOriginal", c->text, sizeof(c->text));
         const char *lc = strstr(p, "\"likeCount\"");
