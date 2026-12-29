@@ -129,6 +129,7 @@ static GuiImage *uploadBg = NULL;
 static GuiImage *uploadBgO = NULL;
 static GuiText *uploadTxt = NULL;
 static bool ytShortsRequested = false;
+static bool ytPostsRequested = false;
 static GuiImage *accountBtnImg = NULL;
 static GuiImage *accountBtnOverImg = NULL;
 static GuiImage *accountBtnInImg = NULL;
@@ -378,7 +379,14 @@ static GuiButton *railFireBtn = NULL;
 static GuiButton *railShortsBtn = NULL;
 static GuiButton *railMusicBtn = NULL;
 static GuiButton *railGamingBtn = NULL;
+static GuiImageData *railLiveData = NULL, *railLiveDarkData = NULL;
+static GuiImage *railLiveImg = NULL, *railLiveDarkImg = NULL, *railLiveOverBg = NULL;
+static GuiTooltip *railLiveTip = NULL;
 static GuiButton *railLiveBtn = NULL;
+
+static GuiImageData *railPostsData = NULL, *railPostsDarkData = NULL;
+static GuiImage *railPostsImg = NULL, *railPostsDarkImg = NULL, *railPostsOverBg = NULL;
+static GuiTooltip *railPostsTip = NULL;
 static GuiButton *railPostsBtn = NULL;
 static GuiImageData *railHomeData = NULL;
 static GuiImageData *railHomeDarkData = NULL;
@@ -495,8 +503,7 @@ static void TriggerRailPosts(void *ptr)
 {
 	if(!railPostsBtn || railPostsBtn->GetState() != STATE_CLICKED) return;
 	railPostsBtn->ResetState();
-	strcpy(ytRailFeedQuery, "youtube community post update");
-	strcpy(ytRailFeedTitle, "Community Posts");
+	ytPostsRequested = true;
 	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
 	{
 		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
@@ -6081,7 +6088,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			if(backBtn.GetState() == STATE_CLICKED) action = 1;
 			else if(page > 0 && prevBtn.GetState() == STATE_CLICKED) action = 2;
 			else if(page + 1 < totalPages && nextBtn.GetState() == STATE_CLICKED) action = 3;
-			else if(ytTvRequested || ytRailFeedQuery[0] || ytShortsRequested || ytAccountRequested || ytSearchRequested)
+			else if(ytTvRequested || ytRailFeedQuery[0] || ytShortsRequested || ytPostsRequested || ytAccountRequested || ytSearchRequested)
 			{
 				action = 1; /* let top-bar / rail click take over immediately! */
 			}
@@ -6866,6 +6873,29 @@ static void MenuBrowse(int menu)
 				} else {
 					ErrorPrompt("No YouTube Shorts found.");
 				}
+			}
+			continue;
+		}
+		if(ytPostsRequested)
+		{
+			ytPostsRequested = false;
+			if(!InitializeNetwork(false))
+			{
+				ErrorPrompt("Unable to initialize network!");
+				continue;
+			}
+			ShowAction("Loading Community Posts...");
+			YTVideoCard pcards[18];
+			int pcnt = YouTubeGetGlobalPosts(pcards, 18);
+			CancelAction();
+			if(pcnt > 0)
+			{
+				char pvid[32] = {0}, ptitle[128] = {0};
+				ShowYouTubeCardGrid("Community Posts", NULL, pcards, pcnt, pvid, sizeof(pvid), ptitle, sizeof(ptitle), false);
+			}
+			else
+			{
+				ErrorPrompt("Could not load Community Posts.");
 			}
 			continue;
 		}
@@ -12101,39 +12131,51 @@ static void SetupGui()
 	railGamingBtn->SetUpdateCallback(TriggerRailGaming);
 	menuWindow->Append(railGamingBtn);
 
-	/* Live icon button */
-	GuiImage *railLiveBg = new GuiImage(4, 4, (GXColor){155, 32, 32, 235});
-	railLiveBg->SetScaleX(50.0f / 4.0f); railLiveBg->SetScaleY(34.0f / 4.0f);
-	railLiveBg->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-	GuiImage *railLiveOverBg = new GuiImage(4, 4, (GXColor){210, 50, 50, 255});
-	railLiveOverBg->SetScaleX(50.0f / 4.0f); railLiveOverBg->SetScaleY(34.0f / 4.0f);
-	railLiveOverBg->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-	GuiText *railLiveTxt = new GuiText("LIVE", 11, (GXColor){255, 255, 255, 255});
-	railLiveBtn = new GuiButton(56, 40);
+	railLiveData = new GuiImageData(icon_live_png);
+	railLiveDarkData = new GuiImageData(icon_live_dark_png);
+	railLiveImg = new GuiImage(railLiveData);
+	railLiveImg->SetScale(28, 28);
+	railLiveImg->SetPosition(16, 10);
+	railLiveDarkImg = new GuiImage(railLiveDarkData);
+	railLiveDarkImg->SetScale(28, 28);
+	railLiveDarkImg->SetPosition(16, 10);
+	railLiveOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
+	railLiveOverBg->SetScaleX(60.0f / 4.0f);
+	railLiveOverBg->SetScaleY(48.0f / 4.0f);
+	railLiveTip = new GuiTooltip("Live");
+	railLiveTip->SetPosition(62, 14);
+	railLiveBtn = new GuiButton(60, 48);
 	railLiveBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	railLiveBtn->SetPosition(2, 368);
-	railLiveBtn->SetImage(railLiveBg);
+	railLiveBtn->SetPosition(0, 362);
+	railLiveBtn->SetIcon(railLiveImg);
+	railLiveBtn->SetIconOver(railLiveDarkImg);
 	railLiveBtn->SetImageOver(railLiveOverBg);
-	railLiveBtn->SetLabel(railLiveTxt);
+	railLiveBtn->SetTooltip(railLiveTip);
 	railLiveBtn->SetTrigger(trigA);
 	railLiveBtn->SetSelectable(false);
 	railLiveBtn->SetUpdateCallback(TriggerRailLive);
 	menuWindow->Append(railLiveBtn);
 
-	/* Posts icon button */
-	GuiImage *railPostsBg = new GuiImage(4, 4, (GXColor){50, 56, 72, 235});
-	railPostsBg->SetScaleX(50.0f / 4.0f); railPostsBg->SetScaleY(34.0f / 4.0f);
-	railPostsBg->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-	GuiImage *railPostsOverBg = new GuiImage(4, 4, (GXColor){88, 98, 124, 255});
-	railPostsOverBg->SetScaleX(50.0f / 4.0f); railPostsOverBg->SetScaleY(34.0f / 4.0f);
-	railPostsOverBg->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-	GuiText *railPostsTxt = new GuiText("POST", 11, (GXColor){255, 255, 255, 255});
-	railPostsBtn = new GuiButton(56, 40);
+	railPostsData = new GuiImageData(icon_posts_png);
+	railPostsDarkData = new GuiImageData(icon_posts_dark_png);
+	railPostsImg = new GuiImage(railPostsData);
+	railPostsImg->SetScale(28, 28);
+	railPostsImg->SetPosition(16, 10);
+	railPostsDarkImg = new GuiImage(railPostsDarkData);
+	railPostsDarkImg->SetScale(28, 28);
+	railPostsDarkImg->SetPosition(16, 10);
+	railPostsOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
+	railPostsOverBg->SetScaleX(60.0f / 4.0f);
+	railPostsOverBg->SetScaleY(48.0f / 4.0f);
+	railPostsTip = new GuiTooltip("Posts");
+	railPostsTip->SetPosition(62, 14);
+	railPostsBtn = new GuiButton(60, 48);
 	railPostsBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	railPostsBtn->SetPosition(2, 414);
-	railPostsBtn->SetImage(railPostsBg);
+	railPostsBtn->SetPosition(0, 410);
+	railPostsBtn->SetIcon(railPostsImg);
+	railPostsBtn->SetIconOver(railPostsDarkImg);
 	railPostsBtn->SetImageOver(railPostsOverBg);
-	railPostsBtn->SetLabel(railPostsTxt);
+	railPostsBtn->SetTooltip(railPostsTip);
 	railPostsBtn->SetTrigger(trigA);
 	railPostsBtn->SetSelectable(false);
 	railPostsBtn->SetUpdateCallback(TriggerRailPosts);

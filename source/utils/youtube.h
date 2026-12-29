@@ -96,6 +96,9 @@ int YouTubeSearchShortsMore(YTVideoCard *out, int max_out, int seed_index,
 bool YouTubeFetchPublicChannelInfo(const char *channel_id, const char *fallback_title, YTChannelInfo *out);
 
 /* Fetch channel cards for a tab: 0=Home, 1=Videos, 2=Shorts, 3=Live, 4=Playlists, 5=Posts. */
+/* Fetch real community posts (backstagePostRenderer) from featured + signed-in channels. */
+int YouTubeGetGlobalPosts(YTVideoCard *out, int max_out);
+
 int YouTubeGetChannelTabCards(const YTChannelInfo *ch, const char *channel_id,
                               int tab, YTVideoCard *out, int max_out);
 

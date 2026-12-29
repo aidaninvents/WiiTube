@@ -4057,3 +4057,35 @@ void YouTubeClearSearchHistory()
     FILE *wf = fopen(path, "w");
     if (wf) fclose(wf);
 }
+
+int YouTubeGetGlobalPosts(YTVideoCard *out, int max_out)
+{
+    if (!out || max_out <= 0) return 0;
+    static const char *const featured_channels[] = {
+        "UCX6OQ3DkcsbYNE6H8uQQuVA", /* MrBeast */
+        "UCBJycsmduvYEL83R_U4JriQ", /* MKBHD */
+        "UC_x5XG1OV2P6uZZ5FSM9Ttw", /* Google for Developers */
+        "UCVHFbw7woebKtffvGU304vA", /* Android Developers */
+        NULL
+    };
+    int total = 0;
+    /* Include signed-in user's own posts first */
+    const YTChannelInfo *mine = YouTubeOAuthGetChannel();
+    if (mine && mine->loaded && mine->channelId[0])
+    {
+        int got = YouTubeGetChannelTabCards(mine, mine->channelId, 5, out + total,
+                                            (max_out - total > 6) ? 6 : (max_out - total));
+        if (got > 0) total += got;
+    }
+    for (int ci = 0; featured_channels[ci] && total < max_out; ci++)
+    {
+        if (mine && mine->channelId[0] && strcmp(mine->channelId, featured_channels[ci]) == 0)
+            continue;
+        int want = (max_out - total > 5) ? 5 : (max_out - total);
+        YTChannelInfo dummy;
+        memset(&dummy, 0, sizeof(dummy));
+        int got = YouTubeGetChannelTabCards(&dummy, featured_channels[ci], 5, out + total, want);
+        if (got > 0) total += got;
+    }
+    return total;
+}
