@@ -1570,7 +1570,7 @@
 			const title = rel.name || rel.tag_name || "Untitled Pre-release";
 			const date = formatDate(rel.published_at);
 			const asset = pickDownloadAsset(rel, "WiiTube.zip");
-			const bodyHtml = rel.body ? renderMarkdown(rel.body) : "<p>No changelog provided.</p>";
+			const bodyHtml = renderReleaseBody(rel.body);
 			return (
 				'<article class="entry">' +
 					'<header class="entry-header">' +
