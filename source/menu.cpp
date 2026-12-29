@@ -12241,51 +12241,14 @@ static void ShowVideoMoreDialog()
 		if(ok) InfoPrompt("Watch Later", "Saved to your private Watch Later playlist on YouTube!");
 		else ErrorPrompt(err[0] ? err : "Could not save to Watch Later.");
 	}
-	else if(act == 5)
-	{
-		YTPlaylistItem pls[12];
-		ShowAction("Loading playlists...");
-		int pcnt = YouTubeOAuthListMyPlaylists(pls, 12);
-		CancelAction();
-		if(pcnt <= 0) ErrorPrompt("No playlists found (or sign out & in again).");
-		else
-		{
-			GuiWindow pDlg(screenwidth, screenheight);
-			GuiImage pDim(4, 4, (GXColor){0, 0, 0, 195}); pDim.SetScaleX((float)screenwidth / 4.0f); pDim.SetScaleY((float)screenheight / 4.0f); pDlg.Append(&pDim);
-			GuiImage pPan(4, 4, (GXColor){24, 24, 28, 255}); pPan.SetScaleX(420.0f / 4.0f); pPan.SetScaleY(320.0f / 4.0f); pPan.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pDlg.Append(&pPan);
-			GuiText pHdr("Save to Playlist", 18, (GXColor){255, 255, 255, 255}); pHdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pHdr.SetPosition(0, -134); pDlg.Append(&pHdr);
-			int showN = pcnt > 6 ? 6 : pcnt;
-			GuiButton *pBtn[6] = {NULL}; GuiImage *pBg[6] = {NULL}; GuiImage *pBgO[6] = {NULL}; GuiText *pTxt[6] = {NULL};
-			for(int i = 0; i < showN; i++)
-			{
-				pBg[i] = new GuiImage(4, 4, (GXColor){48, 52, 62, 255}); pBg[i]->SetScaleX(360.0f / 4.0f); pBg[i]->SetScaleY(32.0f / 4.0f);
-				pBgO[i] = new GuiImage(4, 4, (GXColor){90, 96, 112, 255}); pBgO[i]->SetScaleX(360.0f / 4.0f); pBgO[i]->SetScaleY(32.0f / 4.0f);
-				pTxt[i] = new GuiText(pls[i].title, 14, (GXColor){255, 255, 255, 255});
-				pBtn[i] = new GuiButton(360, 32); pBtn[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pBtn[i]->SetPosition(0, -90 + i * 38);
-				pBtn[i]->SetImage(pBg[i]); pBtn[i]->SetImageOver(pBgO[i]); pBtn[i]->SetLabel(pTxt[i]); pBtn[i]->SetTrigger(trigA); pDlg.Append(pBtn[i]);
-			}
-			GuiText pCanTxt("Cancel (B)", 14, (GXColor){210, 214, 224, 255}); GuiButton pCanBtn(160, 28);
-			pCanBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pCanBtn.SetPosition(0, 140); pCanBtn.SetLabel(&pCanTxt); pCanBtn.SetTrigger(trigA); pCanBtn.SetTrigger(trigB); pDlg.Append(&pCanBtn);
-			SuspendGui(); mainWindow->Append(&pDlg); ResumeGui();
-			int pk = -1; while(pk == -1 && !guiShutdown) { usleep(THREAD_SLEEP); if(pCanBtn.GetState() == STATE_CLICKED) pk = -2; for(int i = 0; i < showN; i++) if(pBtn[i]->GetState() == STATE_CLICKED) { pk = i; break; } }
-			SuspendGui(); mainWindow->Remove(&pDlg); ResumeGui();
-			for(int i = 0; i < showN; i++) { delete pBtn[i]; delete pBg[i]; delete pBgO[i]; delete pTxt[i]; }
-			if(pk >= 0)
-			{
-				char err[128] = {0}; ShowAction("Saving to playlist...");
-				bool ok = YouTubeOAuthAddToPlaylist(pls[pk].id, YouTubeGetCurrentVideoId(), err, sizeof(err)); CancelAction();
-				if(ok) InfoPrompt("Playlist", "Saved to playlist on YouTube!");
-				else ErrorPrompt(err[0] ? err : "Save failed.");
-			}
-		}
-	}
+	else if(act == 5) ShowAddToPlaylistDialog(YouTubeGetCurrentVideoId());
 	else if(act == 3)
 	{
 		StopMPlayerFile();
 		return;
 	}
 
-	if(!wasPaused && controlledbygui == 0) wiiPause();
+	if(!wasPaused && controlledbygui == 0 && wiiIsPaused()) wiiPause();
 }
 
 void MPlayerMenu()
