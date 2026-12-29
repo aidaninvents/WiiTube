@@ -1034,8 +1034,7 @@ def api_video_info():
     if not VIDEO_ID_RE.match(video_id):
         return jsonify({"error": "Invalid video ID"}), 400
     try:
-        opts = _yt_dlp_base_opts()
-        opts.update({"skip_download": True, "extract_flat": False})
+        opts = _with_cookies({"quiet": True, "no_warnings": True, "skip_download": True, "extract_flat": False})
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
         return jsonify({
@@ -1063,8 +1062,9 @@ def api_video_comments():
     except ValueError:
         max_c = 12
     try:
-        opts = _yt_dlp_base_opts()
-        opts.update({
+        opts = _with_cookies({
+            "quiet": True,
+            "no_warnings": True,
             "skip_download": True,
             "getcomments": True,
             "extractor_args": {"youtube": {"max_comments": [str(max_c), str(max_c), "0", "0"]}},
