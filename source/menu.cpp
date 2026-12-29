@@ -5455,10 +5455,14 @@ static void ShowVideoCardOptionsDialog(const char *videoId, const char *title)
 	else if(act == 6) ShowAddToPlaylistDialog(videoId);
 	else if(act == 7)
 	{
-		char info[256];
-		snprintf(info, sizeof(info), "Title: %.80s\n\nID: %s\nURL: https://youtu.be/%s",
-			title ? title : "(Unknown)", videoId, videoId);
-		InfoPrompt("Video Info", info);
+		const char *proxy = (WiiSettings.ytProxyUrl[0]) ? WiiSettings.ytProxyUrl : "railway-default";
+		char info[384];
+		snprintf(info, sizeof(info),
+			"Title: %.72s\nID: %s\nURL: https://youtu.be/%s\n\nOAuth: %s\nProxy: %.48s\nBuild: Wii Tube %s",
+			title ? title : "(Unknown)", videoId, videoId,
+			YouTubeOAuthIsSignedIn() ? "Signed In" : "Signed Out",
+			proxy, APPVERSION);
+		InfoPrompt("Video Info & Diagnostics", info);
 	}
 	else if(act == 8) ShowForceSslAuthDialog();
 }
