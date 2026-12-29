@@ -1095,11 +1095,28 @@ def api_video_comments():
             "quiet": True,
             "no_warnings": True,
             "skip_download": True,
+            "ignore_no_formats_error": True,
+            "noplaylist": True,
             "getcomments": True,
+            "socket_timeout": 15,
             "extractor_args": {"youtube": {"max_comments": [str(max_c), str(max_c), "0", "0"]}},
         })
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+        info = None
+        last_err = ""
+        for _att in range(2):
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+                break
+            except Exception as ex:
+                last_err = str(ex)
+                if "disabled" in last_err.lower() or "unavailable" in last_err.lower():
+                    break
+        if not info:
+            low = last_err.lower()
+            if "disabled" in low:
+                return jsonify({"id": video_id, "comments": [], "note": "Comments are disabled."})
+            return jsonify({"id": video_id, "comments": [], "error": last_err[:140]}), 502
         raw = info.get("comments") or []
         out = []
         for c in raw[:max_c]:
