@@ -29,7 +29,7 @@
 #define YT_PLAYER_URL       "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
 #define YT_OAUTH_DEVICE_URL "https://oauth2.googleapis.com/device/code"
 #define YT_OAUTH_TOKEN_URL  "https://oauth2.googleapis.com/token"
-#define YT_OAUTH_SCOPE      "https://www.googleapis.com/auth/youtube.force-ssl"
+#define YT_OAUTH_SCOPE      "https://www.googleapis.com/auth/youtube"
 #define YT_ANDROID_UA       "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
 #define YT_WEB_UA           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
@@ -3742,14 +3742,24 @@ bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr
     u32 status = 0;
     u32 n = http_post_raw("https://www.googleapis.com/youtube/v3/commentThreads?part=snippet",
         "WiiTube/" APPVERSION, "application/json", tok, body, resp, 16384, true, &status);
-    mem2_free(resp, MEM2_OTHER);
-    if (n > 0 && (status == 200 || status == 201)) return true;
+    if (n > 0 && (status == 200 || status == 201))
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return true;
+    }
     if (outErr && errCap)
     {
-        if (status == 401 || status == 403)
-            snprintf(outErr, errCap, "Sign out & in again (or comments disabled).");
+        char msg[128] = {0};
+        if (n > 0)
+        {
+            json_find_string(resp, resp + n, "message", msg, sizeof(msg));
+            if (!msg[0]) json_find_string(resp, resp + n, "reason", msg, sizeof(msg));
+        }
+        if (msg[0])
+            snprintf(outErr, errCap, "HTTP %u: %.96s", (unsigned)status, msg);
         else
             snprintf(outErr, errCap, "Comment failed (HTTP %u).", (unsigned)status);
     }
+    mem2_free(resp, MEM2_OTHER);
     return false;
 }
