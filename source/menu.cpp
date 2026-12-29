@@ -5044,6 +5044,121 @@ static void ShowVideoCommentAction(const char *videoId)
 	else ErrorPrompt(err[0] ? err : "Could not post comment.");
 }
 
+static int g_wt_accent_idx = 0;
+
+static GXColor wt_accent_color()
+{
+	static const GXColor palette[5] = {
+		{44, 82, 130, 255},   /* Classic Blue */
+		{185, 36, 36, 255},   /* YouTube Red */
+		{38, 120, 74, 255},   /* Emerald */
+		{108, 62, 155, 255},  /* Purple */
+		{168, 126, 32, 255},  /* Gold */
+	};
+	return palette[g_wt_accent_idx % 5];
+}
+
+static const char *wt_accent_name()
+{
+	static const char *const names[5] = {
+		"Classic Blue", "YouTube Red", "Emerald", "Purple", "Gold"
+	};
+	return names[g_wt_accent_idx % 5];
+}
+
+static void ShowWiiTubeHubDialog()
+{
+	bool done = false;
+	while(!done && !guiShutdown)
+	{
+		GXColor acc = wt_accent_color();
+		GXColor accOver = {
+			(u8)(acc.r + 36 > 255 ? 255 : acc.r + 36),
+			(u8)(acc.g + 36 > 255 ? 255 : acc.g + 36),
+			(u8)(acc.b + 36 > 255 ? 255 : acc.b + 36),
+			255
+		};
+
+		GuiWindow dlg(screenwidth, screenheight);
+		GuiImage dim(4, 4, (GXColor){0, 0, 0, 205});
+		dim.SetScaleX((float)screenwidth / 4.0f); dim.SetScaleY((float)screenheight / 4.0f);
+		dlg.Append(&dim);
+
+		GuiImage panel(4, 4, (GXColor){20, 22, 28, 255});
+		panel.SetScaleX(500.0f / 4.0f); panel.SetScaleY(336.0f / 4.0f);
+		panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		dlg.Append(&panel);
+
+		GuiImage bar(4, 4, acc);
+		bar.SetScaleX(500.0f / 4.0f); bar.SetScaleY(6.0f / 4.0f);
+		bar.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); bar.SetPosition(0, -165);
+		dlg.Append(&bar);
+
+		GuiText hdr("Wii Tube 1.0.7 Hub", 20, (GXColor){255, 255, 255, 255});
+		hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hdr.SetPosition(0, -134);
+		dlg.Append(&hdr);
+
+		char thLbl[48];
+		snprintf(thLbl, sizeof(thLbl), "Theme Accent: %s", wt_accent_name());
+		const char *labels[4] = {
+			thLbl,
+			"Watch & Search History",
+			"Enable Direct Commenting",
+			"About Wii Tube 1.0.7"
+		};
+
+		GuiButton *btns[4]; GuiImage *bgs[4]; GuiImage *bgOs[4]; GuiText *txts[4];
+		for(int i = 0; i < 4; i++)
+		{
+			bgs[i] = new GuiImage(4, 4, i == 0 ? acc : (GXColor){46, 50, 62, 255});
+			bgs[i]->SetScaleX(360.0f / 4.0f); bgs[i]->SetScaleY(40.0f / 4.0f);
+			bgOs[i] = new GuiImage(4, 4, i == 0 ? accOver : (GXColor){88, 96, 116, 255});
+			bgOs[i]->SetScaleX(360.0f / 4.0f); bgOs[i]->SetScaleY(40.0f / 4.0f);
+			txts[i] = new GuiText(labels[i], 15, (GXColor){255, 255, 255, 255});
+			btns[i] = new GuiButton(360, 40);
+			btns[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+			btns[i]->SetPosition(0, -76 + i * 50);
+			btns[i]->SetImage(bgs[i]); btns[i]->SetImageOver(bgOs[i]);
+			btns[i]->SetLabel(txts[i]); btns[i]->SetTrigger(trigA);
+			dlg.Append(btns[i]);
+		}
+
+		GuiText cTxt("Close (B)", 14, (GXColor){210, 214, 224, 255});
+		GuiButton cBtn(180, 32);
+		cBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cBtn.SetPosition(0, 134);
+		cBtn.SetLabel(&cTxt); cBtn.SetTrigger(trigA); cBtn.SetTrigger(trigB);
+		dlg.Append(&cBtn);
+
+		SuspendGui(); mainWindow->Append(&dlg); ResumeGui();
+		int act = 0;
+		while(act == 0 && !guiShutdown)
+		{
+			usleep(THREAD_SLEEP);
+			if(cBtn.GetState() == STATE_CLICKED) act = 9;
+			else
+				for(int i = 0; i < 4; i++)
+					if(btns[i]->GetState() == STATE_CLICKED) { act = i + 1; break; }
+		}
+		SuspendGui(); mainWindow->Remove(&dlg); ResumeGui();
+		for(int i = 0; i < 4; i++) { delete btns[i]; delete txts[i]; delete bgOs[i]; delete bgs[i]; }
+
+		if(act == 9) done = true;
+		else if(act == 1) g_wt_accent_idx = (g_wt_accent_idx + 1) % 5;
+		else if(act == 2) ShowHistoryManagerDialog();
+		else if(act == 3) ShowForceSslAuthDialog();
+		else if(act == 4)
+		{
+			const char *proxy = (WiiSettings.ytProxyUrl[0]) ? WiiSettings.ytProxyUrl : "railway-default";
+			char msg[320];
+			snprintf(msg, sizeof(msg),
+				"Wii Tube %s\nAccent: %s\nOAuth: %s\nProxy: %.48s\n\n1.0.7 Series Beta Preview",
+				APPVERSION, wt_accent_name(),
+				YouTubeOAuthIsSignedIn() ? "Signed In" : "Signed Out", proxy);
+			InfoPrompt("About Wii Tube 1.0.7", msg);
+		}
+	}
+}
+
 static bool ShowQuickSearchDialog(char *outQuery, size_t outCap)
 {
 	if(!outQuery || outCap < 2) return false;
@@ -5114,9 +5229,17 @@ static bool ShowQuickSearchDialog(char *outQuery, size_t outCap)
 		dlg.Append(rBtns[i]);
 	}
 
+	GuiImage hubBg(4, 4, wt_accent_color()); hubBg.SetScaleX(150.0f / 4.0f); hubBg.SetScaleY(30.0f / 4.0f);
+	GuiImage hubBgO(4, 4, (GXColor){90, 108, 140, 255}); hubBgO.SetScaleX(150.0f / 4.0f); hubBgO.SetScaleY(30.0f / 4.0f);
+	GuiText hubTxt("1.0.7 Hub", 13, (GXColor){255, 255, 255, 255});
+	GuiButton hubBtn(150, 30);
+	hubBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hubBtn.SetPosition(-95, 158);
+	hubBtn.SetImage(&hubBg); hubBtn.SetImageOver(&hubBgO); hubBtn.SetLabel(&hubTxt); hubBtn.SetTrigger(trigA);
+	dlg.Append(&hubBtn);
+
 	GuiText canTxt("Cancel (B)", 14, (GXColor){210, 214, 224, 255});
-	GuiButton canBtn(160, 30);
-	canBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); canBtn.SetPosition(0, 158);
+	GuiButton canBtn(150, 30);
+	canBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); canBtn.SetPosition(95, 158);
 	canBtn.SetLabel(&canTxt); canBtn.SetTrigger(trigA); canBtn.SetTrigger(trigB);
 	dlg.Append(&canBtn);
 
@@ -5126,6 +5249,7 @@ static bool ShowQuickSearchDialog(char *outQuery, size_t outCap)
 	{
 		usleep(THREAD_SLEEP);
 		if(canBtn.GetState() == STATE_CLICKED) act = -1;
+		else if(hubBtn.GetState() == STATE_CLICKED) act = 99;
 		else if(oskBtn.GetState() == STATE_CLICKED) act = 1;
 		else
 		{
@@ -5155,6 +5279,7 @@ static bool ShowQuickSearchDialog(char *outQuery, size_t outCap)
 		snprintf(outQuery, outCap, "%s", recents[act - 20]);
 		return true;
 	}
+	if(act == 99) ShowWiiTubeHubDialog();
 	return false;
 }
 
