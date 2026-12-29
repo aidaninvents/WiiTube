@@ -424,7 +424,7 @@ bool YouTubeOAuthFetchChannel(YTChannelInfo *out)
     {
         json_find_string(snip, end, "title", info.title, sizeof(info.title));
         json_find_string(snip, end, "customUrl", info.customUrl, sizeof(info.customUrl));
-        json_find_string(snip, end, "description", info.description, sizeof(info.description));
+        json_find_string_multiline(snip, end, "description", info.description, sizeof(info.description));
         const char *th = strstr(snip, "\"thumbnails\"");
         if (th && th < end)
         {
@@ -1065,7 +1065,10 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
     if (try_proxy)
     {
         char base[128];
-        strncpy(base, WiiSettings.ytProxyUrl, sizeof(base) - 1);
+        if (is_live_hint && is_default_railway)
+            strncpy(base, "http://192.168.1.175:8787", sizeof(base) - 1);
+        else
+            strncpy(base, WiiSettings.ytProxyUrl, sizeof(base) - 1);
         base[sizeof(base) - 1] = 0;
         size_t blen = strlen(base);
         while (blen > 0 && base[blen - 1] == '/')
@@ -2373,7 +2376,7 @@ bool YouTubeFetchPublicChannelInfo(const char *channel_id, const char *fallback_
         char t[128] = {0};
         if (json_find_string(meta, mend, "title", t, sizeof(t)) && t[0])
             snprintf(out->title, sizeof(out->title), "%s", t);
-        json_find_string(meta, mend, "description", out->description, sizeof(out->description));
+        json_find_string_multiline(meta, mend, "description", out->description, sizeof(out->description));
         json_find_string(meta, mend, "vanityChannelUrl", out->customUrl, sizeof(out->customUrl));
         /* Shorten http://www.youtube.com/@Handle -> @Handle */
         const char *at = strchr(out->customUrl, '@');
@@ -3246,7 +3249,7 @@ bool YouTubeOAuthUpdateVideoTitle(const char *videoId, const char *newTitle, cha
     {
         json_find_string(resp, resp + n, "categoryId", catId, sizeof(catId));
         if (!catId[0]) strcpy(catId, "22");
-        json_find_string(resp, resp + n, "description", desc, sizeof(desc));
+        json_find_string_multiline(resp, resp + n, "description", desc, sizeof(desc));
     }
     char escTitle[256], escDesc[512], body[1024];
     json_escape_str(newTitle, escTitle, sizeof(escTitle));
