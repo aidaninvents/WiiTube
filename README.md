@@ -33,7 +33,7 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 
 ## Getting Started
 
-1. Download **`WiiTube.zip`** from the [v1.0.8 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.8).
+1. Download **`WiiTube.zip`** from the [v1.0.9 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.9).
 2. Extract it to the root of your SD card or FAT32 USB drive (`apps/wiitube/`).
 3. Launch it from the Homebrew Channel (or Dolphin Emulator). (we’re fixing the ai stuff and rewriting the mds)
 
@@ -50,6 +50,7 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 
 ## Changelog
 
+* **v1.0.9:** Added **SponsorBlock Auto-Skip hook** (when enabled in **Settings → Online Media**, automatically seeks past sponsor segments via `YouTubeFetchSponsorBlock()` + `wiiSeekPos()`), **Subscriptions Feed** (`YouTubeOAuthGetSubscriptionsFeed()`, accessible via **Hub → Subscriptions Feed**), **Live Chat mode** (click `<<` in comments panel to toggle 6s vs 12s polling), and applied persistent **Theme Accent** to the Channel Page **`Subscribe`** button.
 * **v1.0.8:** Added full **Comment Management** (`New` | `Reply` | `Edit` | `Del` backed by `http_delete_auth` `DELETE`, `PUT`, `POST`, and `commentId`/`authorId` from `/api/comments`), **Channel Page `Subscribe` button** (`YouTubeOAuthSubscribe()`), **persistent `settings.xml` options** (**Theme Accent**, **SponsorBlock Auto-Skip**, **Auto-Play Next Video**), **disabled-comments notice** (`"Comments are disabled."`), **Wii Remote `-`/`+` page shortcuts**, and fixed the `CreditsWindow()` / `GuiButton::Draw()` use-after-free crash (`0x8006b090`) plus zero-initialized `OptionList` in Settings.
 * **v1.0.7:** Major release! Zero-`oauth.cfg` unified Google Sign-In via Railway pairing (one login for account + direct commenting), **Emoji + Quick-Reply Comment Composer**, **Split-Screen Comments Panel** (PFPs, likes, Top/Refresh, D-pad scroll, playback keeps running), hardened `/api/comments` with retry & Railway fallback, transparent **`Live` broadcast** & **`Posts` pen-on-square** left-rail icons, **Real Community Posts feed** with **poll percentage bars** & **side-by-side dual photos**, multiline **Channel About** formatting, **Theme Accent** presets in Settings (`Classic Blue`, `YouTube Red`, `Emerald`, `Purple`, `Gold`), **Wii Tube 1.0.7 Hub**, **Watch & Search History Manager**, **Quick-Search Dialog**, **Paginated Multi-Playlist Picker**, **Video Info & Diagnostics**, and live streams routed through Cloudflare Tunnel.
 * **v1.0.6.4:** Added horizontal slide animation (`SCROLL_HORIZONTAL`) for long YouTube card titles, added a top-right **`...`** menu on every video thumbnail box (**See Description** with title/views/likes/description, **See Comments**, **Like Video** on real YouTube via OAuth, and **Comment** via on-screen keyboard), added all 4 options to the in-player **`...`** menu, and updated the greyscale `icon.png`.
