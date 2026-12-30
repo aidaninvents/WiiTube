@@ -2865,6 +2865,12 @@ static void CreditsWindow()
 	}
 
 	SuspendGui();
+	creditsWindow.RemoveAll();
+	alignWindow.RemoveAll();
+	for(i=0; i < numEntries; i++)
+	{
+		if(txt[i]) { delete txt[i]; txt[i] = NULL; }
+	}
 	mainWindow = oldWindow;
 	ResumeGui();
 
@@ -2872,9 +2878,6 @@ static void CreditsWindow()
 		sprintf(curTheme, "%s", "dynamic");
 		ChangeTheme();
 	}
-
-	for(i=0; i < numEntries; i++)
-		delete txt[i];
 
 /*	FILE* fp = fopen("sd1:/REGS_VI.bin", "wb");
 	fwrite((void*)0xCC002000, 1, 0x40, fp);
@@ -8189,6 +8192,7 @@ static void MenuSettingsGlobal()
 	int i = 0;
 	bool firstRun = true;
 	OptionList options;
+	memset(&options, 0, sizeof(options));
 	char nulo[1] = {'\0'};
 
 	sprintf(options.name[i++], "Language");
@@ -9849,9 +9853,8 @@ static void MenuSettingsNetwork()
 	optionBrowser.SetPosition(68, 150);
 	optionBrowser.SetCol1Position(30);
 	optionBrowser.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-	optionBrowser.TriggerUpdate();
-
 	SuspendGui();
+	optionBrowser.TriggerUpdate();
 	GuiWindow w(screenwidth, screenheight);
 	w.Append(&backBtn);
 	w.Append(&addsmbBtn);
@@ -10656,6 +10659,7 @@ static void MenuSettings()
 	int i = 0;
 	
 	OptionList options;
+	memset(&options, 0, sizeof(options));
 
 	sprintf(options.name[i++], "Global");
 	sprintf(options.name[i++], "Videos");
