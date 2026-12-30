@@ -1249,13 +1249,23 @@
 				<h2 id="device-connect">3. Phone Remote ("Device Connect")</h2>
 				<p>Click the TV icon in the top bar of Wii Tube to display a 4-digit pairing code. Open the web remote on your phone, enter the code, and you can send videos, pause/play, and seek right from your browser.</p>
 
-				<h2 id="oauth-setup">4. Optional Google OAuth Sign-In</h2>
-				<p>Sign-in is completely optional. To connect your YouTube account:</p>
+				<h2 id="oauth-setup">4. Google Sign-In &amp; Direct Commenting (No <code>oauth.cfg</code> Needed!)</h2>
+				<p>Sign-in is completely optional. Starting in <strong>v1.0.7+</strong>, you don't need to create an <code>oauth.cfg</code> or Google Cloud project:</p>
 				<ol>
-					<li>Copy <code>apps/wiitube/oauth.cfg.example</code> to <code>apps/wiitube/oauth.cfg</code> on your SD card or USB drive.</li>
-					<li>Create an OAuth 2.0 Client ID of type <strong>TV and Limited Input devices</strong> in Google Cloud Console with <strong>YouTube Data API v3</strong> enabled.</li>
-					<li>Fill in <code>client_id</code> and <code>client_secret</code> in <code>oauth.cfg</code>, then sign in inside Wii Tube via <code>google.com/device</code>. Your <code>refresh_token</code> is saved automatically.</li>
+					<li>Open <strong>Wii Tube</strong> and click the <strong>Account / Profile</strong> icon in the top-right corner (or <strong>Comment &rarr; Enable Comments</strong> on any video).</li>
+					<li>Your Wii displays a <strong>6-letter pairing code</strong> and link to <code>wiitube-proxy-production.up.railway.app/oauth/start?code=XXXXXX</code>.</li>
+					<li>Open that link on your phone or PC and sign in with Google once.</li>
+					<li>Your Wii automatically connects, saves your session token to <code>sd:/apps/wiitube/oauth.cfg</code> so you stay signed in across reboots, and unlocks <strong>Likes, Watch Later, Playlists, Subscriptions, and Direct Commenting (New / Reply / Edit / Delete + Emojis)</strong>.</li>
 				</ol>
+				<p><small><em>Legacy note:</em> Users with a custom Google Cloud TV OAuth <code>oauth.cfg</code> are still supported as a fallback.</small></p>
+
+				<h2 id="servers">5. Servers &amp; Streaming Architecture</h2>
+				<ul>
+					<li><strong>Normal Videos (VODs):</strong> Streamed via <strong>RiiTube</strong> (<code>http://riitube.rc24.xyz/video/wii/?q=</code>) for fast, plain-HTTP full-length playback.</li>
+					<li><strong>Sign-In, Comments &amp; API:</strong> Powered by the public <strong>Railway Proxy</strong> (<code>https://wiitube-proxy-production.up.railway.app</code>), handling zero-<code>oauth.cfg</code> OAuth pairing, token refresh, and <code>/api/comments</code> (with Unicode emoji-to-ASCII mapping and comment IDs for Reply/Edit/Delete).</li>
+					<li><strong>Live Streams:</strong> Routed through the Wii Tube <strong>Cloudflare Tunnel / Local PC Proxy</strong> using FFmpeg Matroska + AAC-LC re-encoding (<code>-c:v copy -c:a aac</code>) for smooth live playback on Wii.</li>
+					<li><strong>Direct Fallback:</strong> Wii Tube can also fall back to direct BearSSL TLS 1.2 requests against YouTube if a proxy is unreachable.</li>
+				</ul>
 			</div>
 		</section>
 
