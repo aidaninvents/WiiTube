@@ -4,6 +4,14 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 
 ## Screenshots
 
+| Video Options (v1.0.7) | Split-Screen Comments (v1.0.7) | Zero-`oauth.cfg` Sign-In (v1.0.7) |
+| :---: | :---: | :---: |
+| ![Wii Tube 1.0.7 Video Options](docs/screenshots/v107_video_options.png) | ![Wii Tube 1.0.7 Split-Screen Comments](docs/screenshots/v107_comments_split.png) | ![Wii Tube 1.0.7 Sign-In Pairing](docs/screenshots/v107_pairing.png) |
+
+| In-Player Options (v1.0.7) | Video Description (v1.0.7) | Like Confirmation (v1.0.7) |
+| :---: | :---: | :---: |
+| ![Wii Tube 1.0.7 Player Options](docs/screenshots/v107_player_options.png) | ![Wii Tube 1.0.7 Video Description](docs/screenshots/v107_description.png) | ![Wii Tube 1.0.7 Liked](docs/screenshots/v107_liked.png) |
+
 | Home & Recommended (v1.0.6) | Player & Private Watch Later (v1.0.6) |
 | :---: | :---: |
 | ![Wii Tube 1.0.6 Home](docs/screenshots/v106_home.png) | ![Wii Tube 1.0.6 Watch Later](docs/screenshots/v106_watch_later.jpg) |
