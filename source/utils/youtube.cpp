@@ -4175,7 +4175,16 @@ bool YouTubeOAuthDeleteComment(const char *commentId, char *outErr, size_t errCa
         if (outErr && errCap) snprintf(outErr, errCap, "Sign in with Enable Comments first.");
         return false;
     }
-    if (outErr && errCap) snprintf(outErr, errCap, "Delete comment is supported on YouTube web / wiitube.org.");
+    char url[256];
+    snprintf(url, sizeof(url), "https://www.googleapis.com/youtube/v3/comments?id=%s", commentId);
+    char *resp = (char *)mem2_malloc(4096, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    u32 n = http_delete_auth(url, "WiiTube/" APPVERSION, tok, resp, 4096, &status);
+    (void)n;
+    mem2_free(resp, MEM2_OTHER);
+    if (status == 204 || status == 200) return true;
+    if (outErr && errCap) snprintf(outErr, errCap, "Delete failed (HTTP %u). You can only delete your own comment.", (unsigned)status);
     return false;
 }
 

@@ -4817,30 +4817,38 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 			}
 		}
 
-		int bw3 = (paneW - 36) / 3;
-		GuiImage cbBg(4, 4, (GXColor){56, 62, 78, 255}); cbBg.SetScaleX((float)bw3 / 4.0f); cbBg.SetScaleY(34.0f / 4.0f);
-		GuiImage cbBgO(4, 4, (GXColor){90, 100, 125, 255}); cbBgO.SetScaleX((float)bw3 / 4.0f); cbBgO.SetScaleY(34.0f / 4.0f);
-		GuiText cbTxt("Comment", 13, (GXColor){255, 255, 255, 255});
-		GuiButton cbBtn(bw3, 34);
-		cbBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); cbBtn.SetPosition(paneX + 10, screenheight - 44);
+		int bw4 = (paneW - 38) / 4;
+		GuiImage cbBg(4, 4, (GXColor){56, 62, 78, 255}); cbBg.SetScaleX((float)bw4 / 4.0f); cbBg.SetScaleY(34.0f / 4.0f);
+		GuiImage cbBgO(4, 4, (GXColor){90, 100, 125, 255}); cbBgO.SetScaleX((float)bw4 / 4.0f); cbBgO.SetScaleY(34.0f / 4.0f);
+		GuiText cbTxt("New", 12, (GXColor){255, 255, 255, 255});
+		GuiButton cbBtn(bw4, 34);
+		cbBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); cbBtn.SetPosition(paneX + 8, screenheight - 44);
 		cbBtn.SetImage(&cbBg); cbBtn.SetImageOver(&cbBgO); cbBtn.SetLabel(&cbTxt); cbBtn.SetTrigger(trigA);
 		dlg.Append(&cbBtn);
 
-		GuiImage rpBg(4, 4, (GXColor){44, 62, 82, 255}); rpBg.SetScaleX((float)bw3 / 4.0f); rpBg.SetScaleY(34.0f / 4.0f);
-		GuiImage rpBgO(4, 4, (GXColor){72, 102, 134, 255}); rpBgO.SetScaleX((float)bw3 / 4.0f); rpBgO.SetScaleY(34.0f / 4.0f);
-		GuiText rpTxt("Reply", 13, (GXColor){255, 255, 255, 255});
-		GuiButton rpBtn(bw3, 34);
-		rpBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); rpBtn.SetPosition(paneX + 18 + bw3, screenheight - 44);
+		GuiImage rpBg(4, 4, (GXColor){44, 62, 82, 255}); rpBg.SetScaleX((float)bw4 / 4.0f); rpBg.SetScaleY(34.0f / 4.0f);
+		GuiImage rpBgO(4, 4, (GXColor){72, 102, 134, 255}); rpBgO.SetScaleX((float)bw4 / 4.0f); rpBgO.SetScaleY(34.0f / 4.0f);
+		GuiText rpTxt("Reply", 12, (GXColor){255, 255, 255, 255});
+		GuiButton rpBtn(bw4, 34);
+		rpBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); rpBtn.SetPosition(paneX + 14 + bw4, screenheight - 44);
 		rpBtn.SetImage(&rpBg); rpBtn.SetImageOver(&rpBgO); rpBtn.SetLabel(&rpTxt); rpBtn.SetTrigger(trigA);
 		dlg.Append(&rpBtn);
 
-		GuiImage edBg(4, 4, (GXColor){64, 54, 82, 255}); edBg.SetScaleX((float)bw3 / 4.0f); edBg.SetScaleY(34.0f / 4.0f);
-		GuiImage edBgO(4, 4, (GXColor){100, 84, 130, 255}); edBgO.SetScaleX((float)bw3 / 4.0f); edBgO.SetScaleY(34.0f / 4.0f);
-		GuiText edTxt("Edit Top", 13, (GXColor){255, 255, 255, 255});
-		GuiButton edBtn(bw3, 34);
-		edBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); edBtn.SetPosition(paneX + 26 + bw3 * 2, screenheight - 44);
+		GuiImage edBg(4, 4, (GXColor){64, 54, 82, 255}); edBg.SetScaleX((float)bw4 / 4.0f); edBg.SetScaleY(34.0f / 4.0f);
+		GuiImage edBgO(4, 4, (GXColor){100, 84, 130, 255}); edBgO.SetScaleX((float)bw4 / 4.0f); edBgO.SetScaleY(34.0f / 4.0f);
+		GuiText edTxt("Edit", 12, (GXColor){255, 255, 255, 255});
+		GuiButton edBtn(bw4, 34);
+		edBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); edBtn.SetPosition(paneX + 20 + bw4 * 2, screenheight - 44);
 		edBtn.SetImage(&edBg); edBtn.SetImageOver(&edBgO); edBtn.SetLabel(&edTxt); edBtn.SetTrigger(trigA);
 		dlg.Append(&edBtn);
+
+		GuiImage dlBg(4, 4, (GXColor){108, 38, 38, 255}); dlBg.SetScaleX((float)bw4 / 4.0f); dlBg.SetScaleY(34.0f / 4.0f);
+		GuiImage dlBgO(4, 4, (GXColor){164, 56, 56, 255}); dlBgO.SetScaleX((float)bw4 / 4.0f); dlBgO.SetScaleY(34.0f / 4.0f);
+		GuiText dlTxt("Del", 12, (GXColor){255, 255, 255, 255});
+		GuiButton dlBtn(bw4, 34);
+		dlBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); dlBtn.SetPosition(paneX + 26 + bw4 * 3, screenheight - 44);
+		dlBtn.SetImage(&dlBg); dlBtn.SetImageOver(&dlBgO); dlBtn.SetLabel(&dlTxt); dlBtn.SetTrigger(trigA);
+		dlg.Append(&dlBtn);
 
 		SuspendGui();
 		mainWindow->SetVisible(true);
@@ -4857,6 +4865,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 			else if(cbBtn.GetState() == STATE_CLICKED) act = 4;
 			else if(rpBtn.GetState() == STATE_CLICKED) act = 7;
 			else if(edBtn.GetState() == STATE_CLICKED) act = 8;
+			else if(dlBtn.GetState() == STATE_CLICKED) act = 9;
 			else if(topBtn.GetState() == STATE_CLICKED) act = 6;
 			else if(refBtn.GetState() == STATE_CLICKED) act = 5;
 			else if(ticks_to_millisecs(gettime()) - lastPollMs > 12000)
@@ -4959,6 +4968,30 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 					}
 					else ErrorPrompt(perr[0] ? perr : "Could not edit comment.");
 				}
+			}
+		}
+		else if(act == 9)
+		{
+			if(cnt <= 0 || scrollIdx >= cnt || !cm[scrollIdx].commentId[0])
+				ErrorPrompt("No comment ID available to delete.");
+			else if(!YouTubeCommentAuthReady())
+			{
+				if(WindowPrompt("Sign In", "Enable commenting on this Wii now? (one-time pairing code)", "Yes", "No") == 1)
+					ShowForceSslAuthDialog();
+			}
+			else if(WindowPrompt("Delete Comment", "Delete the top comment shown? (Must be your own comment)", "Delete", "Cancel") == 1)
+			{
+				char perr[128] = {0};
+				ShowAction("Deleting comment...");
+				bool ok = YouTubeOAuthDeleteComment(cm[scrollIdx].commentId, perr, sizeof(perr));
+				CancelAction();
+				if(ok)
+				{
+					InfoPrompt("Deleted", "Comment deleted from YouTube.");
+					cnt = YouTubeFetchComments(videoId, cm, MAX_CM, err, sizeof(err));
+					scrollIdx = 0;
+				}
+				else ErrorPrompt(perr[0] ? perr : "Could not delete comment.");
 			}
 		}
 		else if(act == 5)
@@ -5859,6 +5892,10 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		GuiImage *tabUl = NULL;
 		GuiButton *bioBtn = NULL;
 		GuiImage *bioBtnO = NULL;
+		GuiButton *subBtn = NULL;
+		GuiImage *subBg = NULL;
+		GuiImage *subBgO = NULL;
+		GuiText *subTxt = NULL;
 		GuiImage *hdrBar = NULL;
 		GuiImage *hdrLine = NULL;
 		GuiImage *profAvImg = NULL;
@@ -5952,6 +5989,20 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			bioBtn->SetImageOver(bioBtnO);
 			bioBtn->SetTrigger(trigA);
 			gridWin.Append(bioBtn);
+			if(chHeader->channelId[0])
+			{
+				subBg = new GuiImage(4, 4, (GXColor){196, 34, 34, 255});
+				subBg->SetScaleX(88.0f / 4.0f); subBg->SetScaleY(22.0f / 4.0f);
+				subBgO = new GuiImage(4, 4, (GXColor){232, 62, 62, 255});
+				subBgO->SetScaleX(88.0f / 4.0f); subBgO->SetScaleY(22.0f / 4.0f);
+				subTxt = new GuiText("Subscribe", 11, (GXColor){255, 255, 255, 255});
+				subBtn = new GuiButton(88, 22);
+				subBtn->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+				subBtn->SetPosition(264, 62);
+				subBtn->SetImage(subBg); subBtn->SetImageOver(subBgO);
+				subBtn->SetLabel(subTxt); subBtn->SetTrigger(trigA);
+				gridWin.Append(subBtn);
+			}
 
 			/* Horizontal 6-tab bar on right half: Home | Videos | Shorts | Live | Playlists | Posts */
 			int tabsX = 258;
@@ -6165,6 +6216,8 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			{
 				action = 1; /* let top-bar / rail click take over immediately! */
 			}
+			else if(chHeader && subBtn && subBtn->GetState() == STATE_CLICKED)
+				action = 31;
 			else if(chHeader && bioBtn && bioBtn->GetState() == STATE_CLICKED)
 			{
 				action = 30;
@@ -6227,6 +6280,10 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		if(pageLblPtr) delete pageLblPtr;
 		if(bioBtn) delete bioBtn;
 		if(bioBtnO) delete bioBtnO;
+		if(subBtn) delete subBtn;
+		if(subBg) delete subBg;
+		if(subBgO) delete subBgO;
+		if(subTxt) delete subTxt;
 		if(tabUl) delete tabUl;
 		if(hdrBar) delete hdrBar;
 		if(hdrLine) delete hdrLine;
@@ -6241,6 +6298,21 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 		if(action == 1) break;
 		if(action == 2) { page--; continue; }
 		if(action == 3) { page++; continue; }
+		if(action == 31)
+		{
+			if(!YouTubeOAuthIsSignedIn())
+				ErrorPrompt("Sign in to subscribe to channels.");
+			else
+			{
+				char serr[128] = {0};
+				ShowAction("Subscribing...");
+				bool ok = YouTubeOAuthSubscribe(chHeader->channelId, serr, sizeof(serr));
+				CancelAction();
+				if(ok) InfoPrompt("Subscribed!", "Channel added to your YouTube subscriptions.");
+				else ErrorPrompt(serr[0] ? serr : "Could not subscribe.");
+			}
+			continue;
+		}
 		if(action == 30)
 		{
 			ShowChannelBioDialog(chHeader->title, chHeader->description);
