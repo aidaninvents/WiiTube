@@ -1125,6 +1125,8 @@ def api_video_comments():
                 "authorAvatarUrl": (c.get("author_thumbnail") or "")[:190],
                 "text": _clean_emoji_text(c.get("text") or "")[:230],
                 "likes": str(c.get("like_count") if c.get("like_count") is not None else ""),
+                "commentId": (c.get("id") or "")[:60],
+                "authorId": (c.get("author_id") or "")[:40],
             })
         return jsonify({"id": video_id, "comments": out})
     except Exception as e:

@@ -178,6 +178,8 @@ struct YTComment {
     char authorAvatarUrl[192];
     char text[240];
     char likes[24];
+    char commentId[64];
+    char authorId[48];
 };
 
 bool YouTubeFetchVideoDetails(const char *videoId, YTVideoDetails *out);
@@ -193,5 +195,9 @@ bool YouTubeForceSslBegin(char *code_out, size_t code_cap, char *err_out, size_t
 int  YouTubePollForceSslToken(const char *code, char *err_out, size_t err_cap);
 /* True when a commenting (force-ssl) grant is stored on this Wii. */
 bool YouTubeCommentAuthReady();
+bool YouTubeOAuthEditComment(const char *commentId, const char *newText, char *outErr, size_t errCap);
+bool YouTubeOAuthReplyComment(const char *parentId, const char *text, char *outErr, size_t errCap);
+bool YouTubeOAuthDeleteComment(const char *commentId, char *outErr, size_t errCap);
+bool YouTubeOAuthSubscribe(const char *channelId, char *outErr, size_t errCap);
 
 #endif /* _YOUTUBE_H_ */

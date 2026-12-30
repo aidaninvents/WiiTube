@@ -4738,7 +4738,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 		GuiText upTxt("^", 14, (GXColor){255, 255, 255, 255});
 		GuiButton upBtn(26, 24);
 		upBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); upBtn.SetPosition(paneX + paneW - 100, 10);
-		upBtn.SetImage(&upBg); upBtn.SetImageOver(&upBgO); upBtn.SetLabel(&upTxt); upBtn.SetTrigger(trigA); upBtn.SetTrigger(trigUp);
+		upBtn.SetImage(&upBg); upBtn.SetImageOver(&upBgO); upBtn.SetLabel(&upTxt); upBtn.SetTrigger(trigA); upBtn.SetTrigger(trigUp); upBtn.SetTrigger(trigMinus);
 		dlg.Append(&upBtn);
 
 		GuiImage dnBg(4, 4, (GXColor){48, 52, 62, 255}); dnBg.SetScaleX(26.0f / 4.0f); dnBg.SetScaleY(24.0f / 4.0f);
@@ -4746,7 +4746,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 		GuiText dnTxt("v", 14, (GXColor){255, 255, 255, 255});
 		GuiButton dnBtn(26, 24);
 		dnBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); dnBtn.SetPosition(paneX + paneW - 70, 10);
-		dnBtn.SetImage(&dnBg); dnBtn.SetImageOver(&dnBgO); dnBtn.SetLabel(&dnTxt); dnBtn.SetTrigger(trigA); dnBtn.SetTrigger(trigDown);
+		dnBtn.SetImage(&dnBg); dnBtn.SetImageOver(&dnBgO); dnBtn.SetLabel(&dnTxt); dnBtn.SetTrigger(trigA); dnBtn.SetTrigger(trigDown); dnBtn.SetTrigger(trigPlus);
 		dlg.Append(&dnBtn);
 
 		GuiImage xBg(4, 4, (GXColor){90, 36, 36, 255}); xBg.SetScaleX(28.0f / 4.0f); xBg.SetScaleY(24.0f / 4.0f);
@@ -4814,13 +4814,30 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 			}
 		}
 
-		GuiImage cbBg(4, 4, (GXColor){56, 62, 78, 255}); cbBg.SetScaleX((float)(paneW - 24) / 4.0f); cbBg.SetScaleY(34.0f / 4.0f);
-		GuiImage cbBgO(4, 4, (GXColor){90, 100, 125, 255}); cbBgO.SetScaleX((float)(paneW - 24) / 4.0f); cbBgO.SetScaleY(34.0f / 4.0f);
-		GuiText cbTxt("Comment (with Emojis)", 15, (GXColor){255, 255, 255, 255});
-		GuiButton cbBtn(paneW - 24, 34);
-		cbBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); cbBtn.SetPosition(paneX + 12, screenheight - 44);
+		int bw3 = (paneW - 36) / 3;
+		GuiImage cbBg(4, 4, (GXColor){56, 62, 78, 255}); cbBg.SetScaleX((float)bw3 / 4.0f); cbBg.SetScaleY(34.0f / 4.0f);
+		GuiImage cbBgO(4, 4, (GXColor){90, 100, 125, 255}); cbBgO.SetScaleX((float)bw3 / 4.0f); cbBgO.SetScaleY(34.0f / 4.0f);
+		GuiText cbTxt("Comment", 13, (GXColor){255, 255, 255, 255});
+		GuiButton cbBtn(bw3, 34);
+		cbBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); cbBtn.SetPosition(paneX + 10, screenheight - 44);
 		cbBtn.SetImage(&cbBg); cbBtn.SetImageOver(&cbBgO); cbBtn.SetLabel(&cbTxt); cbBtn.SetTrigger(trigA);
 		dlg.Append(&cbBtn);
+
+		GuiImage rpBg(4, 4, (GXColor){44, 62, 82, 255}); rpBg.SetScaleX((float)bw3 / 4.0f); rpBg.SetScaleY(34.0f / 4.0f);
+		GuiImage rpBgO(4, 4, (GXColor){72, 102, 134, 255}); rpBgO.SetScaleX((float)bw3 / 4.0f); rpBgO.SetScaleY(34.0f / 4.0f);
+		GuiText rpTxt("Reply", 13, (GXColor){255, 255, 255, 255});
+		GuiButton rpBtn(bw3, 34);
+		rpBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); rpBtn.SetPosition(paneX + 18 + bw3, screenheight - 44);
+		rpBtn.SetImage(&rpBg); rpBtn.SetImageOver(&rpBgO); rpBtn.SetLabel(&rpTxt); rpBtn.SetTrigger(trigA);
+		dlg.Append(&rpBtn);
+
+		GuiImage edBg(4, 4, (GXColor){64, 54, 82, 255}); edBg.SetScaleX((float)bw3 / 4.0f); edBg.SetScaleY(34.0f / 4.0f);
+		GuiImage edBgO(4, 4, (GXColor){100, 84, 130, 255}); edBgO.SetScaleX((float)bw3 / 4.0f); edBgO.SetScaleY(34.0f / 4.0f);
+		GuiText edTxt("Edit Top", 13, (GXColor){255, 255, 255, 255});
+		GuiButton edBtn(bw3, 34);
+		edBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); edBtn.SetPosition(paneX + 26 + bw3 * 2, screenheight - 44);
+		edBtn.SetImage(&edBg); edBtn.SetImageOver(&edBgO); edBtn.SetLabel(&edTxt); edBtn.SetTrigger(trigA);
+		dlg.Append(&edBtn);
 
 		SuspendGui();
 		mainWindow->SetVisible(true);
@@ -4835,6 +4852,8 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 			else if(upBtn.GetState() == STATE_CLICKED) act = 2;
 			else if(dnBtn.GetState() == STATE_CLICKED) act = 3;
 			else if(cbBtn.GetState() == STATE_CLICKED) act = 4;
+			else if(rpBtn.GetState() == STATE_CLICKED) act = 7;
+			else if(edBtn.GetState() == STATE_CLICKED) act = 8;
 			else if(topBtn.GetState() == STATE_CLICKED) act = 6;
 			else if(refBtn.GetState() == STATE_CLICKED) act = 5;
 			else if(ticks_to_millisecs(gettime()) - lastPollMs > 12000)
@@ -4885,6 +4904,57 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 							ShowForceSslAuthDialog();
 					}
 					else ErrorPrompt(perr[0] ? perr : "Could not post comment.");
+				}
+			}
+		}
+		else if(act == 7)
+		{
+			if(cnt <= 0 || scrollIdx >= cnt || !cm[scrollIdx].commentId[0])
+				ErrorPrompt("No comment ID available to reply to.");
+			else if(!YouTubeCommentAuthReady())
+			{
+				if(WindowPrompt("Sign In", "Enable commenting on this Wii now? (one-time pairing code)", "Yes", "No") == 1)
+					ShowForceSslAuthDialog();
+			}
+			else
+			{
+				char rtext[240] = {0};
+				if(ShowCommentComposerDialog(rtext, sizeof(rtext)) && rtext[0])
+				{
+					char perr[128] = {0};
+					ShowAction("Posting reply...");
+					bool ok = YouTubeOAuthReplyComment(cm[scrollIdx].commentId, rtext, perr, sizeof(perr));
+					CancelAction();
+					if(ok) InfoPrompt("Reply Posted", "Your reply is live on YouTube.");
+					else ErrorPrompt(perr[0] ? perr : "Could not post reply.");
+				}
+			}
+		}
+		else if(act == 8)
+		{
+			if(cnt <= 0 || scrollIdx >= cnt || !cm[scrollIdx].commentId[0])
+				ErrorPrompt("No comment ID available to edit.");
+			else if(!YouTubeCommentAuthReady())
+			{
+				if(WindowPrompt("Sign In", "Enable commenting on this Wii now? (one-time pairing code)", "Yes", "No") == 1)
+					ShowForceSslAuthDialog();
+			}
+			else
+			{
+				char etext[240];
+				snprintf(etext, sizeof(etext), "%s", cm[scrollIdx].text);
+				if(ShowCommentComposerDialog(etext, sizeof(etext)) && etext[0])
+				{
+					char perr[128] = {0};
+					ShowAction("Editing comment...");
+					bool ok = YouTubeOAuthEditComment(cm[scrollIdx].commentId, etext, perr, sizeof(perr));
+					CancelAction();
+					if(ok)
+					{
+						InfoPrompt("Comment Edited", "Your comment was updated on YouTube!");
+						cnt = YouTubeFetchComments(videoId, cm, MAX_CM, err, sizeof(err));
+					}
+					else ErrorPrompt(perr[0] ? perr : "Could not edit comment.");
 				}
 			}
 		}
@@ -5135,7 +5205,7 @@ static void ShowVideoCommentAction(const char *videoId)
 	else ErrorPrompt(err[0] ? err : "Could not post comment.");
 }
 
-static int g_wt_accent_idx = 0;
+/* Theme accent persisted in WiiSettings.ytThemeAccent (settings.xml) */
 
 static GXColor wt_accent_color()
 {
@@ -5146,7 +5216,7 @@ static GXColor wt_accent_color()
 		{108, 62, 155, 255},  /* Purple */
 		{168, 126, 32, 255},  /* Gold */
 	};
-	return palette[g_wt_accent_idx % 5];
+	return palette[(WiiSettings.ytThemeAccent >= 0 && WiiSettings.ytThemeAccent < 5) ? WiiSettings.ytThemeAccent : 0];
 }
 
 static const char *wt_accent_name()
@@ -5154,7 +5224,7 @@ static const char *wt_accent_name()
 	static const char *const names[5] = {
 		"Classic Blue", "YouTube Red", "Emerald", "Purple", "Gold"
 	};
-	return names[g_wt_accent_idx % 5];
+	return names[(WiiSettings.ytThemeAccent >= 0 && WiiSettings.ytThemeAccent < 5) ? WiiSettings.ytThemeAccent : 0];
 }
 
 static void ShowHistoryManagerDialog();
@@ -5236,7 +5306,7 @@ static void ShowWiiTubeHubDialog()
 		for(int i = 0; i < 4; i++) { delete btns[i]; delete txts[i]; delete bgOs[i]; delete bgs[i]; }
 
 		if(act == 9) done = true;
-		else if(act == 1) g_wt_accent_idx = (g_wt_accent_idx + 1) % 5;
+		else if(act == 1) WiiSettings.ytThemeAccent = (WiiSettings.ytThemeAccent + 1) % 5;
 		else if(act == 2) ShowHistoryManagerDialog();
 		else if(act == 3) ShowForceSslAuthDialog();
 		else if(act == 4)
@@ -5529,7 +5599,7 @@ static void ShowAddToPlaylistDialog(const char *videoId)
 		GuiText pvTxt("< Prev", 13, (GXColor){255, 255, 255, 255});
 		GuiButton pvBtn(76, 28);
 		pvBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pvBtn.SetPosition(-146, 144);
-		pvBtn.SetImage(&pvBg); pvBtn.SetImageOver(&pvBgO); pvBtn.SetLabel(&pvTxt); pvBtn.SetTrigger(trigA); pvBtn.SetTrigger(trigLeft);
+		pvBtn.SetImage(&pvBg); pvBtn.SetImageOver(&pvBgO); pvBtn.SetLabel(&pvTxt); pvBtn.SetTrigger(trigA); pvBtn.SetTrigger(trigLeft); pvBtn.SetTrigger(trigMinus);
 		if(pages > 1) pDlg.Append(&pvBtn);
 
 		GuiImage nxBg(4, 4, (GXColor){44, 48, 58, 255}); nxBg.SetScaleX(76.0f / 4.0f); nxBg.SetScaleY(28.0f / 4.0f);
@@ -5537,7 +5607,7 @@ static void ShowAddToPlaylistDialog(const char *videoId)
 		GuiText nxTxt("Next >", 13, (GXColor){255, 255, 255, 255});
 		GuiButton nxBtn(76, 28);
 		nxBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); nxBtn.SetPosition(146, 144);
-		nxBtn.SetImage(&nxBg); nxBtn.SetImageOver(&nxBgO); nxBtn.SetLabel(&nxTxt); nxBtn.SetTrigger(trigA); nxBtn.SetTrigger(trigRight);
+		nxBtn.SetImage(&nxBg); nxBtn.SetImageOver(&nxBgO); nxBtn.SetLabel(&nxTxt); nxBtn.SetTrigger(trigA); nxBtn.SetTrigger(trigRight); nxBtn.SetTrigger(trigPlus);
 		if(pages > 1) pDlg.Append(&nxBtn);
 
 		GuiText pCanTxt("Cancel (B)", 14, (GXColor){210, 214, 224, 255});
@@ -9430,6 +9500,8 @@ static void MenuSettingsOnlineMedia()
 	sprintf(options.name[i++], "Install Channel Installer");
 	sprintf(options.name[i++], "Watch & Search History");
 	sprintf(options.name[i++], "Theme Accent");
+	sprintf(options.name[i++], "SponsorBlock Auto-Skip");
+	sprintf(options.name[i++], "Auto-Play Next Video");
 
 	options.length = i;
 
@@ -9594,7 +9666,13 @@ static void MenuSettingsOnlineMedia()
 				ShowHistoryManagerDialog();
 				break;
 			case 12:
-				g_wt_accent_idx = (g_wt_accent_idx + 1) % 5;
+				WiiSettings.ytThemeAccent = (WiiSettings.ytThemeAccent + 1) % 5;
+				break;
+			case 13:
+				WiiSettings.ytSponsorBlock = !WiiSettings.ytSponsorBlock;
+				break;
+			case 14:
+				WiiSettings.ytAutoPlay = !WiiSettings.ytAutoPlay;
 				break;
 		}
 
@@ -9652,6 +9730,8 @@ static void MenuSettingsOnlineMedia()
 			sprintf(options.value[10], "Homebrew App (Optional)");
 			sprintf(options.value[11], "View Recent");
 			snprintf(options.value[12], 59, "%s", wt_accent_name());
+			sprintf(options.value[13], "%s", WiiSettings.ytSponsorBlock ? "On" : "Off");
+			sprintf(options.value[14], "%s", WiiSettings.ytAutoPlay ? "On" : "Off");
 			optionBrowser.TriggerUpdate();
 		}
 

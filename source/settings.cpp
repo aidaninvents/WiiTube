@@ -392,6 +392,9 @@ prepareSettingsData ()
 	createXMLSetting("anisonfmQuality", "ANISON.FM artstyle", toStr(WiiSettings.anisonfmQuality));
 	createXMLSetting("onlineBanners", "Online Screensaver", toStr(WiiSettings.onlineBanners));
 	createXMLSetting("ytQuality", "Video Quality", toStr(WiiSettings.ytQuality));
+	createXMLSetting("ytThemeAccent", "Theme Accent", toStr(WiiSettings.ytThemeAccent));
+	createXMLSetting("ytSponsorBlock", "SponsorBlock Auto-Skip", toStr(WiiSettings.ytSponsorBlock));
+	createXMLSetting("ytAutoPlay", "Auto-Play Next Video", toStr(WiiSettings.ytAutoPlay));
 	createXMLSetting("ytDiskCache", "USB/SD Temp Video Cache", toStr(WiiSettings.ytDiskCache));
 	createXMLSetting("ytUseProxy", "Use Proxy Server", toStr(WiiSettings.ytUseProxy));
 	createXMLSetting("ytProxyUrl", "Proxy Server URL", WiiSettings.ytProxyUrl);
@@ -815,6 +818,9 @@ void DefaultSettings ()
 	WiiSettings.anisonfmQuality = ANISON_TUNEIN_ANISON;
 	WiiSettings.onlineBanners = 1;
 	WiiSettings.ytQuality = 2;
+	WiiSettings.ytThemeAccent = 0;
+	WiiSettings.ytSponsorBlock = 0;
+	WiiSettings.ytAutoPlay = 1;
 	WiiSettings.ytDiskCache = 1;
 	WiiSettings.ytUseProxy = 1;
 	strcpy(WiiSettings.ytProxyUrl, "https://wiitube-proxy-production.up.railway.app");
@@ -988,6 +994,9 @@ static void FixInvalidSettings()
 	if(WiiSettings.onlineBanners < 0 || WiiSettings.onlineBanners > 1)
 		WiiSettings.onlineBanners = 1;
 
+	if(WiiSettings.ytThemeAccent < 0 || WiiSettings.ytThemeAccent > 4) WiiSettings.ytThemeAccent = 0;
+	if(WiiSettings.ytSponsorBlock < 0 || WiiSettings.ytSponsorBlock > 1) WiiSettings.ytSponsorBlock = 0;
+	if(WiiSettings.ytAutoPlay < 0 || WiiSettings.ytAutoPlay > 1) WiiSettings.ytAutoPlay = 1;
 	if(WiiSettings.ytQuality < 0 || WiiSettings.ytQuality > 3)
 		WiiSettings.ytQuality = 2;
 
@@ -1337,6 +1346,9 @@ static bool LoadSettingsFile(char * filepath)
 				loadXMLSetting(&WiiSettings.anisonfmQuality, "anisonfmQuality");
 				loadXMLSetting(&WiiSettings.onlineBanners, "onlineBanners");
 				loadXMLSetting(&WiiSettings.ytQuality, "ytQuality");
+	loadXMLSetting(&WiiSettings.ytThemeAccent, "ytThemeAccent");
+	loadXMLSetting(&WiiSettings.ytSponsorBlock, "ytSponsorBlock");
+	loadXMLSetting(&WiiSettings.ytAutoPlay, "ytAutoPlay");
 				loadXMLSetting(&WiiSettings.ytDiskCache, "ytDiskCache");
 				loadXMLSetting(&WiiSettings.ytUseProxy, "ytUseProxy");
 				loadXMLSetting(WiiSettings.ytProxyUrl, "ytProxyUrl", sizeof(WiiSettings.ytProxyUrl));

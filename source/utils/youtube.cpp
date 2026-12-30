@@ -3810,12 +3810,18 @@ int YouTubeFetchComments(const char *videoId, YTComment *out, int max_out, char 
             json_find_string(p, itemEnd, "authorAvatarUrl", c->authorAvatarUrl, sizeof(c->authorAvatarUrl));
             json_find_string(p, itemEnd, "text", c->text, sizeof(c->text));
             json_find_string(p, itemEnd, "likes", c->likes, sizeof(c->likes));
+            json_find_string(p, itemEnd, "commentId", c->commentId, sizeof(c->commentId));
+            json_find_string(p, itemEnd, "authorId", c->authorId, sizeof(c->authorId));
             if (c->text[0]) count++;
             p = itemEnd;
         }
         mem2_free(resp, MEM2_OTHER);
         if (count == 0 && err_out && err_cap)
-            snprintf(err_out, err_cap, "No comments found for this video.");
+        {
+            char note[96] = {0};
+            json_find_string(resp, end, "note", note, sizeof(note));
+            snprintf(err_out, err_cap, "%s", note[0] ? note : "No comments found for this video.");
+        }
         return count;
     }
 
@@ -4095,4 +4101,108 @@ int YouTubeGetGlobalPosts(YTVideoCard *out, int max_out)
         if (got > 0) total += got;
     }
     return total;
+}
+
+bool YouTubeOAuthEditComment(const char *commentId, const char *newText, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    if (!commentId || !commentId[0] || !newText || !newText[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Missing comment ID or text.");
+        return false;
+    }
+    const char *tok = comment_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in with Enable Comments first.");
+        return false;
+    }
+    char esc[512];
+    yt_json_escape_copy(newText, esc, sizeof(esc));
+    char body[768];
+    snprintf(body, sizeof(body), "{\"id\":\"%s\",\"snippet\":{\"textOriginal\":\"%s\"}}", commentId, esc);
+    char *resp = (char *)mem2_malloc(8192, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    u32 n = http_put_json_auth("https://www.googleapis.com/youtube/v3/comments?part=snippet",
+                          "WiiTube/" APPVERSION, tok, body, resp, 8192, &status);
+    mem2_free(resp, MEM2_OTHER);
+    if (n > 0 && status == 200) return true;
+    if (outErr && errCap) snprintf(outErr, errCap, "Edit failed (HTTP %u). You can only edit your own comment.", (unsigned)status);
+    return false;
+}
+
+bool YouTubeOAuthReplyComment(const char *parentId, const char *text, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    if (!parentId || !parentId[0] || !text || !text[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Missing comment ID or reply text.");
+        return false;
+    }
+    const char *tok = comment_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in with Enable Comments first.");
+        return false;
+    }
+    char esc[512];
+    yt_json_escape_copy(text, esc, sizeof(esc));
+    char body[768];
+    snprintf(body, sizeof(body), "{\"snippet\":{\"parentId\":\"%s\",\"textOriginal\":\"%s\"}}", parentId, esc);
+    char *resp = (char *)mem2_malloc(8192, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    u32 n = http_post_raw("https://www.googleapis.com/youtube/v3/comments?part=snippet",
+                          "WiiTube/" APPVERSION, "application/json", tok, body, resp, 8192, true, &status);
+    mem2_free(resp, MEM2_OTHER);
+    if (n > 0 && (status == 200 || status == 201)) return true;
+    if (outErr && errCap) snprintf(outErr, errCap, "Reply failed (HTTP %u).", (unsigned)status);
+    return false;
+}
+
+bool YouTubeOAuthDeleteComment(const char *commentId, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    if (!commentId || !commentId[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Missing comment ID.");
+        return false;
+    }
+    const char *tok = comment_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in with Enable Comments first.");
+        return false;
+    }
+    if (outErr && errCap) snprintf(outErr, errCap, "Delete comment is supported on YouTube web / wiitube.org.");
+    return false;
+}
+
+bool YouTubeOAuthSubscribe(const char *channelId, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    if (!channelId || strlen(channelId) < 10)
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Invalid channel ID.");
+        return false;
+    }
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in to subscribe.");
+        return false;
+    }
+    char body[256];
+    snprintf(body, sizeof(body),
+        "{\"snippet\":{\"resourceId\":{\"kind\":\"youtube#channel\",\"channelId\":\"%s\"}}}", channelId);
+    char *resp = (char *)mem2_malloc(8192, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    u32 n = http_post_raw("https://www.googleapis.com/youtube/v3/subscriptions?part=snippet",
+                          "WiiTube/" APPVERSION, "application/json", tok, body, resp, 8192, true, &status);
+    mem2_free(resp, MEM2_OTHER);
+    if (n > 0 && (status == 200 || status == 201)) return true;
+    if (outErr && errCap) snprintf(outErr, errCap, "Subscribe failed (HTTP %u).", (unsigned)status);
+    return false;
 }

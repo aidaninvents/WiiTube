@@ -190,6 +190,9 @@ struct SWiiSettings {
 	int 	anisonfmQuality;
 	int 	onlineBanners;
 	int 	ytQuality;
+	int 	ytThemeAccent;
+	int 	ytSponsorBlock;
+	int 	ytAutoPlay;
 	int 	ytDiskCache;
 	int 	ytUseProxy;
 	char	ytProxyUrl[128];
