@@ -5542,7 +5542,7 @@ static void ShowWiiTubeHubDialog()
 			apLbl,
 			ccLbl,
 			qLbl,
-			"Subscriptions Feed",
+			"Subs & Notifications",
 			"Manage Playlists",
 			"Server Health & Live URL",
 			"Watch/Search History",
@@ -5575,10 +5575,14 @@ static void ShowWiiTubeHubDialog()
 		clrBtn.SetImage(&clrBg); clrBtn.SetImageOver(&clrBgO); clrBtn.SetLabel(&clrTxt); clrBtn.SetTrigger(trigA);
 		dlg.Append(&clrBtn);
 
-		GuiText miniTxt(miniLbl, 11, (GXColor){175, 195, 225, 255});
-		miniTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); miniTxt.SetPosition(112, 114);
-		miniTxt.SetMaxWidth(210);
-		dlg.Append(&miniTxt);
+		GuiImage miniBg(4, 4, (GXColor){42, 48, 60, 255}); miniBg.SetScaleX(220.0f / 4.0f); miniBg.SetScaleY(28.0f / 4.0f);
+		GuiImage miniBgO(4, 4, (GXColor){78, 90, 112, 255}); miniBgO.SetScaleX(220.0f / 4.0f); miniBgO.SetScaleY(28.0f / 4.0f);
+		GuiText miniTxt(miniLbl, 11, (GXColor){215, 228, 250, 255});
+		miniTxt.SetMaxWidth(206);
+		GuiButton miniBtn(220, 28);
+		miniBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); miniBtn.SetPosition(114, 114);
+		miniBtn.SetImage(&miniBg); miniBtn.SetImageOver(&miniBgO); miniBtn.SetLabel(&miniTxt); miniBtn.SetTrigger(trigA);
+		dlg.Append(&miniBtn);
 
 		GuiText cTxt("Close (B)", 14, (GXColor){210, 214, 224, 255});
 		GuiButton cBtn(180, 28);
@@ -5593,6 +5597,7 @@ static void ShowWiiTubeHubDialog()
 			usleep(THREAD_SLEEP);
 			if(cBtn.GetState() == STATE_CLICKED) act = 99;
 			else if(clrBtn.GetState() == STATE_CLICKED) act = 98;
+			else if(miniBtn.GetState() == STATE_CLICKED) act = 97;
 			else
 				for(int i = 0; i < 10; i++)
 					if(btns[i]->GetState() == STATE_CLICKED) { act = i + 1; break; }
@@ -5602,6 +5607,17 @@ static void ShowWiiTubeHubDialog()
 
 		if(act == 99) done = true;
 		else if(act == 98) ClearWiiTubeTempCaches();
+		else if(act == 97)
+		{
+			if(g_miniActive && g_miniVidId[0])
+			{
+				int rp = YouTubeGetResumePos(g_miniVidId);
+				char mm[220];
+				snprintf(mm, sizeof(mm), "%s\nID: %s\nSaved Pos: %d:%02d", g_miniTitle, g_miniVidId, rp / 60, rp % 60);
+				InfoPrompt("Last Played (Mini-Player)", mm);
+			}
+			else InfoPrompt("Last Played", "No recent YouTube video played yet.");
+		}
 		else if(act == 1) WiiSettings.ytThemeAccent = (WiiSettings.ytThemeAccent + 1) % 5;
 		else if(act == 2) WiiSettings.ytSponsorBlock = !WiiSettings.ytSponsorBlock;
 		else if(act == 3) WiiSettings.ytAutoPlay = !WiiSettings.ytAutoPlay;
@@ -9272,8 +9288,6 @@ static void MenuSettingsVideos()
 	sprintf(options.name[i++], "Audio Delay");
 	sprintf(options.name[i++], "Auto-Resume");
 	sprintf(options.name[i++], "Auto-Play Next Video");
-	sprintf(options.name[i++], "Auto-Load Captions (CC)");
-	sprintf(options.name[i++], "Live Tunnel URL");
 	sprintf(options.name[i++], "Skip Backward");
 	sprintf(options.name[i++], "Skip Forward");
 	sprintf(options.name[i++], "Videos Folder");
@@ -9865,6 +9879,9 @@ static void MenuSettingsOnlineMedia()
 	sprintf(options.name[i++], "Theme Accent");
 	sprintf(options.name[i++], "SponsorBlock Auto-Skip");
 	sprintf(options.name[i++], "Auto-Play Next Video");
+	sprintf(options.name[i++], "Auto-Load Captions (CC)");
+	sprintf(options.name[i++], "Live Tunnel URL");
+	sprintf(options.name[i++], "Wii Tube 1.1 Hub");
 
 	options.length = i;
 
@@ -10043,6 +10060,9 @@ static void MenuSettingsOnlineMedia()
 			case 16:
 				OnScreenKeyboard(WiiSettings.ytLiveUrl, sizeof(WiiSettings.ytLiveUrl));
 				break;
+			case 17:
+				ShowWiiTubeHubDialog();
+				break;
 		}
 
 		if(ret >= 0 || firstRun)
@@ -10103,6 +10123,7 @@ static void MenuSettingsOnlineMedia()
 			sprintf(options.value[14], "%s", WiiSettings.ytAutoPlay ? "On" : "Off");
 			sprintf(options.value[15], "%s", WiiSettings.ytCaptionsEnabled ? "On" : "Off");
 			snprintf(options.value[16], 59, "%s", WiiSettings.ytLiveUrl);
+			sprintf(options.value[17], "Open");
 			optionBrowser.TriggerUpdate();
 		}
 
@@ -11038,6 +11059,7 @@ static void MenuSettings()
 	sprintf(options.name[i++], "Version");
 	sprintf(options.name[i++], "Check for Updates");
 	sprintf(options.name[i++], "Wii Channel Forwarder");
+	sprintf(options.name[i++], "Wii Tube 1.1 Hub");
 
 	options.length = i;
 
@@ -11049,6 +11071,7 @@ static void MenuSettings()
 	sprintf(options.value[7], "%s", APPVERSION);
 	sprintf(options.value[8], "GitHub");
 	sprintf(options.value[9], "Guide");
+	sprintf(options.value[10], "Open");
 
 	GuiText titleTxt("Settings", 24, (GXColor){255, 255, 255, 255});
 	titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
@@ -11176,6 +11199,9 @@ static void MenuSettings()
 					"and install it with YAWM ModMii Edition.");
 				break;
 			}
+			case 10:
+				ShowWiiTubeHubDialog();
+				break;
 		}
 
 		if(backBtn.GetState() == STATE_CLICKED)
@@ -13274,7 +13300,14 @@ void MPlayerMenu()
 			{
 				double tlen = wiiGetTimeLength();
 				if(tlen <= 0.0 || rpos < (int)tlen - 15)
-					wiiSeekPos(rpos);
+				{
+					char rmsg[96];
+					snprintf(rmsg, sizeof(rmsg), "Resume this video at %d:%02d?", rpos / 60, rpos % 60);
+					if(WindowPrompt("Resume Watching", rmsg, "Resume", "Start Over") == 1)
+						wiiSeekPos(rpos);
+					else
+						YouTubeSaveResumePos(curYtVid, 0);
+				}
 			}
 		}
 		if(curYtVid && strlen(curYtVid) == 11 && (++resumeTick % 20 == 0) && !wiiIsPaused())
