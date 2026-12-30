@@ -5266,6 +5266,209 @@ static const char *wt_accent_name()
 
 static void ShowHistoryManagerDialog();
 
+/* v1.1.0-beta1 global playback/queue/mini-player state */
+static int g_wtSpeedIdx = 1; /* 0=0.75x, 1=1.0x, 2=1.25x, 3=1.5x, 4=2.0x */
+static const float kWtSpeeds[5] = {0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+static const char *const kWtSpeedLabels[5] = {"0.75x", "1.0x", "1.25x", "1.5x", "2.0x"};
+static char g_miniVidId[16] = {0};
+static char g_miniTitle[128] = {0};
+static bool g_miniActive = false;
+
+static void ShowBackendHealthDialog()
+{
+	if(!InitializeNetwork(false)) { ErrorPrompt("Network not initialized."); return; }
+	ShowAction("Checking servers...");
+	YTBackendHealth h;
+	YouTubeCheckBackendHealth(&h);
+	CancelAction();
+	char msg[260];
+	snprintf(msg, sizeof(msg),
+		"Railway Proxy: %s\nRiiTube VOD: %s\nLive Tunnel: %s\n(%s)",
+		h.railwayOk ? "ONLINE" : "OFFLINE",
+		h.riitubeOk ? "ONLINE" : "OFFLINE",
+		h.liveOk ? "ONLINE" : "OFFLINE",
+		YouTubeGetLiveBaseUrl());
+	InfoPrompt("Server Health", msg);
+}
+
+static void ShowPlaylistManagerDialog()
+{
+	if(!YouTubeOAuthIsSignedIn())
+	{
+		ErrorPrompt("Sign in to create or manage playlists.");
+		return;
+	}
+	bool done = false;
+	while(!done && !guiShutdown)
+	{
+		YTPlaylistItem pls[10];
+		ShowAction("Loading playlists...");
+		int pcnt = YouTubeOAuthListMyPlaylists(pls, 10);
+		CancelAction();
+
+		GuiWindow dlg(screenwidth, screenheight);
+		GuiImage dim(4, 4, (GXColor){0, 0, 0, 200});
+		dim.SetScaleX((float)screenwidth / 4.0f); dim.SetScaleY((float)screenheight / 4.0f);
+		dlg.Append(&dim);
+
+		GuiImage panel(4, 4, (GXColor){20, 22, 28, 255});
+		panel.SetScaleX(520.0f / 4.0f); panel.SetScaleY(360.0f / 4.0f);
+		panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		dlg.Append(&panel);
+
+		GuiText hdr("Manage Playlists", 19, (GXColor){255, 255, 255, 255});
+		hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hdr.SetPosition(0, -148);
+		dlg.Append(&hdr);
+
+		GuiImage newBg(4, 4, wt_accent_color()); newBg.SetScaleX(220.0f / 4.0f); newBg.SetScaleY(32.0f / 4.0f);
+		GuiImage newBgO(4, 4, (GXColor){88, 118, 168, 255}); newBgO.SetScaleX(220.0f / 4.0f); newBgO.SetScaleY(32.0f / 4.0f);
+		GuiText newTxt("+ New Playlist", 14, (GXColor){255, 255, 255, 255});
+		GuiButton newBtn(220, 32);
+		newBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); newBtn.SetPosition(0, -108);
+		newBtn.SetImage(&newBg); newBtn.SetImageOver(&newBgO); newBtn.SetLabel(&newTxt); newBtn.SetTrigger(trigA);
+		dlg.Append(&newBtn);
+
+		int showN = pcnt > 5 ? 5 : pcnt;
+		GuiButton *pBtns[5] = {NULL}; GuiImage *pBgs[5] = {NULL}; GuiImage *pBgOs[5] = {NULL}; GuiText *pTxts[5] = {NULL};
+		for(int i = 0; i < showN; i++)
+		{
+			pBgs[i] = new GuiImage(4, 4, (GXColor){44, 48, 58, 255}); pBgs[i]->SetScaleX(420.0f / 4.0f); pBgs[i]->SetScaleY(32.0f / 4.0f);
+			pBgOs[i] = new GuiImage(4, 4, (GXColor){86, 94, 112, 255}); pBgOs[i]->SetScaleX(420.0f / 4.0f); pBgOs[i]->SetScaleY(32.0f / 4.0f);
+			pTxts[i] = new GuiText(pls[i].title, 13, (GXColor){245, 245, 248, 255}); pTxts[i]->SetMaxWidth(400);
+			pBtns[i] = new GuiButton(420, 32);
+			pBtns[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pBtns[i]->SetPosition(0, -62 + i * 38);
+			pBtns[i]->SetImage(pBgs[i]); pBtns[i]->SetImageOver(pBgOs[i]); pBtns[i]->SetLabel(pTxts[i]); pBtns[i]->SetTrigger(trigA);
+			dlg.Append(pBtns[i]);
+		}
+
+		GuiText cTxt("Close (B)", 14, (GXColor){210, 214, 224, 255});
+		GuiButton cBtn(180, 30);
+		cBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cBtn.SetPosition(0, 148);
+		cBtn.SetLabel(&cTxt); cBtn.SetTrigger(trigA); cBtn.SetTrigger(trigB);
+		dlg.Append(&cBtn);
+
+		SuspendGui(); mainWindow->Append(&dlg); ResumeGui();
+		int act = -1;
+		while(act == -1 && !guiShutdown)
+		{
+			usleep(THREAD_SLEEP);
+			if(cBtn.GetState() == STATE_CLICKED) act = -2;
+			else if(newBtn.GetState() == STATE_CLICKED) act = 100;
+			else for(int i = 0; i < showN; i++) if(pBtns[i]->GetState() == STATE_CLICKED) { act = i; break; }
+		}
+		SuspendGui(); mainWindow->Remove(&dlg); ResumeGui();
+		for(int i = 0; i < showN; i++) { delete pBtns[i]; delete pTxts[i]; delete pBgOs[i]; delete pBgs[i]; }
+
+		if(act == -2) done = true;
+		else if(act == 100)
+		{
+			char title[80] = {0};
+			OnScreenKeyboard(title, sizeof(title));
+			if(title[0])
+			{
+				char newId[64] = {0}, err[128] = {0};
+				ShowAction("Creating playlist...");
+				bool ok = YouTubeOAuthCreatePlaylist(title, newId, sizeof(newId), err, sizeof(err));
+				CancelAction();
+				if(ok) InfoPrompt("Playlist Created", title);
+				else ErrorPrompt(err[0] ? err : "Could not create playlist.");
+			}
+		}
+		else if(act >= 0 && act < showN)
+		{
+			int choice = WindowPrompt(pls[act].title, "Choose action for this playlist:", "Rename", "Delete");
+			char err[128] = {0};
+			if(choice == 1)
+			{
+				char ntitle[80] = {0};
+				strncpy(ntitle, pls[act].title, sizeof(ntitle) - 1);
+				OnScreenKeyboard(ntitle, sizeof(ntitle));
+				if(ntitle[0])
+				{
+					ShowAction("Renaming playlist...");
+					bool ok = YouTubeOAuthRenamePlaylist(pls[act].id, ntitle, err, sizeof(err));
+					CancelAction();
+					if(ok) InfoPrompt("Renamed", "Playlist title updated!");
+					else ErrorPrompt(err[0] ? err : "Rename failed.");
+				}
+			}
+			else if(choice == 2)
+			{
+				if(WindowPrompt("Delete Playlist", "Permanently delete this playlist?", "Delete", "Cancel") == 1)
+				{
+					ShowAction("Deleting playlist...");
+					bool ok = YouTubeOAuthDeletePlaylist(pls[act].id, err, sizeof(err));
+					CancelAction();
+					if(ok) InfoPrompt("Deleted", "Playlist removed.");
+					else ErrorPrompt(err[0] ? err : "Delete failed.");
+				}
+			}
+		}
+	}
+}
+
+static void ShowChaptersDialog(const char *videoId)
+{
+	if(!videoId || strlen(videoId) != 11) return;
+	ShowAction("Loading chapters...");
+	YTVideoDetails det;
+	bool ok = YouTubeFetchVideoDetails(videoId, &det);
+	CancelAction();
+	if(!ok || !det.description[0]) { ErrorPrompt("No description/chapters found."); return; }
+
+	YTChapter chs[12];
+	int cnt = YouTubeParseChapters(det.description, chs, 12);
+	if(cnt <= 0) { ErrorPrompt("No timestamp chapters in description."); return; }
+
+	GuiWindow dlg(screenwidth, screenheight);
+	GuiImage dim(4, 4, (GXColor){0, 0, 0, 200});
+	dim.SetScaleX((float)screenwidth / 4.0f); dim.SetScaleY((float)screenheight / 4.0f);
+	dlg.Append(&dim);
+
+	GuiImage panel(4, 4, (GXColor){20, 22, 28, 255});
+	panel.SetScaleX(480.0f / 4.0f); panel.SetScaleY(360.0f / 4.0f);
+	panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	dlg.Append(&panel);
+
+	GuiText hdr("Chapters", 19, (GXColor){255, 255, 255, 255});
+	hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hdr.SetPosition(0, -148);
+	dlg.Append(&hdr);
+
+	int showN = cnt > 7 ? 7 : cnt;
+	GuiButton *btns[7] = {NULL}; GuiImage *bgs[7] = {NULL}; GuiImage *bgOs[7] = {NULL}; GuiText *txts[7] = {NULL};
+	char lbls[7][96];
+	for(int i = 0; i < showN; i++)
+	{
+		snprintf(lbls[i], sizeof(lbls[i]), "%d:%02d  %s", chs[i].seconds / 60, chs[i].seconds % 60, chs[i].title);
+		bgs[i] = new GuiImage(4, 4, (GXColor){44, 48, 58, 255}); bgs[i]->SetScaleX(420.0f / 4.0f); bgs[i]->SetScaleY(30.0f / 4.0f);
+		bgOs[i] = new GuiImage(4, 4, (GXColor){86, 94, 112, 255}); bgOs[i]->SetScaleX(420.0f / 4.0f); bgOs[i]->SetScaleY(30.0f / 4.0f);
+		txts[i] = new GuiText(lbls[i], 13, (GXColor){245, 245, 248, 255}); txts[i]->SetMaxWidth(400);
+		btns[i] = new GuiButton(420, 30);
+		btns[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); btns[i]->SetPosition(0, -102 + i * 34);
+		btns[i]->SetImage(bgs[i]); btns[i]->SetImageOver(bgOs[i]); btns[i]->SetLabel(txts[i]); btns[i]->SetTrigger(trigA);
+		dlg.Append(btns[i]);
+	}
+
+	GuiText cTxt("Close (B)", 14, (GXColor){210, 214, 224, 255});
+	GuiButton cBtn(180, 30);
+	cBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cBtn.SetPosition(0, 148);
+	cBtn.SetLabel(&cTxt); cBtn.SetTrigger(trigA); cBtn.SetTrigger(trigB);
+	dlg.Append(&cBtn);
+
+	SuspendGui(); mainWindow->Append(&dlg); ResumeGui();
+	int act = -1;
+	while(act == -1 && !guiShutdown)
+	{
+		usleep(THREAD_SLEEP);
+		if(cBtn.GetState() == STATE_CLICKED) act = -2;
+		else for(int i = 0; i < showN; i++) if(btns[i]->GetState() == STATE_CLICKED) { act = i; break; }
+	}
+	SuspendGui(); mainWindow->Remove(&dlg); ResumeGui();
+	for(int i = 0; i < showN; i++) { delete btns[i]; delete txts[i]; delete bgOs[i]; delete bgs[i]; }
+
+	if(act >= 0 && act < showN) wiiSeekPos(chs[act].seconds);
+}
+
 static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHeader,
                                 YTVideoCard *cards, int count,
                                 char *outVid, size_t outVidCap,
@@ -5300,38 +5503,40 @@ static void ShowWiiTubeHubDialog()
 		bar.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); bar.SetPosition(0, -165);
 		dlg.Append(&bar);
 
-		GuiText hdr("Wii Tube 1.0.7 Hub", 20, (GXColor){255, 255, 255, 255});
+		GuiText hdr("Wii Tube 1.1 Hub", 20, (GXColor){255, 255, 255, 255});
 		hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hdr.SetPosition(0, -134);
 		dlg.Append(&hdr);
 
 		char thLbl[48];
 		snprintf(thLbl, sizeof(thLbl), "Theme Accent: %s", wt_accent_name());
-		const char *labels[4] = {
+		const char *labels[6] = {
 			thLbl,
-			"Subscriptions Feed",
+			"Subscriptions & Notifications",
+			"Manage Playlists (Create/Edit/Del)",
+			"Server Health (Railway/RiiTube/Live)",
 			"Watch & Search History",
 			"Enable Direct Commenting"
 		};
 
-		GuiButton *btns[4]; GuiImage *bgs[4]; GuiImage *bgOs[4]; GuiText *txts[4];
-		for(int i = 0; i < 4; i++)
+		GuiButton *btns[6]; GuiImage *bgs[6]; GuiImage *bgOs[6]; GuiText *txts[6];
+		for(int i = 0; i < 6; i++)
 		{
 			bgs[i] = new GuiImage(4, 4, i == 0 ? acc : (GXColor){46, 50, 62, 255});
-			bgs[i]->SetScaleX(360.0f / 4.0f); bgs[i]->SetScaleY(40.0f / 4.0f);
+			bgs[i]->SetScaleX(400.0f / 4.0f); bgs[i]->SetScaleY(32.0f / 4.0f);
 			bgOs[i] = new GuiImage(4, 4, i == 0 ? accOver : (GXColor){88, 96, 116, 255});
-			bgOs[i]->SetScaleX(360.0f / 4.0f); bgOs[i]->SetScaleY(40.0f / 4.0f);
-			txts[i] = new GuiText(labels[i], 15, (GXColor){255, 255, 255, 255});
-			btns[i] = new GuiButton(360, 40);
+			bgOs[i]->SetScaleX(400.0f / 4.0f); bgOs[i]->SetScaleY(32.0f / 4.0f);
+			txts[i] = new GuiText(labels[i], 14, (GXColor){255, 255, 255, 255});
+			btns[i] = new GuiButton(400, 32);
 			btns[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-			btns[i]->SetPosition(0, -76 + i * 50);
+			btns[i]->SetPosition(0, -96 + i * 38);
 			btns[i]->SetImage(bgs[i]); btns[i]->SetImageOver(bgOs[i]);
 			btns[i]->SetLabel(txts[i]); btns[i]->SetTrigger(trigA);
 			dlg.Append(btns[i]);
 		}
 
 		GuiText cTxt("Close (B)", 14, (GXColor){210, 214, 224, 255});
-		GuiButton cBtn(180, 32);
-		cBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cBtn.SetPosition(0, 134);
+		GuiButton cBtn(180, 30);
+		cBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cBtn.SetPosition(0, 140);
 		cBtn.SetLabel(&cTxt); cBtn.SetTrigger(trigA); cBtn.SetTrigger(trigB);
 		dlg.Append(&cBtn);
 
@@ -5340,35 +5545,39 @@ static void ShowWiiTubeHubDialog()
 		while(act == 0 && !guiShutdown)
 		{
 			usleep(THREAD_SLEEP);
-			if(cBtn.GetState() == STATE_CLICKED) act = 9;
+			if(cBtn.GetState() == STATE_CLICKED) act = 99;
 			else
-				for(int i = 0; i < 4; i++)
+				for(int i = 0; i < 6; i++)
 					if(btns[i]->GetState() == STATE_CLICKED) { act = i + 1; break; }
 		}
 		SuspendGui(); mainWindow->Remove(&dlg); ResumeGui();
-		for(int i = 0; i < 4; i++) { delete btns[i]; delete txts[i]; delete bgOs[i]; delete bgs[i]; }
+		for(int i = 0; i < 6; i++) { delete btns[i]; delete txts[i]; delete bgOs[i]; delete bgs[i]; }
 
-		if(act == 9) done = true;
+		if(act == 99) done = true;
 		else if(act == 1) WiiSettings.ytThemeAccent = (WiiSettings.ytThemeAccent + 1) % 5;
 		else if(act == 2)
 		{
-			if(!YouTubeOAuthIsSignedIn()) ErrorPrompt("Sign in to view your Subscriptions feed.");
+			if(!YouTubeOAuthIsSignedIn()) ErrorPrompt("Sign in to view Subscriptions & Notifications.");
 			else
 			{
 				ShowAction("Loading Subscriptions...");
 				YTVideoCard scards[18];
 				int scnt = YouTubeOAuthGetSubscriptionsFeed(scards, 18);
 				CancelAction();
+				if(scnt > 0) YouTubeSaveCardsCache("subs", scards, scnt);
+				else scnt = YouTubeLoadCardsCache("subs", scards, 18);
 				if(scnt > 0)
 				{
 					char svid[32] = {0}, stitle[128] = {0};
 					ShowYouTubeCardGrid("Subscriptions", NULL, scards, scnt, svid, sizeof(svid), stitle, sizeof(stitle), 0, NULL);
 				}
-				else ErrorPrompt("No subscription uploads found.");
+				else ErrorPrompt("No subscription uploads found (and no offline cache).");
 			}
 		}
-		else if(act == 3) ShowHistoryManagerDialog();
-		else if(act == 4) ShowForceSslAuthDialog();
+		else if(act == 3) ShowPlaylistManagerDialog();
+		else if(act == 4) ShowBackendHealthDialog();
+		else if(act == 5) ShowHistoryManagerDialog();
+		else if(act == 6) ShowForceSslAuthDialog();
 	}
 }
 
@@ -5444,7 +5653,7 @@ static bool ShowQuickSearchDialog(char *outQuery, size_t outCap)
 
 	GuiImage hubBg(4, 4, wt_accent_color()); hubBg.SetScaleX(150.0f / 4.0f); hubBg.SetScaleY(30.0f / 4.0f);
 	GuiImage hubBgO(4, 4, (GXColor){90, 108, 140, 255}); hubBgO.SetScaleX(150.0f / 4.0f); hubBgO.SetScaleY(30.0f / 4.0f);
-	GuiText hubTxt("1.0.7 Hub", 13, (GXColor){255, 255, 255, 255});
+	GuiText hubTxt("1.1 Hub", 13, (GXColor){255, 255, 255, 255});
 	GuiButton hubBtn(150, 30);
 	hubBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hubBtn.SetPosition(-95, 158);
 	hubBtn.SetImage(&hubBg); hubBtn.SetImageOver(&hubBgO); hubBtn.SetLabel(&hubTxt); hubBtn.SetTrigger(trigA);
@@ -5480,6 +5689,16 @@ static bool ShowQuickSearchDialog(char *outQuery, size_t outCap)
 	if(act == 1)
 	{
 		OnScreenKeyboard(outQuery, outCap);
+		if(outQuery[0] && strlen(outQuery) >= 2)
+		{
+			char sug[5][64];
+			int sc = YouTubeFetchSearchSuggestions(outQuery, sug, 5);
+			if(sc > 0)
+			{
+				if(WindowPrompt("Search Suggestion", sug[0], "Use Suggestion", "Keep Typed") == 1)
+					snprintf(outQuery, outCap, "%s", sug[0]);
+			}
+		}
 		return outQuery[0] != 0;
 	}
 	else if(act >= 10 && act < 16)
@@ -9001,6 +9220,8 @@ static void MenuSettingsVideos()
 	sprintf(options.name[i++], "Audio Delay");
 	sprintf(options.name[i++], "Auto-Resume");
 	sprintf(options.name[i++], "Auto-Play Next Video");
+	sprintf(options.name[i++], "Auto-Load Captions (CC)");
+	sprintf(options.name[i++], "Live Tunnel URL");
 	sprintf(options.name[i++], "Skip Backward");
 	sprintf(options.name[i++], "Skip Forward");
 	sprintf(options.name[i++], "Videos Folder");
@@ -9764,6 +9985,12 @@ static void MenuSettingsOnlineMedia()
 			case 14:
 				WiiSettings.ytAutoPlay = !WiiSettings.ytAutoPlay;
 				break;
+			case 15:
+				WiiSettings.ytCaptionsEnabled = !WiiSettings.ytCaptionsEnabled;
+				break;
+			case 16:
+				OnScreenKeyboard(WiiSettings.ytLiveUrl, sizeof(WiiSettings.ytLiveUrl));
+				break;
 		}
 
 		if(ret >= 0 || firstRun)
@@ -9822,6 +10049,8 @@ static void MenuSettingsOnlineMedia()
 			snprintf(options.value[12], 59, "%s", wt_accent_name());
 			sprintf(options.value[13], "%s", WiiSettings.ytSponsorBlock ? "On" : "Off");
 			sprintf(options.value[14], "%s", WiiSettings.ytAutoPlay ? "On" : "Off");
+			sprintf(options.value[15], "%s", WiiSettings.ytCaptionsEnabled ? "On" : "Off");
+			snprintf(options.value[16], 59, "%s", WiiSettings.ytLiveUrl);
 			optionBrowser.TriggerUpdate();
 		}
 
@@ -12734,11 +12963,28 @@ static void ShowVideoMoreDialog()
 	ccBg.SetScaleX(330.0f / 4.0f); ccBg.SetScaleY(40.0f / 4.0f);
 	GuiImage ccBgO(4, 4, (GXColor){90, 96, 112, 255});
 	ccBgO.SetScaleX(330.0f / 4.0f); ccBgO.SetScaleY(40.0f / 4.0f);
-	GuiText ccTxt("Load Captions (CC)", 16, (GXColor){255, 255, 255, 255});
-	GuiButton ccBtn(330, 40);
-	ccBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); ccBtn.SetPosition(0, y);
+	GuiText ccTxt("Captions (CC)", 14, (GXColor){255, 255, 255, 255});
+	ccBg.SetScaleX(106.0f / 4.0f); ccBgO.SetScaleX(106.0f / 4.0f);
+	GuiButton ccBtn(106, 40);
+	ccBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); ccBtn.SetPosition(-112, y);
 	ccBtn.SetImage(&ccBg); ccBtn.SetImageOver(&ccBgO); ccBtn.SetLabel(&ccTxt); ccBtn.SetTrigger(trigA);
 	dlg.Append(&ccBtn);
+	GuiImage chBg(4, 4, (GXColor){48, 52, 62, 255}); chBg.SetScaleX(106.0f / 4.0f); chBg.SetScaleY(40.0f / 4.0f);
+	GuiImage chBgO(4, 4, (GXColor){90, 96, 112, 255}); chBgO.SetScaleX(106.0f / 4.0f); chBgO.SetScaleY(40.0f / 4.0f);
+	GuiText chTxt("Chapters", 14, (GXColor){255, 255, 255, 255});
+	GuiButton chBtn(106, 40);
+	chBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); chBtn.SetPosition(0, y);
+	chBtn.SetImage(&chBg); chBtn.SetImageOver(&chBgO); chBtn.SetLabel(&chTxt); chBtn.SetTrigger(trigA);
+	dlg.Append(&chBtn);
+	char spdLbl[24];
+	snprintf(spdLbl, sizeof(spdLbl), "Spd %s", kWtSpeedLabels[g_wtSpeedIdx]);
+	GuiImage spBg(4, 4, wt_accent_color()); spBg.SetScaleX(106.0f / 4.0f); spBg.SetScaleY(40.0f / 4.0f);
+	GuiImage spBgO(4, 4, (GXColor){90, 110, 150, 255}); spBgO.SetScaleX(106.0f / 4.0f); spBgO.SetScaleY(40.0f / 4.0f);
+	GuiText spTxt(spdLbl, 14, (GXColor){255, 255, 255, 255});
+	GuiButton spBtn(106, 40);
+	spBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); spBtn.SetPosition(112, y);
+	spBtn.SetImage(&spBg); spBtn.SetImageOver(&spBgO); spBtn.SetLabel(&spTxt); spBtn.SetTrigger(trigA);
+	dlg.Append(&spBtn);
 	y += 50;
 
 	bool hasYtId = (strlen(YouTubeGetCurrentVideoId()) == 11);
@@ -12806,6 +13052,8 @@ static void ShowVideoMoreDialog()
 	{
 		usleep(THREAD_SLEEP);
 		if(ccBtn.GetState() == STATE_CLICKED) act = 6;
+		else if(chBtn.GetState() == STATE_CLICKED) act = 11;
+		else if(spBtn.GetState() == STATE_CLICKED) act = 12;
 		else if(hasYtId && descBtn.GetState() == STATE_CLICKED) act = 7;
 		else if(hasYtId && cmBtn.GetState() == STATE_CLICKED) act = 8;
 		else if(hasYtId && lkBtn.GetState() == STATE_CLICKED) act = 9;
@@ -12820,7 +13068,9 @@ static void ShowVideoMoreDialog()
 	mainWindow->Remove(&dlg);
 	ResumeGui();
 
-	if(act == 7) ShowVideoDescriptionDialog(YouTubeGetCurrentVideoId(), loadedFileDisplay);
+	if(act == 11) ShowChaptersDialog(YouTubeGetCurrentVideoId());
+	else if(act == 12) { g_wtSpeedIdx = (g_wtSpeedIdx + 1) % 5; wiiSetProperty(MP_CMD_SPEED_SET, kWtSpeeds[g_wtSpeedIdx]); }
+	else if(act == 7) ShowVideoDescriptionDialog(YouTubeGetCurrentVideoId(), loadedFileDisplay);
 	else if(act == 8) { if(!wasPaused && wiiIsPaused()) wiiPause(); ShowVideoCommentsDialog(YouTubeGetCurrentVideoId(), loadedFileDisplay); }
 	else if(act == 9) ShowVideoLikeAction(YouTubeGetCurrentVideoId());
 	else if(act == 10) ShowVideoCommentAction(YouTubeGetCurrentVideoId());
@@ -12886,6 +13136,19 @@ void MPlayerMenu()
 
 	int remoteTick = 0;
 	double lastRemotePos = -1.0;
+	int resumeTick = 0;
+	bool resumeChecked = false;
+	bool autoCcDone = false;
+	g_wtSpeedIdx = 1;
+	const char *initYtVid = YouTubeGetCurrentVideoId();
+	if(initYtVid && strlen(initYtVid) == 11)
+	{
+		strncpy(g_miniVidId, initYtVid, 15);
+		g_miniVidId[15] = 0;
+		strncpy(g_miniTitle, loadedFileDisplay, 127);
+		g_miniTitle[127] = 0;
+		g_miniActive = true;
+	}
 	char lastRemoteState[24] = {0};
 	const char *activeCode = YouTubeGetActiveRemoteCode();
 	/* Avoid blocking HTTPS TLS handshake at t=0.1s right as playback starts!
@@ -12932,6 +13195,31 @@ void MPlayerMenu()
 			}
 		}
 
+		/* v1.1.0-beta1: Auto-load Captions & Resume Watching */
+		if(!autoCcDone && WiiSettings.ytCaptionsEnabled && curYtVid && strlen(curYtVid) == 11 && wiiGetTimePos() > 2.0)
+		{
+			autoCcDone = true;
+			char cerr[96] = {0};
+			if(YouTubeFetchCaptionsVtt(curYtVid, "sd:/wiitube/captions.vtt", cerr, sizeof(cerr)))
+				wiiLoadSubtitles("sd:/wiitube/captions.vtt");
+		}
+		if(!resumeChecked && curYtVid && strlen(curYtVid) == 11 && wiiGetTimePos() > 1.0)
+		{
+			resumeChecked = true;
+			int rpos = YouTubeGetResumePos(curYtVid);
+			if(rpos > 15)
+			{
+				double tlen = wiiGetTimeLength();
+				if(tlen <= 0.0 || rpos < (int)tlen - 15)
+					wiiSeekPos(rpos);
+			}
+		}
+		if(curYtVid && strlen(curYtVid) == 11 && (++resumeTick % 20 == 0) && !wiiIsPaused())
+		{
+			int sp = (int)wiiGetTimePos();
+			if(sp > 15) YouTubeSaveResumePos(curYtVid, sp);
+		}
+
 		activeCode = YouTubeGetActiveRemoteCode();
 		if(activeCode && (++remoteTick >= 10) && (remoteTick % 10 == 0))
 		{
@@ -12960,6 +13248,18 @@ void MPlayerMenu()
 		}
 	}
 
+	{
+		const char *endYtVid = YouTubeGetCurrentVideoId();
+		if(endYtVid && strlen(endYtVid) == 11)
+		{
+			double tlen = wiiGetTimeLength();
+			double curEnd = lastRemotePos > 0.0 ? lastRemotePos : wiiGetTimePos();
+			if(tlen > 0.0 && curEnd + 15.0 >= tlen)
+				YouTubeSaveResumePos(endYtVid, 0);
+			else if(curEnd > 15.0)
+				YouTubeSaveResumePos(endYtVid, (int)curEnd);
+		}
+	}
 	if(activeCode)
 	{
 		double tlen = wiiGetTimeLength();

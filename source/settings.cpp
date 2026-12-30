@@ -395,6 +395,8 @@ prepareSettingsData ()
 	createXMLSetting("ytThemeAccent", "Theme Accent", toStr(WiiSettings.ytThemeAccent));
 	createXMLSetting("ytSponsorBlock", "SponsorBlock Auto-Skip", toStr(WiiSettings.ytSponsorBlock));
 	createXMLSetting("ytAutoPlay", "Auto-Play Next Video", toStr(WiiSettings.ytAutoPlay));
+	createXMLSetting("ytCaptionsEnabled", "Auto-Load Captions", toStr(WiiSettings.ytCaptionsEnabled));
+	createXMLSetting("ytLiveUrl", "Live Tunnel URL", WiiSettings.ytLiveUrl);
 	createXMLSetting("ytDiskCache", "USB/SD Temp Video Cache", toStr(WiiSettings.ytDiskCache));
 	createXMLSetting("ytUseProxy", "Use Proxy Server", toStr(WiiSettings.ytUseProxy));
 	createXMLSetting("ytProxyUrl", "Proxy Server URL", WiiSettings.ytProxyUrl);
@@ -821,6 +823,8 @@ void DefaultSettings ()
 	WiiSettings.ytThemeAccent = 0;
 	WiiSettings.ytSponsorBlock = 0;
 	WiiSettings.ytAutoPlay = 1;
+	WiiSettings.ytCaptionsEnabled = 0;
+	strcpy(WiiSettings.ytLiveUrl, "https://live.wiitube.org");
 	WiiSettings.ytDiskCache = 1;
 	WiiSettings.ytUseProxy = 1;
 	strcpy(WiiSettings.ytProxyUrl, "https://wiitube-proxy-production.up.railway.app");
@@ -997,6 +1001,8 @@ static void FixInvalidSettings()
 	if(WiiSettings.ytThemeAccent < 0 || WiiSettings.ytThemeAccent > 4) WiiSettings.ytThemeAccent = 0;
 	if(WiiSettings.ytSponsorBlock < 0 || WiiSettings.ytSponsorBlock > 1) WiiSettings.ytSponsorBlock = 0;
 	if(WiiSettings.ytAutoPlay < 0 || WiiSettings.ytAutoPlay > 1) WiiSettings.ytAutoPlay = 1;
+	if(WiiSettings.ytCaptionsEnabled < 0 || WiiSettings.ytCaptionsEnabled > 1) WiiSettings.ytCaptionsEnabled = 0;
+	if(!WiiSettings.ytLiveUrl[0]) strcpy(WiiSettings.ytLiveUrl, "https://live.wiitube.org");
 	if(WiiSettings.ytQuality < 0 || WiiSettings.ytQuality > 3)
 		WiiSettings.ytQuality = 2;
 
@@ -1349,6 +1355,8 @@ static bool LoadSettingsFile(char * filepath)
 	loadXMLSetting(&WiiSettings.ytThemeAccent, "ytThemeAccent");
 	loadXMLSetting(&WiiSettings.ytSponsorBlock, "ytSponsorBlock");
 	loadXMLSetting(&WiiSettings.ytAutoPlay, "ytAutoPlay");
+	loadXMLSetting(&WiiSettings.ytCaptionsEnabled, "ytCaptionsEnabled");
+	loadXMLSetting(WiiSettings.ytLiveUrl, "ytLiveUrl", sizeof(WiiSettings.ytLiveUrl));
 				loadXMLSetting(&WiiSettings.ytDiskCache, "ytDiskCache");
 				loadXMLSetting(&WiiSettings.ytUseProxy, "ytUseProxy");
 				loadXMLSetting(WiiSettings.ytProxyUrl, "ytProxyUrl", sizeof(WiiSettings.ytProxyUrl));

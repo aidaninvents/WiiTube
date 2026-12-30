@@ -201,4 +201,28 @@ bool YouTubeOAuthDeleteComment(const char *commentId, char *outErr, size_t errCa
 bool YouTubeOAuthSubscribe(const char *channelId, char *outErr, size_t errCap);
 int  YouTubeOAuthGetSubscriptionsFeed(YTVideoCard *out, int max_out);
 
+/* v1.1.0-beta1 features */
+struct YTChapter {
+    int seconds;
+    char title[64];
+};
+struct YTBackendHealth {
+    bool railwayOk;
+    bool riitubeOk;
+    bool liveOk;
+};
+int  YouTubeParseChapters(const char *desc, YTChapter *out, int max_out);
+void YouTubeSaveResumePos(const char *videoId, int seconds);
+int  YouTubeGetResumePos(const char *videoId);
+bool YouTubeOAuthCreatePlaylist(const char *title, char *outId, size_t idCap, char *outErr, size_t errCap);
+bool YouTubeOAuthRenamePlaylist(const char *playlistId, const char *newTitle, char *outErr, size_t errCap);
+bool YouTubeOAuthDeletePlaylist(const char *playlistId, char *outErr, size_t errCap);
+bool YouTubeOAuthRemoveFromPlaylist(const char *playlistItemId, char *outErr, size_t errCap);
+bool YouTubeOAuthRateComment(const char *commentId, bool like, char *outErr, size_t errCap);
+int  YouTubeFetchSearchSuggestions(const char *query, char out[][64], int max_out);
+void YouTubeCheckBackendHealth(YTBackendHealth *out);
+void YouTubeSaveCardsCache(const char *tag, const YTVideoCard *cards, int count);
+int  YouTubeLoadCardsCache(const char *tag, YTVideoCard *out, int max_out);
+const char *YouTubeGetLiveBaseUrl();
+
 #endif /* _YOUTUBE_H_ */

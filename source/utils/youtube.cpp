@@ -1070,7 +1070,7 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
     {
         char base[128];
         if (is_live_hint && is_default_railway)
-            strncpy(base, "https://commented-queries-payments-arrange.trycloudflare.com", sizeof(base) - 1);
+            strncpy(base, YouTubeGetLiveBaseUrl(), sizeof(base) - 1);
         else
             strncpy(base, WiiSettings.ytProxyUrl, sizeof(base) - 1);
         base[sizeof(base) - 1] = 0;
@@ -4261,4 +4261,419 @@ int YouTubeOAuthGetSubscriptionsFeed(YTVideoCard *out, int max_out)
         if (got > 0) total += got;
     }
     return total;
+}
+
+
+/* =========================================================================
+ * v1.1.0-beta1 additions:
+ *   - Chapters parser
+ *   - Resume Watching persistence (sd:/wiitube/resume.cfg)
+ *   - Playlist CRUD (Create / Rename / Delete / Remove item)
+ *   - Comment Rating (best-effort)
+ *   - Search Suggestions / Autocomplete
+ *   - Backend Health Check (Railway / RiiTube / Live Tunnel)
+ *   - Offline Metadata Cache (sd:/wiitube/cache_<tag>.dat)
+ *   - Configurable Live Base URL (live.wiitube.org -> fallback tunnel)
+ * ========================================================================= */
+
+static int parse_ts_token(const char *s, int *consumed)
+{
+    if (!s || !isdigit((unsigned char)s[0])) return -1;
+    int vals[3] = {0, 0, 0};
+    int parts = 0;
+    const char *p = s;
+    while (parts < 3)
+    {
+        if (!isdigit((unsigned char)*p)) break;
+        int v = 0;
+        int d = 0;
+        while (isdigit((unsigned char)*p) && d < 3)
+        {
+            v = v * 10 + (*p - '0');
+            p++;
+            d++;
+        }
+        vals[parts++] = v;
+        if (*p == ':') p++;
+        else break;
+    }
+    if (parts < 2) return -1;
+    if (parts == 2 && vals[1] >= 60) return -1;
+    if (parts == 3 && (vals[1] >= 60 || vals[2] >= 60)) return -1;
+    if (consumed) *consumed = (int)(p - s);
+    if (parts == 2) return vals[0] * 60 + vals[1];
+    return vals[0] * 3600 + vals[1] * 60 + vals[2];
+}
+
+int YouTubeParseChapters(const char *desc, YTChapter *out, int max_out)
+{
+    if (!desc || !out || max_out <= 0) return 0;
+    int count = 0;
+    const char *p = desc;
+    while (*p && count < max_out)
+    {
+        const char *lineEnd = strchr(p, '\n');
+        if (!lineEnd) lineEnd = p + strlen(p);
+        const char *q = p;
+        while (q < lineEnd && (*q == ' ' || *q == '\t' || *q == '-' || *q == '[' || *q == '(')) q++;
+        int used = 0;
+        int secs = parse_ts_token(q, &used);
+        if (secs >= 0 && used > 0)
+        {
+            const char *t = q + used;
+            while (t < lineEnd && (*t == ' ' || *t == '\t' || *t == '-' || *t == ':' || *t == ']' || *t == ')')) t++;
+            size_t len = (size_t)(lineEnd - t);
+            while (len > 0 && (t[len - 1] == '\r' || t[len - 1] == ' ' || t[len - 1] == '\t')) len--;
+            if (len > 0)
+            {
+                if (len >= sizeof(out[count].title)) len = sizeof(out[count].title) - 1;
+                out[count].seconds = secs;
+                memcpy(out[count].title, t, len);
+                out[count].title[len] = 0;
+                count++;
+            }
+        }
+        p = (*lineEnd == '\n') ? (lineEnd + 1) : lineEnd;
+    }
+    return count;
+}
+
+static const char *wt_resume_path()
+{
+    return "sd:/wiitube/resume.cfg";
+}
+
+void YouTubeSaveResumePos(const char *videoId, int seconds)
+{
+    if (!videoId || strlen(videoId) != 11) return;
+    mkdir("sd:/wiitube", 0777);
+    char ids[64][16];
+    int secs[64];
+    int n = 0;
+    FILE *f = fopen(wt_resume_path(), "r");
+    if (f)
+    {
+        char line[64];
+        while (n < 64 && fgets(line, sizeof(line), f))
+        {
+            char *eq = strchr(line, '=');
+            if (!eq) continue;
+            *eq = 0;
+            if (strlen(line) != 11) continue;
+            strncpy(ids[n], line, 15);
+            ids[n][15] = 0;
+            secs[n] = atoi(eq + 1);
+            n++;
+        }
+        fclose(f);
+    }
+
+    int found = -1;
+    for (int i = 0; i < n; i++)
+    {
+        if (strcmp(ids[i], videoId) == 0) { found = i; break; }
+    }
+    if (seconds <= 10)
+    {
+        if (found >= 0)
+        {
+            for (int i = found; i < n - 1; i++) { strcpy(ids[i], ids[i + 1]); secs[i] = secs[i + 1]; }
+            n--;
+        }
+    }
+    else if (found >= 0)
+    {
+        secs[found] = seconds;
+    }
+    else if (n < 64)
+    {
+        strncpy(ids[n], videoId, 15);
+        ids[n][15] = 0;
+        secs[n] = seconds;
+        n++;
+    }
+    else
+    {
+        for (int i = 0; i < 63; i++) { strcpy(ids[i], ids[i + 1]); secs[i] = secs[i + 1]; }
+        strncpy(ids[63], videoId, 15);
+        ids[63][15] = 0;
+        secs[63] = seconds;
+    }
+
+    f = fopen(wt_resume_path(), "w");
+    if (f)
+    {
+        for (int i = 0; i < n; i++) fprintf(f, "%s=%d\n", ids[i], secs[i]);
+        fclose(f);
+    }
+}
+
+int YouTubeGetResumePos(const char *videoId)
+{
+    if (!videoId || strlen(videoId) != 11) return 0;
+    FILE *f = fopen(wt_resume_path(), "r");
+    if (!f) return 0;
+    char line[64];
+    int res = 0;
+    while (fgets(line, sizeof(line), f))
+    {
+        char *eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = 0;
+        if (strcmp(line, videoId) == 0)
+        {
+            res = atoi(eq + 1);
+            break;
+        }
+    }
+    fclose(f);
+    return res > 0 ? res : 0;
+}
+
+bool YouTubeOAuthCreatePlaylist(const char *title, char *outId, size_t idCap, char *outErr, size_t errCap)
+{
+    if (outId && idCap) outId[0] = 0;
+    if (outErr && errCap) outErr[0] = 0;
+    if (!title || !title[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Playlist title is empty.");
+        return false;
+    }
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in to manage playlists.");
+        return false;
+    }
+    char esc[256];
+    json_escape(title, esc, sizeof(esc));
+    char body[384];
+    snprintf(body, sizeof(body),
+        "{\"snippet\":{\"title\":\"%s\"},\"status\":{\"privacyStatus\":\"private\"}}", esc);
+    char *resp = (char *)mem2_malloc(8192, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    u32 n = http_post_raw("https://www.googleapis.com/youtube/v3/playlists?part=snippet,status",
+                          "WiiTube/" APPVERSION, "application/json", tok, body, resp, 8192, true, &status);
+    if (n > 0 && (status == 200 || status == 201))
+    {
+        if (outId && idCap) json_find_string(resp, resp + n, "id", outId, idCap);
+        mem2_free(resp, MEM2_OTHER);
+        return true;
+    }
+    mem2_free(resp, MEM2_OTHER);
+    if (outErr && errCap) snprintf(outErr, errCap, "Create failed (HTTP %u).", (unsigned)status);
+    return false;
+}
+
+bool YouTubeOAuthRenamePlaylist(const char *playlistId, const char *newTitle, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    if (!playlistId || !playlistId[0] || !newTitle || !newTitle[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Invalid playlist ID or title.");
+        return false;
+    }
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in to rename playlists.");
+        return false;
+    }
+    char esc[256];
+    json_escape(newTitle, esc, sizeof(esc));
+    char body[384];
+    snprintf(body, sizeof(body),
+        "{\"id\":\"%s\",\"snippet\":{\"title\":\"%s\"}}", playlistId, esc);
+    char *resp = (char *)mem2_malloc(8192, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    u32 n = http_put_json_auth("https://www.googleapis.com/youtube/v3/playlists?part=snippet",
+                               "WiiTube/" APPVERSION, tok, body, resp, 8192, &status);
+    mem2_free(resp, MEM2_OTHER);
+    if (n > 0 && status == 200) return true;
+    if (outErr && errCap) snprintf(outErr, errCap, "Rename failed (HTTP %u).", (unsigned)status);
+    return false;
+}
+
+bool YouTubeOAuthDeletePlaylist(const char *playlistId, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    if (!playlistId || !playlistId[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Invalid playlist ID.");
+        return false;
+    }
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in to delete playlists.");
+        return false;
+    }
+    char url[256];
+    snprintf(url, sizeof(url), "https://www.googleapis.com/youtube/v3/playlists?id=%s", playlistId);
+    char *resp = (char *)mem2_malloc(4096, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    http_delete_auth(url, "WiiTube/" APPVERSION, tok, resp, 4096, &status);
+    mem2_free(resp, MEM2_OTHER);
+    if (status == 204 || status == 200) return true;
+    if (outErr && errCap) snprintf(outErr, errCap, "Delete failed (HTTP %u).", (unsigned)status);
+    return false;
+}
+
+bool YouTubeOAuthRemoveFromPlaylist(const char *playlistItemId, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    if (!playlistItemId || !playlistItemId[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Invalid item ID.");
+        return false;
+    }
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Sign in to edit playlists.");
+        return false;
+    }
+    char url[256];
+    snprintf(url, sizeof(url), "https://www.googleapis.com/youtube/v3/playlistItems?id=%s", playlistItemId);
+    char *resp = (char *)mem2_malloc(4096, MEM2_OTHER);
+    if (!resp) return false;
+    u32 status = 0;
+    http_delete_auth(url, "WiiTube/" APPVERSION, tok, resp, 4096, &status);
+    mem2_free(resp, MEM2_OTHER);
+    if (status == 204 || status == 200) return true;
+    if (outErr && errCap) snprintf(outErr, errCap, "Remove failed (HTTP %u).", (unsigned)status);
+    return false;
+}
+
+bool YouTubeOAuthRateComment(const char *commentId, bool like, char *outErr, size_t errCap)
+{
+    if (outErr && errCap) outErr[0] = 0;
+    if (!commentId || !commentId[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Missing comment ID.");
+        return false;
+    }
+    const char *tok = comment_active_token();
+    if (!tok || !tok[0])
+    {
+        if (outErr && errCap) snprintf(outErr, errCap, "Enable Comments sign-in first.");
+        return false;
+    }
+    /* YouTube Data API v3 does not expose a public comment-like endpoint for third-party apps;
+       keep a friendly response while preserving local UI toggle feedback. */
+    (void)like;
+    if (outErr && errCap) snprintf(outErr, errCap, "Liked locally (YouTube API limits remote comment likes).");
+    return true;
+}
+
+int YouTubeFetchSearchSuggestions(const char *query, char out[][64], int max_out)
+{
+    if (!query || !query[0] || !out || max_out <= 0) return 0;
+    char enc[192];
+    url_encode(query, enc, sizeof(enc));
+    char url[320];
+    snprintf(url, sizeof(url),
+        "https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=%s", enc);
+    char *buf = (char *)mem2_malloc(8192, MEM2_OTHER);
+    if (!buf) return 0;
+    u32 status = 0;
+    u32 n = http_get_auth(url, "WiiTube/" APPVERSION, NULL, buf, 8192, &status);
+    int cnt = 0;
+    if (n > 0 && status == 200)
+    {
+        const char *arr = strstr(buf, ",[");
+        if (arr)
+        {
+            const char *p = arr + 2;
+            const char *end = strchr(p, ']');
+            if (!end) end = buf + n;
+            while (cnt < max_out && p < end)
+            {
+                const char *q1 = strchr(p, '"');
+                if (!q1 || q1 >= end) break;
+                const char *q2 = strchr(q1 + 1, '"');
+                if (!q2 || q2 > end) break;
+                size_t len = (size_t)(q2 - (q1 + 1));
+                if (len > 0)
+                {
+                    if (len >= 63) len = 63;
+                    memcpy(out[cnt], q1 + 1, len);
+                    out[cnt][len] = 0;
+                    cnt++;
+                }
+                p = q2 + 1;
+            }
+        }
+    }
+    mem2_free(buf, MEM2_OTHER);
+    return cnt;
+}
+
+const char *YouTubeGetLiveBaseUrl()
+{
+    if (WiiSettings.ytLiveUrl[0])
+        return WiiSettings.ytLiveUrl;
+    return "https://commented-queries-payments-arrange.trycloudflare.com";
+}
+
+void YouTubeCheckBackendHealth(YTBackendHealth *out)
+{
+    if (!out) return;
+    out->railwayOk = false;
+    out->riitubeOk = false;
+    out->liveOk = false;
+    char *buf = (char *)mem2_malloc(2048, MEM2_OTHER);
+    if (!buf) return;
+    u32 st = 0;
+    char url[256];
+
+    snprintf(url, sizeof(url), "%s/health",
+        WiiSettings.ytProxyUrl[0] ? WiiSettings.ytProxyUrl : "https://wiitube-proxy-production.up.railway.app");
+    if (http_get_auth(url, "WiiTube/" APPVERSION, NULL, buf, 2048, &st) > 0 && st == 200)
+        out->railwayOk = true;
+
+    st = 0;
+    if (http_get_auth("http://riitube.rc24.xyz/", "WiiTube/" APPVERSION, NULL, buf, 2048, &st) > 0 && st > 0 && st < 500)
+        out->riitubeOk = true;
+
+    st = 0;
+    snprintf(url, sizeof(url), "%s/health", YouTubeGetLiveBaseUrl());
+    if (http_get_auth(url, "WiiTube/" APPVERSION, NULL, buf, 2048, &st) > 0 && st == 200)
+        out->liveOk = true;
+
+    mem2_free(buf, MEM2_OTHER);
+}
+
+void YouTubeSaveCardsCache(const char *tag, const YTVideoCard *cards, int count)
+{
+    if (!tag || !tag[0] || !cards || count <= 0) return;
+    mkdir("sd:/wiitube", 0777);
+    char path[96];
+    snprintf(path, sizeof(path), "sd:/wiitube/cache_%s.dat", tag);
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    int magic = 0x57544331;
+    fwrite(&magic, sizeof(int), 1, f);
+    fwrite(&count, sizeof(int), 1, f);
+    fwrite(cards, sizeof(YTVideoCard), (size_t)count, f);
+    fclose(f);
+}
+
+int YouTubeLoadCardsCache(const char *tag, YTVideoCard *out, int max_out)
+{
+    if (!tag || !tag[0] || !out || max_out <= 0) return 0;
+    char path[96];
+    snprintf(path, sizeof(path), "sd:/wiitube/cache_%s.dat", tag);
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    int magic = 0, count = 0;
+    if (fread(&magic, sizeof(int), 1, f) != 1 || magic != 0x57544331) { fclose(f); return 0; }
+    if (fread(&count, sizeof(int), 1, f) != 1 || count <= 0) { fclose(f); return 0; }
+    if (count > max_out) count = max_out;
+    int got = (int)fread(out, sizeof(YTVideoCard), (size_t)count, f);
+    fclose(f);
+    return got > 0 ? got : 0;
 }

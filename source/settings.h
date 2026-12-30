@@ -193,6 +193,8 @@ struct SWiiSettings {
 	int 	ytThemeAccent;
 	int 	ytSponsorBlock;
 	int 	ytAutoPlay;
+	int 	ytCaptionsEnabled;
+	char	ytLiveUrl[128];
 	int 	ytDiskCache;
 	int 	ytUseProxy;
 	char	ytProxyUrl[128];
