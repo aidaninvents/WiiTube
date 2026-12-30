@@ -5925,6 +5925,8 @@ void wiiSetVolume(int vol)
 #endif
 }
 
+void wiiSetProperty(int command, float value);
+void wiiSetSpeed(float speed) { wiiSetProperty(MP_CMD_SPEED_SET, speed); }
 void wiiSetProperty(int command, float value)
 {
 	static float current_audio_delay = 0;
@@ -5951,6 +5953,8 @@ void wiiSetProperty(int command, float value)
 			cmd->name = strdup("sub"); break;
 		case MP_CMD_SUB_STEP:
 			cmd->name = strdup("sub_step"); break;
+		case MP_CMD_SPEED_SET:
+			cmd->name = strdup("speed_set"); break;
 	}
 
 	switch(command)

@@ -13069,7 +13069,7 @@ static void ShowVideoMoreDialog()
 	ResumeGui();
 
 	if(act == 11) ShowChaptersDialog(YouTubeGetCurrentVideoId());
-	else if(act == 12) { g_wtSpeedIdx = (g_wtSpeedIdx + 1) % 5; wiiSetProperty(MP_CMD_SPEED_SET, kWtSpeeds[g_wtSpeedIdx]); }
+	else if(act == 12) { g_wtSpeedIdx = (g_wtSpeedIdx + 1) % 5; wiiSetSpeed(kWtSpeeds[g_wtSpeedIdx]); }
 	else if(act == 7) ShowVideoDescriptionDialog(YouTubeGetCurrentVideoId(), loadedFileDisplay);
 	else if(act == 8) { if(!wasPaused && wiiIsPaused()) wiiPause(); ShowVideoCommentsDialog(YouTubeGetCurrentVideoId(), loadedFileDisplay); }
 	else if(act == 9) ShowVideoLikeAction(YouTubeGetCurrentVideoId());

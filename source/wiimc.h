@@ -134,6 +134,7 @@ void wiiSetOnlineCacheFill(int fill);
 void wiiSetAutoResume(int enable);
 void wiiSetVolume(int vol);
 void wiiSetProperty(int cmd, float val);
+void wiiSetSpeed(float speed);
 void wiiSetCodepage(char *cp);
 void wiiSetAudioLanguage(char *lang);
 void wiiSetSubtitleLanguage(char *lang);
