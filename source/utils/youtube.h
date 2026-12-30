@@ -199,5 +199,6 @@ bool YouTubeOAuthEditComment(const char *commentId, const char *newText, char *o
 bool YouTubeOAuthReplyComment(const char *parentId, const char *text, char *outErr, size_t errCap);
 bool YouTubeOAuthDeleteComment(const char *commentId, char *outErr, size_t errCap);
 bool YouTubeOAuthSubscribe(const char *channelId, char *outErr, size_t errCap);
+int  YouTubeOAuthGetSubscriptionsFeed(YTVideoCard *out, int max_out);
 
 #endif /* _YOUTUBE_H_ */

@@ -4215,3 +4215,50 @@ bool YouTubeOAuthSubscribe(const char *channelId, char *outErr, size_t errCap)
     if (outErr && errCap) snprintf(outErr, errCap, "Subscribe failed (HTTP %u).", (unsigned)status);
     return false;
 }
+
+int YouTubeOAuthGetSubscriptionsFeed(YTVideoCard *out, int max_out)
+{
+    if (!out || max_out <= 0) return 0;
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0]) return 0;
+
+    char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
+    if (!resp) return 0;
+    u32 status = 0;
+    u32 n = http_get_auth(
+        "https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&maxResults=8",
+        "WiiTube/" APPVERSION, tok, resp, 65536, &status);
+    if (n == 0 || status != 200)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return 0;
+    }
+
+    char chIds[8][32];
+    char chNames[8][64];
+    int chCount = 0;
+    const char *p = resp;
+    const char *end = resp + n;
+    while (chCount < 8 && (p = strstr(p, "\"resourceId\"")) != NULL && p < end)
+    {
+        const char *next = strstr(p + 12, "\"resourceId\"");
+        const char *iend = next ? next : end;
+        memset(chIds[chCount], 0, sizeof(chIds[0]));
+        memset(chNames[chCount], 0, sizeof(chNames[0]));
+        json_find_string(p, iend, "channelId", chIds[chCount], sizeof(chIds[0]));
+        if (chIds[chCount][0]) chCount++;
+        p = iend;
+    }
+    mem2_free(resp, MEM2_OTHER);
+
+    int total = 0;
+    for (int i = 0; i < chCount && total < max_out; i++)
+    {
+        YTChannelInfo dummy;
+        memset(&dummy, 0, sizeof(dummy));
+        int want = (max_out - total > 3) ? 3 : (max_out - total);
+        int got = YouTubeGetChannelTabCards(&dummy, chIds[i], 1, out + total, want);
+        if (got > 0) total += got;
+    }
+    return total;
+}

@@ -4690,6 +4690,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 	}
 
 	int scrollIdx = 0;
+	bool liveChatMode = false;
 	u64 lastPollMs = ticks_to_millisecs(gettime());
 	bool done = false;
 
@@ -4714,7 +4715,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 		dlg.Append(&divLine);
 
 		char hdrStr[64];
-		snprintf(hdrStr, sizeof(hdrStr), "Comments (%d)", cnt);
+		snprintf(hdrStr, sizeof(hdrStr), liveChatMode ? "Live Chat (%d)" : "Comments (%d)", cnt);
 		GuiText hdr(hdrStr, 16, (GXColor){255, 255, 255, 255});
 		hdr.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 		hdr.SetPosition(paneX + 10, 12);
@@ -4868,7 +4869,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 			else if(dlBtn.GetState() == STATE_CLICKED) act = 9;
 			else if(topBtn.GetState() == STATE_CLICKED) act = 6;
 			else if(refBtn.GetState() == STATE_CLICKED) act = 5;
-			else if(ticks_to_millisecs(gettime()) - lastPollMs > 12000)
+			else if(ticks_to_millisecs(gettime()) - lastPollMs > (liveChatMode ? 6000 : 12000))
 			{
 				lastPollMs = ticks_to_millisecs(gettime());
 				act = 5;
@@ -4888,7 +4889,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 		if(act == 1) done = true;
 		else if(act == 2) { if(scrollIdx > 0) scrollIdx--; }
 		else if(act == 3) { if(scrollIdx + 1 < cnt) scrollIdx++; }
-		else if(act == 6) scrollIdx = 0;
+		else if(act == 6) { scrollIdx = 0; liveChatMode = !liveChatMode; }
 		else if(act == 4)
 		{
 			if(!YouTubeCommentAuthReady())
@@ -5265,6 +5266,12 @@ static const char *wt_accent_name()
 
 static void ShowHistoryManagerDialog();
 
+static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHeader,
+                                YTVideoCard *cards, int count,
+                                char *outVid, size_t outVidCap,
+                                char *outTitle, size_t outTitleCap,
+                                int activeTab, int *outTab);
+
 static void ShowWiiTubeHubDialog()
 {
 	bool done = false;
@@ -5301,9 +5308,9 @@ static void ShowWiiTubeHubDialog()
 		snprintf(thLbl, sizeof(thLbl), "Theme Accent: %s", wt_accent_name());
 		const char *labels[4] = {
 			thLbl,
+			"Subscriptions Feed",
 			"Watch & Search History",
-			"Enable Direct Commenting",
-			"About Wii Tube 1.0.7"
+			"Enable Direct Commenting"
 		};
 
 		GuiButton *btns[4]; GuiImage *bgs[4]; GuiImage *bgOs[4]; GuiText *txts[4];
@@ -5343,18 +5350,25 @@ static void ShowWiiTubeHubDialog()
 
 		if(act == 9) done = true;
 		else if(act == 1) WiiSettings.ytThemeAccent = (WiiSettings.ytThemeAccent + 1) % 5;
-		else if(act == 2) ShowHistoryManagerDialog();
-		else if(act == 3) ShowForceSslAuthDialog();
-		else if(act == 4)
+		else if(act == 2)
 		{
-			const char *proxy = (WiiSettings.ytProxyUrl[0]) ? WiiSettings.ytProxyUrl : "railway-default";
-			char msg[320];
-			snprintf(msg, sizeof(msg),
-				"Wii Tube %s\nAccent: %s\nOAuth: %s\nProxy: %.48s\n\n1.0.7 Series Beta Preview",
-				APPVERSION, wt_accent_name(),
-				YouTubeOAuthIsSignedIn() ? "Signed In" : "Signed Out", proxy);
-			InfoPrompt("About Wii Tube 1.0.7", msg);
+			if(!YouTubeOAuthIsSignedIn()) ErrorPrompt("Sign in to view your Subscriptions feed.");
+			else
+			{
+				ShowAction("Loading Subscriptions...");
+				YTVideoCard scards[18];
+				int scnt = YouTubeOAuthGetSubscriptionsFeed(scards, 18);
+				CancelAction();
+				if(scnt > 0)
+				{
+					char svid[32] = {0}, stitle[128] = {0};
+					ShowYouTubeCardGrid("Subscriptions", NULL, scards, scnt, svid, sizeof(svid), stitle, sizeof(stitle), 0, NULL);
+				}
+				else ErrorPrompt("No subscription uploads found.");
+			}
 		}
+		else if(act == 3) ShowHistoryManagerDialog();
+		else if(act == 4) ShowForceSslAuthDialog();
 	}
 }
 
@@ -5991,7 +6005,7 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
 			gridWin.Append(bioBtn);
 			if(chHeader->channelId[0])
 			{
-				subBg = new GuiImage(4, 4, (GXColor){196, 34, 34, 255});
+				subBg = new GuiImage(4, 4, wt_accent_color());
 				subBg->SetScaleX(88.0f / 4.0f); subBg->SetScaleY(22.0f / 4.0f);
 				subBgO = new GuiImage(4, 4, (GXColor){232, 62, 62, 255});
 				subBgO->SetScaleX(88.0f / 4.0f); subBgO->SetScaleY(22.0f / 4.0f);
@@ -12887,6 +12901,37 @@ void MPlayerMenu()
 			if(controlledbygui != 0) break;
 		}
 		usleep(500000);
+
+		/* SponsorBlock auto-skip hook (controlled by Settings -> SponsorBlock Auto-Skip) */
+		static char sbLoadedVid[16] = {0};
+		static YTSponsorSegment sbSegs[8];
+		static bool sbSkipped[8] = {false};
+		static int sbCount = 0;
+		const char *curYtVid = YouTubeGetCurrentVideoId();
+		if(WiiSettings.ytSponsorBlock && curYtVid && strlen(curYtVid) == 11)
+		{
+			if(strcmp(sbLoadedVid, curYtVid) != 0)
+			{
+				strncpy(sbLoadedVid, curYtVid, 15);
+				sbLoadedVid[15] = 0;
+				memset(sbSkipped, 0, sizeof(sbSkipped));
+				sbCount = YouTubeFetchSponsorBlock(curYtVid, sbSegs, 8);
+			}
+			if(sbCount > 0 && !wiiIsPaused())
+			{
+				double curSbPos = wiiGetTimePos();
+				for(int si = 0; si < sbCount; si++)
+				{
+					if(!sbSkipped[si] && curSbPos >= (double)sbSegs[si].start && curSbPos < (double)sbSegs[si].end - 1.0)
+					{
+						sbSkipped[si] = true;
+						wiiSeekPos((int)sbSegs[si].end + 1);
+						break;
+					}
+				}
+			}
+		}
+
 		activeCode = YouTubeGetActiveRemoteCode();
 		if(activeCode && (++remoteTick >= 10) && (remoteTick % 10 == 0))
 		{
