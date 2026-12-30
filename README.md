@@ -39,7 +39,7 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 
 ## How to Sign In & Comment (No `oauth.cfg` Needed!)
 
-1. Open **Wii Tube v1.0.7** on your Wii or Dolphin.
+1. Open **Wii Tube v1.0.8** on your Wii or Dolphin.
 2. Click the **Account / Profile** icon in the top-right corner (or **Comment → Enable Comments** on any video).
 3. Your Wii displays a **6-letter pairing code** and link:
    `https://wiitube-proxy-production.up.railway.app/oauth/start?code=XXXXXX`
