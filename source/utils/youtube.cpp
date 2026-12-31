@@ -13,6 +13,28 @@
 #include <unistd.h>
 #include <dirent.h>
 #include <sys/stat.h>
+#include <sys/iosupport.h>
+
+/* Real-Wii crash fix (v1.1.2): newlib mkdir() does devoptab_list[FindDevice(path)]->mkdir_r
+ * without checking for FindDevice() == -1, causing a DSI NULL deref (DAR=0x34) when "sd:"
+ * is not mounted (WiiMC mounts SD as "sd1:"). */
+static int wt_safe_mkdir(const char *path)
+{
+    if (!path || !path[0]) return -1;
+    int dev = FindDevice(path);
+    if (dev < 0 || !devoptab_list[dev] || !devoptab_list[dev]->mkdir_r)
+        return -1;
+    return mkdir(path, 0777);
+}
+
+static const char *wt_wiitube_dir()
+{
+    if (FindDevice("sd1:/") >= 0) return "sd1:/wiitube";
+    if (FindDevice("sd:/") >= 0) return "sd:/wiitube";
+    if (FindDevice("usb1:/") >= 0) return "usb1:/wiitube";
+    return NULL;
+}
+
 #include <gccore.h>
 #include <ogc/lwp_watchdog.h>
 
@@ -1669,7 +1691,7 @@ bool YouTubeDownloadUpdate(const char *zip_url, char *err_out, size_t err_cap)
     snprintf(new_dir, sizeof(new_dir), "%s/wiitube_new", apps_dir);
     snprintf(old_dir, sizeof(old_dir), "%s/wiitube_old", apps_dir);
     remove_dir_flat(new_dir);
-    mkdir(new_dir, 0777);
+    wt_safe_mkdir(new_dir);
 
     ShowAction("Extracting update...");
     unzFile uf = unzOpen(zip_path);
@@ -3316,7 +3338,7 @@ static void yt_history_path(const char *filename, char *out, size_t cap)
 static void yt_history_prepend_line(const char *filename, const char *line, int max_keep)
 {
     if (!line || !line[0]) return;
-    mkdir("sd:/wiitube", 0777);
+    wt_safe_mkdir("sd:/wiitube");
     char path[128];
     yt_history_path(filename, path, sizeof(path));
 
@@ -3537,7 +3559,7 @@ bool YouTubeInstallChannelInstaller(char *out_dir, size_t out_dir_cap, char *err
 
     char dest_dir[220];
     snprintf(dest_dir, sizeof(dest_dir), "%s/wiitube_channel_installer", apps_dir);
-    mkdir(dest_dir, 0777);
+    wt_safe_mkdir(dest_dir);
 
     ShowAction("Extracting Channel Installer...");
     unzFile uf = unzOpen(zip_path);
@@ -3647,21 +3669,21 @@ bool YouTubeFetchCaptionsVtt(const char *videoId, const char *outPath, char *err
         return false;
     }
 
-    mkdir("sd:/wiitube", 0777);
+    wt_safe_mkdir("sd:/wiitube");
     FILE *fp = fopen(outPath, "wb");
     if (!fp)
     {
-        mkdir("sd:/apps/wiitube", 0777);
+        wt_safe_mkdir("sd:/apps/wiitube");
         fp = fopen("sd:/apps/wiitube/captions.srt", "wb");
     }
     if (!fp)
     {
-        mkdir("sd1:/wiitube", 0777);
+        wt_safe_mkdir("sd1:/wiitube");
         fp = fopen("sd1:/wiitube/captions.srt", "wb");
     }
     if (!fp)
     {
-        mkdir("usb1:/wiitube", 0777);
+        wt_safe_mkdir("usb1:/wiitube");
         fp = fopen("usb1:/wiitube/captions.srt", "wb");
     }
     if (!fp)
@@ -4596,13 +4618,18 @@ int YouTubeParseChapters(const char *desc, YTChapter *out, int max_out)
 
 static const char *wt_resume_path()
 {
+    const char *d = wt_wiitube_dir();
+    if (d && d[0] == 's' && d[2] == '1') return "sd1:/wiitube/resume.cfg";
+    if (d && d[0] == 'u') return "usb1:/wiitube/resume.cfg";
     return "sd:/wiitube/resume.cfg";
 }
 
 void YouTubeSaveResumePos(const char *videoId, int seconds)
 {
     if (!videoId || strlen(videoId) != 11) return;
-    mkdir("sd:/wiitube", 0777);
+    const char *dir = wt_wiitube_dir();
+    if (!dir) return;
+    wt_safe_mkdir(dir);
     char ids[64][16];
     int secs[64];
     int n = 0;
@@ -4906,9 +4933,11 @@ void YouTubeCheckBackendHealth(YTBackendHealth *out)
 void YouTubeSaveCardsCache(const char *tag, const YTVideoCard *cards, int count)
 {
     if (!tag || !tag[0] || !cards || count <= 0) return;
-    mkdir("sd:/wiitube", 0777);
+    const char *dir = wt_wiitube_dir();
+    if (!dir) return;
+    wt_safe_mkdir(dir);
     char path[96];
-    snprintf(path, sizeof(path), "sd:/wiitube/cache_%s.dat", tag);
+    snprintf(path, sizeof(path), "%s/cache_%s.dat", dir, tag);
     FILE *f = fopen(path, "wb");
     if (!f) return;
     int magic = 0x57544331;
@@ -4921,8 +4950,10 @@ void YouTubeSaveCardsCache(const char *tag, const YTVideoCard *cards, int count)
 int YouTubeLoadCardsCache(const char *tag, YTVideoCard *out, int max_out)
 {
     if (!tag || !tag[0] || !out || max_out <= 0) return 0;
+    const char *dir = wt_wiitube_dir();
+    if (!dir) return 0;
     char path[96];
-    snprintf(path, sizeof(path), "sd:/wiitube/cache_%s.dat", tag);
+    snprintf(path, sizeof(path), "%s/cache_%s.dat", dir, tag);
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
     int magic = 0, count = 0;

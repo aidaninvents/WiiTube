@@ -12,6 +12,7 @@
 #include <ogc/conf.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <sys/iosupport.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -3804,7 +3805,7 @@ static int LoadNewFile()
 				strcpy(saveDir + plen, "/wiitube");
 			}
 			else strcpy(saveDir, "sd:/wiitube");
-			mkdir(saveDir, 0777);
+			{ int _md = FindDevice(saveDir); if (_md >= 0 && devoptab_list[_md] && devoptab_list[_md]->mkdir_r) mkdir(saveDir, 0777); }
 			char tmpPath[300];
 			snprintf(tmpPath, sizeof(tmpPath), "%s/tmp_play.mp4", saveDir);
 			remove(tmpPath);
