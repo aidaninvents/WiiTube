@@ -13874,6 +13874,10 @@ static void ShowVideoMoreDialog()
 		return;
 	}
 
+	SuspendGui();
+	mainWindow->SetVisible(false);
+	mainWindow->SetState(STATE_DISABLED);
+	ResumeGui();
 	if(!wasPaused && controlledbygui == 0 && wiiIsPaused()) wiiPause();
 }
 
@@ -13942,6 +13946,17 @@ void MPlayerMenu()
 			for(int wp = 0; wp < 4; wp++)
 			{
 				u32 wd = userInput[wp].wpad ? userInput[wp].wpad->btns_d : 0;
+				u16 pd = userInput[wp].pad.btns_d;
+				if((wd & WPAD_BUTTON_B) || (pd & PAD_BUTTON_B))
+				{
+					if(mainWindow->IsVisible())
+					{
+						SuspendGui();
+						mainWindow->SetVisible(false);
+						mainWindow->SetState(STATE_DISABLED);
+						ResumeGui();
+					}
+				}
 				if((wd & WPAD_BUTTON_1) && g_wtQueueIdx > 0)
 				{
 					strncpy(g_wtAutoNextVid, g_wtQueueIds[g_wtQueueIdx - 1], 15); g_wtAutoNextVid[15] = 0;
