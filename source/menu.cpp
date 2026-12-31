@@ -3949,43 +3949,61 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount
 		bg.SetScaleY((float)paneH / 4.0f);
 		sw.Append(&bg);
 
-		GuiText hdr("Shorts", 22, (GXColor){255, 255, 255, 255});
-		hdr.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-		hdr.SetPosition(16, 10);
+		GuiImage redDot(4, 4, (GXColor){230, 32, 32, 255});
+		redDot.SetAlignment(ALIGN_LEFT, ALIGN_TOP); redDot.SetPosition(16, 14);
+		redDot.SetScaleX(10.0f / 4.0f); redDot.SetScaleY(16.0f / 4.0f);
+		sw.Append(&redDot);
+		GuiText hdr("Shorts", 20, (GXColor){255, 255, 255, 255});
+		hdr.SetAlignment(ALIGN_LEFT, ALIGN_TOP); hdr.SetPosition(34, 10);
 		sw.Append(&hdr);
 
-		/* Center card preview */
-		int cardW = paneW - 156;
-		int cardX = 28;
-		GuiImage cardFrame(4, 4, (GXColor){28, 28, 28, 255});
+		/* Authentic centered 9:16 vertical YouTube Shorts player card */
+		int cardW = 204;
+		int cardH = 342;
+		int cardX = (paneW - cardW) / 2 - 22;
+		int cardY = 12;
+		GuiImage cardFrame(4, 4, (GXColor){20, 20, 24, 255});
 		cardFrame.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-		cardFrame.SetPosition(cardX, 44);
+		cardFrame.SetPosition(cardX, cardY);
 		cardFrame.SetScaleX((float)cardW / 4.0f);
-		cardFrame.SetScaleY(260.0f / 4.0f);
+		cardFrame.SetScaleY((float)cardH / 4.0f);
 		sw.Append(&cardFrame);
 
 		if(thumbImg)
 		{
-			int tw = cardW - 24;
-			int th = (tw * 9) / 16;
-			if(th > 168) { th = 168; tw = (th * 16) / 9; }
 			thumbImg->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-			thumbImg->SetPosition(cardX + (cardW - tw) / 2, 54);
-			thumbImg->SetScale(tw, th);
+			thumbImg->SetPosition(cardX + 4, cardY + 4);
+			thumbImg->SetScale(cardW - 8, cardH - 96);
 			sw.Append(thumbImg);
 		}
 
-		GuiText titleTxt(shorts[idx].title, 18, (GXColor){255, 255, 255, 255});
+		/* Bottom dark overlay scrim inside the 9:16 Short frame */
+		GuiImage scrim(4, 4, (GXColor){0, 0, 0, 210});
+		scrim.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+		scrim.SetPosition(cardX, cardY + cardH - 98);
+		scrim.SetScaleX((float)cardW / 4.0f);
+		scrim.SetScaleY(98.0f / 4.0f);
+		sw.Append(&scrim);
+
+		GuiText titleTxt(shorts[idx].title, 13, (GXColor){255, 255, 255, 255});
 		titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-		titleTxt.SetPosition(cardX + 12, 232);
-		titleTxt.SetMaxWidth(cardW - 24);
+		titleTxt.SetPosition(cardX + 10, cardY + cardH - 88);
+		titleTxt.SetWrap(true, cardW - 20);
 		sw.Append(&titleTxt);
 
-		GuiText metaTxt(shorts[idx].meta, 13, (GXColor){180, 180, 180, 255});
+		GuiText metaTxt(shorts[idx].meta, 11, (GXColor){190, 198, 214, 255});
 		metaTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-		metaTxt.SetPosition(cardX + 12, 260);
-		metaTxt.SetMaxWidth(cardW - 24);
+		metaTxt.SetPosition(cardX + 10, cardY + cardH - 28);
+		metaTxt.SetMaxWidth(cardW - 20);
 		sw.Append(&metaTxt);
+
+		/* Subtle right-rail Shorts badge indicator */
+		char sPosStr[24];
+		snprintf(sPosStr, sizeof(sPosStr), "%d / %d", idx + 1, count);
+		GuiText sPosTxt(sPosStr, 11, (GXColor){165, 172, 188, 255});
+		sPosTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+		sPosTxt.SetPosition(cardX + cardW + 20, cardY + 12);
+		sw.Append(&sPosTxt);
 
 		/* Play Short button */
 		GuiImage playBg(4, 4, (GXColor){245, 245, 245, 255});
@@ -7804,6 +7822,15 @@ static void MenuBrowse(int menu)
 			char svid[32] = {0}, stitle[128] = {0};
 			if(scnt > 0 && ShowYouTubeShortsViewer(shorts, scnt, svid, sizeof(svid), stitle, sizeof(stitle)) && svid[0])
 			{
+				g_wtQueueCount = 0; g_wtQueueIdx = -1;
+				for(int qi = 0; qi < scnt && qi < 18; qi++) {
+					if(strlen(shorts[qi].videoId) == 11) {
+						strncpy(g_wtQueueIds[g_wtQueueCount], shorts[qi].videoId, 15); g_wtQueueIds[g_wtQueueCount][15] = 0;
+						strncpy(g_wtQueueTitles[g_wtQueueCount], shorts[qi].title, 127); g_wtQueueTitles[g_wtQueueCount][127] = 0;
+						if(strcmp(shorts[qi].videoId, svid) == 0) g_wtQueueIdx = g_wtQueueCount;
+						g_wtQueueCount++;
+					}
+				}
 				char swatch[64];
 				snprintf(swatch, sizeof(swatch), "yt://watch/%s", svid);
 				ShowAction("Loading Short...");
