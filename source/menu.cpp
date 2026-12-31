@@ -1305,31 +1305,62 @@ extern "C" void DoMPlayerDrawCaptionOverlay()
 	if(!cc || !cc[0])
 		return;
 
-	static GuiText *ccText = NULL;
-	static char lastText[160] = {0};
-	if(!ccText)
+	const int fsize = 18;
+	if(!fontSystem[fsize])
+		fontSystem[fsize] = new FreeTypeGX(fsize);
+
+	/* Split into up to 2 centered lines for crisp YouTube-style display */
+	char line1[160] = {0};
+	char line2[160] = {0};
+	int len = (int)strlen(cc);
+	if(len <= 46)
 	{
-		ccText = new GuiText("", 18, (GXColor){255, 255, 255, 255});
-		ccText->SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
-		ccText->SetMaxWidth(520);
-		ccText->SetWrap(true, 520);
-		ccText->SetPosition(0, -48);
+		strncpy(line1, cc, sizeof(line1) - 1);
 	}
-	if(strcmp(lastText, cc) != 0)
+	else
 	{
-		strncpy(lastText, cc, sizeof(lastText) - 1);
-		lastText[sizeof(lastText) - 1] = 0;
-		ccText->SetText(cc);
+		int split = -1;
+		int mid = len / 2;
+		for(int d = 0; d < 20; d++)
+		{
+			if(mid - d > 8 && cc[mid - d] == ' ') { split = mid - d; break; }
+			if(mid + d < len - 4 && cc[mid + d] == ' ') { split = mid + d; break; }
+		}
+		if(split < 0) split = (len > 46) ? 46 : len;
+		if(split >= (int)sizeof(line1)) split = (int)sizeof(line1) - 1;
+		memcpy(line1, cc, split);
+		line1[split] = 0;
+		const char *p2 = cc + split;
+		while(*p2 == ' ') p2++;
+		strncpy(line2, p2, sizeof(line2) - 1);
 	}
 
-	int boxW = ccText->GetTextWidth() + 28;
-	if(boxW > 548) boxW = 548;
-	if(boxW < 80) boxW = 80;
-	int boxH = (strlen(cc) > 48) ? 56 : 34;
+	wchar_t *w1 = charToWideChar(line1);
+	wchar_t *w2 = line2[0] ? charToWideChar(line2) : NULL;
+	int tw1 = w1 ? (int)fontSystem[fsize]->getWidth(w1) : 0;
+	int tw2 = w2 ? (int)fontSystem[fsize]->getWidth(w2) : 0;
+	int maxW = (tw2 > tw1) ? tw2 : tw1;
+	int boxW = maxW + 28;
+	if(boxW > screenwidth - 40) boxW = screenwidth - 40;
+	if(boxW < 60) boxW = 60;
+	int boxH = w2 ? 54 : 32;
 	int boxX = (screenwidth - boxW) / 2;
-	int boxY = screenheight - 48 - boxH;
-	Menu_DrawRectangle(boxX, boxY, boxW, boxH, (GXColor){0, 0, 0, 200}, 1);
-	ccText->Draw();
+	int boxY = screenheight - 46 - boxH;
+
+	Menu_DrawRectangle(boxX, boxY, boxW, boxH, (GXColor){0, 0, 0, 205}, 1);
+	GXColor white = {255, 255, 255, 255};
+	u16 st = FTGX_JUSTIFY_CENTER | FTGX_ALIGN_MIDDLE;
+	if(w1 && !w2)
+	{
+		fontSystem[fsize]->drawText(screenwidth / 2, boxY + boxH / 2 + 1, w1, white, st);
+	}
+	else if(w1 && w2)
+	{
+		fontSystem[fsize]->drawText(screenwidth / 2, boxY + 16, w1, white, st);
+		fontSystem[fsize]->drawText(screenwidth / 2, boxY + 38, w2, white, st);
+	}
+	if(w1) delete[] w1;
+	if(w2) delete[] w2;
 }
 
 extern "C" void DoMPlayerGuiDraw()
