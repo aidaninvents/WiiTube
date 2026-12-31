@@ -4465,6 +4465,37 @@ static bool ShowForceSslAuthDialog()
 	return connected;
 }
 
+/* v1.1.1-beta1: Glossy RGBA color emoji icons (Apple-inspired custom art) */
+static GuiImageData *g_emojiData[8] = {NULL};
+static bool g_emojiInit = false;
+static void InitEmojiIcons()
+{
+	if(g_emojiInit) return;
+	g_emojiInit = true;
+	g_emojiData[0] = new GuiImageData(emoji_laugh_png);
+	g_emojiData[1] = new GuiImageData(emoji_fire_png);
+	g_emojiData[2] = new GuiImageData(emoji_cry_png);
+	g_emojiData[3] = new GuiImageData(emoji_heart_png);
+	g_emojiData[4] = new GuiImageData(emoji_thumbsup_png);
+	g_emojiData[5] = new GuiImageData(emoji_cool_png);
+	g_emojiData[6] = new GuiImageData(emoji_hundred_png);
+	g_emojiData[7] = new GuiImageData(emoji_sparkle_png);
+}
+static int MatchCommentEmojiIcon(const char *txt)
+{
+	if(!txt || !txt[0]) return -1;
+	if(strstr(txt, "[laugh]") || strstr(txt, "\xF0\x9F\x98\x82") || strstr(txt, "\xF0\x9F\xA4\xA3")) return 0;
+	if(strstr(txt, "[fire]")  || strstr(txt, "\xF0\x9F\x94\xA5")) return 1;
+	if(strstr(txt, "[cry]")   || strstr(txt, "\xF0\x9F\x98\xAD")) return 2;
+	if(strstr(txt, "<3")      || strstr(txt, "\xE2\x9D\xA4")) return 3;
+	if(strstr(txt, "[+1]")    || strstr(txt, "\xF0\x9F\x91\x8D")) return 4;
+	if(strstr(txt, "[cool]")  || strstr(txt, "\xF0\x9F\x98\x8E")) return 5;
+	if(strstr(txt, "[100]")   || strstr(txt, "\xF0\x9F\x92\xAF")) return 6;
+	if(strstr(txt, "[sparkle]") || strstr(txt, "\xE2\x9C\xA8") || strstr(txt, "[crown]")) return 7;
+	return -1;
+}
+static bool g_wtLoopVideo = false;
+
 static bool ShowCommentComposerDialog(char *outText, size_t outCap)
 {
 	if(!outText || outCap < 2) return false;
@@ -4474,8 +4505,13 @@ static bool ShowCommentComposerDialog(char *outText, size_t outCap)
 	static const char *const quickReplies[6] = {
 		"Great video!", "First!", "Love this!", "Subscribed!", "W!", "GG!"
 	};
+	InitEmojiIcons();
 	static const char *const emojis[8] = {
-		"[laugh]", "[fire]", "[cry]", "<3", "[+1]", "[skull]", "[100]", "[crown]"
+		"\xF0\x9F\x98\x82", "\xF0\x9F\x94\xA5", "\xF0\x9F\x98\xAD", "\xE2\x9D\xA4\xEF\xB8\x8F",
+		"\xF0\x9F\x91\x8D", "\xF0\x9F\x98\x8E", "\xF0\x9F\x92\xAF", "\xE2\x9C\xA8"
+	};
+	static const char *const emojiNames[8] = {
+		"Laugh", "Fire", "Cry", "Heart", "Like", "Cool", "100", "Sparkle"
 	};
 
 	bool post = false;
@@ -4531,19 +4567,27 @@ static bool ShowCommentComposerDialog(char *outText, size_t outCap)
 		emLbl.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); emLbl.SetPosition(-224, 38);
 		dlg.Append(&emLbl);
 
-		GuiButton *eBtns[8]; GuiImage *eBgs[8]; GuiImage *eBgOs[8]; GuiText *eTxts[8];
+		GuiButton *eBtns[8]; GuiImage *eBgs[8]; GuiImage *eBgOs[8]; GuiText *eTxts[8]; GuiImage *eIcons[8] = {NULL};
 		for(int i = 0; i < 8; i++)
 		{
 			int col = i % 4;
 			int row = i / 4;
 			eBgs[i] = new GuiImage(4, 4, (GXColor){50, 44, 62, 255}); eBgs[i]->SetScaleX(120.0f / 4.0f); eBgs[i]->SetScaleY(28.0f / 4.0f);
 			eBgOs[i] = new GuiImage(4, 4, (GXColor){96, 82, 120, 255}); eBgOs[i]->SetScaleX(120.0f / 4.0f); eBgOs[i]->SetScaleY(28.0f / 4.0f);
-			eTxts[i] = new GuiText(emojis[i], 12, (GXColor){255, 238, 175, 255});
+			eTxts[i] = new GuiText(emojiNames[i], 12, (GXColor){255, 240, 200, 255});
+			eTxts[i]->SetPosition(12, 0);
 			eBtns[i] = new GuiButton(120, 28);
 			eBtns[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
 			eBtns[i]->SetPosition(-192 + col * 128, 66 + row * 34);
 			eBtns[i]->SetImage(eBgs[i]); eBtns[i]->SetImageOver(eBgOs[i]);
 			eBtns[i]->SetLabel(eTxts[i]); eBtns[i]->SetTrigger(trigA);
+			if(g_emojiData[i] && g_emojiData[i]->GetImage()) {
+				eIcons[i] = new GuiImage(g_emojiData[i]);
+				eIcons[i]->SetAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+				eIcons[i]->SetPosition(10, 0);
+				eIcons[i]->SetScale(20, 20);
+				eBtns[i]->SetIcon(eIcons[i]);
+			}
 			dlg.Append(eBtns[i]);
 		}
 
@@ -4606,7 +4650,7 @@ static bool ShowCommentComposerDialog(char *outText, size_t outCap)
 		mainWindow->Remove(&dlg);
 		ResumeGui();
 		for(int i = 0; i < 6; i++) { delete qBtns[i]; delete qTxts[i]; delete qBgOs[i]; delete qBgs[i]; }
-		for(int i = 0; i < 8; i++) { delete eBtns[i]; delete eTxts[i]; delete eBgOs[i]; delete eBgs[i]; }
+		for(int i = 0; i < 8; i++) { delete eBtns[i]; if(eIcons[i]) delete eIcons[i]; delete eTxts[i]; delete eBgOs[i]; delete eBgs[i]; }
 
 		if(act == 1) done = true;
 		else if(act == 2) OnScreenKeyboard(draft, sizeof(draft));
@@ -4957,6 +5001,8 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 		GuiText *bodyTxts[6] = {NULL};
 		GuiButton *repBtns[6] = {NULL}; GuiImage *repBgs[6] = {NULL}; GuiImage *repBgOs[6] = {NULL}; GuiText *repTxts[6] = {NULL};
 		GuiButton *moreBtns[6] = {NULL}; GuiImage *moreBgs[6] = {NULL}; GuiImage *moreBgOs[6] = {NULL}; GuiText *moreTxts[6] = {NULL};
+		GuiImage *cmEmojiImgs[6] = {NULL};
+		InitEmojiIcons();
 		int cmIdxMap[6] = {0,0,0,0,0,0};
 		const YTChannelInfo *myCh = YouTubeOAuthGetChannel();
 		int y = 44;
@@ -5053,6 +5099,16 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 				repBtns[drawn]->SetLabel(repTxts[drawn]); repBtns[drawn]->SetTrigger(trigA);
 				dlg.Append(repBtns[drawn]);
 
+				int emi = MatchCommentEmojiIcon(cm[i].text);
+				if(emi >= 0 && g_emojiData[emi] && g_emojiData[emi]->GetImage())
+				{
+					cmEmojiImgs[drawn] = new GuiImage(g_emojiData[emi]);
+					cmEmojiImgs[drawn]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+					cmEmojiImgs[drawn]->SetPosition(textX + 68, ry + 1);
+					cmEmojiImgs[drawn]->SetScale(16, 16);
+					dlg.Append(cmEmojiImgs[drawn]);
+				}
+
 				y = ry + 26;
 				drawn++;
 			}
@@ -5140,6 +5196,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 			if(moreTxts[i]) delete moreTxts[i];
 			if(moreBgOs[i]) delete moreBgOs[i];
 			if(moreBgs[i]) delete moreBgs[i];
+			if(cmEmojiImgs[i]) delete cmEmojiImgs[i];
 		}
 
 		if(act == 1) done = true;
@@ -5809,9 +5866,18 @@ static void ShowWiiTubeHubDialog()
 		bar.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); bar.SetPosition(0, -165);
 		dlg.Append(&bar);
 
-		GuiText hdr("Wii Tube 1.1 Hub", 20, (GXColor){255, 255, 255, 255});
-		hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hdr.SetPosition(0, -134);
+		GuiText hdr("Wii Tube 1.1.1 Hub", 20, (GXColor){255, 255, 255, 255});
+		hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hdr.SetPosition(-18, -134);
 		dlg.Append(&hdr);
+		static const GXColor kSw[5] = {{56,118,210,255},{214,44,44,255},{38,166,104,255},{142,78,210,255},{218,165,32,255}};
+		GuiImage *swImgs[5];
+		for(int si = 0; si < 5; si++) {
+			swImgs[si] = new GuiImage(4, 4, kSw[si]);
+			swImgs[si]->SetScaleX(12.0f / 4.0f); swImgs[si]->SetScaleY(12.0f / 4.0f);
+			swImgs[si]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+			swImgs[si]->SetPosition(112 + si * 18, -134);
+			dlg.Append(swImgs[si]);
+		}
 
 		char thLbl[48], sbLbl[36], apLbl[36], ccLbl[36], qLbl[36], miniLbl[64];
 		static const char *const qNames[4] = {"144p", "240p", "360p", "480p"};
@@ -5891,6 +5957,7 @@ static void ShowWiiTubeHubDialog()
 		}
 		SuspendGui(); mainWindow->Remove(&dlg); ResumeGui();
 		for(int i = 0; i < 10; i++) { delete btns[i]; delete txts[i]; delete bgOs[i]; delete bgs[i]; }
+		for(int si = 0; si < 5; si++) delete swImgs[si];
 
 		if(act == 99) done = true;
 		else if(act == 98) ClearWiiTubeTempCaches();
@@ -13429,13 +13496,19 @@ static void ShowVideoMoreDialog()
 	qBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); qBtn.SetPosition(85, y);
 	qBtn.SetImage(&qBg); qBtn.SetImageOver(&qBgO); qBtn.SetLabel(&qTxt); qBtn.SetTrigger(trigA);
 	if(hasYtId) { dlg.Append(&descBtn); dlg.Append(&qBtn); y += 38; }
-	GuiImage cmBg(4, 4, (GXColor){48, 52, 62, 255}); cmBg.SetScaleX(330.0f / 4.0f); cmBg.SetScaleY(34.0f / 4.0f);
-	GuiImage cmBgO(4, 4, (GXColor){90, 96, 112, 255}); cmBgO.SetScaleX(330.0f / 4.0f); cmBgO.SetScaleY(34.0f / 4.0f);
-	GuiText cmTxt("See Comments", 15, (GXColor){255, 255, 255, 255});
-	GuiButton cmBtn(330, 34);
-	cmBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cmBtn.SetPosition(0, y);
+	GuiImage cmBg(4, 4, (GXColor){48, 52, 62, 255}); cmBg.SetScaleX(160.0f / 4.0f); cmBg.SetScaleY(34.0f / 4.0f);
+	GuiImage cmBgO(4, 4, (GXColor){90, 96, 112, 255}); cmBgO.SetScaleX(160.0f / 4.0f); cmBgO.SetScaleY(34.0f / 4.0f);
+	GuiText cmTxt("Comments", 15, (GXColor){255, 255, 255, 255});
+	GuiButton cmBtn(160, 34);
+	cmBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); cmBtn.SetPosition(-85, y);
 	cmBtn.SetImage(&cmBg); cmBtn.SetImageOver(&cmBgO); cmBtn.SetLabel(&cmTxt); cmBtn.SetTrigger(trigA);
-	if(hasYtId) { dlg.Append(&cmBtn); y += 38; }
+	GuiImage lpBg(4, 4, g_wtLoopVideo ? wt_accent_color() : (GXColor){48, 52, 62, 255}); lpBg.SetScaleX(160.0f / 4.0f); lpBg.SetScaleY(34.0f / 4.0f);
+	GuiImage lpBgO(4, 4, (GXColor){90, 96, 112, 255}); lpBgO.SetScaleX(160.0f / 4.0f); lpBgO.SetScaleY(34.0f / 4.0f);
+	GuiText lpTxt(g_wtLoopVideo ? "Loop: ON" : "Loop: OFF", 14, (GXColor){255, 255, 255, 255});
+	GuiButton lpBtn(160, 34);
+	lpBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); lpBtn.SetPosition(85, y);
+	lpBtn.SetImage(&lpBg); lpBtn.SetImageOver(&lpBgO); lpBtn.SetLabel(&lpTxt); lpBtn.SetTrigger(trigA);
+	if(hasYtId) { dlg.Append(&cmBtn); dlg.Append(&lpBtn); y += 38; }
 	GuiImage lkBg(4, 4, (GXColor){48, 52, 62, 255}); lkBg.SetScaleX(160.0f / 4.0f); lkBg.SetScaleY(34.0f / 4.0f);
 	GuiImage lkBgO(4, 4, (GXColor){90, 96, 112, 255}); lkBgO.SetScaleX(160.0f / 4.0f); lkBgO.SetScaleY(34.0f / 4.0f);
 	GuiText lkTxt("Like Video", 15, (GXColor){255, 255, 255, 255});
@@ -13489,6 +13562,7 @@ static void ShowVideoMoreDialog()
 		else if(chBtn.GetState() == STATE_CLICKED) act = 11;
 		else if(spBtn.GetState() == STATE_CLICKED) act = 12;
 		else if(hasYtId && qBtn.GetState() == STATE_CLICKED) act = 13;
+		else if(hasYtId && lpBtn.GetState() == STATE_CLICKED) act = 14;
 		else if(hasYtId && descBtn.GetState() == STATE_CLICKED) act = 7;
 		else if(hasYtId && cmBtn.GetState() == STATE_CLICKED) act = 8;
 		else if(hasYtId && lkBtn.GetState() == STATE_CLICKED) act = 9;
@@ -13506,6 +13580,7 @@ static void ShowVideoMoreDialog()
 	if(act == 11) ShowChaptersDialog(YouTubeGetCurrentVideoId());
 	else if(act == 12) { g_wtSpeedIdx = (g_wtSpeedIdx + 1) % 5; wiiSetSpeed(kWtSpeeds[g_wtSpeedIdx]); }
 	else if(act == 13) { WiiSettings.ytQuality = (WiiSettings.ytQuality + 1) % 4; InfoPrompt("Quality Updated", "Applies to the next video you open."); }
+	else if(act == 14) { g_wtLoopVideo = !g_wtLoopVideo; if(g_wtLoopVideo) wiiSetLoopOn(); InfoPrompt("Loop Video", g_wtLoopVideo ? "Repeat mode ON for this video!" : "Repeat mode OFF."); }
 	else if(act == 7) ShowVideoDescriptionDialog(YouTubeGetCurrentVideoId(), loadedFileDisplay);
 	else if(act == 8) { if(!wasPaused && wiiIsPaused()) wiiPause(); ShowVideoCommentsDialog(YouTubeGetCurrentVideoId(), loadedFileDisplay); }
 	else if(act == 9) ShowVideoLikeAction(YouTubeGetCurrentVideoId());
