@@ -7970,7 +7970,7 @@ static void MenuBrowse(int menu)
 		{
 			ytSearchRequested = false;
 			char query[100] = {0};
-			OnScreenKeyboard(query, 100);
+			if(!ShowQuickSearchDialog(query, 100)) query[0] = 0;
 			if(query[0] != 0)
 			{
 				if(!InitializeNetwork(false))
