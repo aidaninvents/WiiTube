@@ -3883,6 +3883,11 @@ static void CloseStartupLogoSplash()
 }
 
 /* YouTube Shorts viewer inside content pane with right-side Up/Down arrows and D-Pad support. */
+static GuiImageData *g_emojiData[8] = {NULL};
+static void InitEmojiIcons();
+static void ShowVideoLikeAction(const char *videoId);
+static void ShowVideoCommentsDialog(const char *videoId, const char *title);
+
 static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount,
                                     char *outVid, size_t outVidCap,
                                     char *outTitle, size_t outTitleCap)
@@ -3999,7 +4004,7 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount
 
 		/* Bottom-left creator info & Subscribe pill (matching YouTube Shorts layout) */
 		char sChLbl[48];
-		snprintf(sChLbl, sizeof(sChLbl), "%.26s", shorts[idx].channelName[0] ? shorts[idx].channelName : "Creator");
+		snprintf(sChLbl, sizeof(sChLbl), "%.26s", shorts[idx].meta[0] ? shorts[idx].meta : "Creator");
 		GuiText sChTxt(sChLbl, 11, (GXColor){235, 238, 245, 255});
 		sChTxt.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM); sChTxt.SetPosition(10, -82); sChTxt.SetMaxWidth(cardX - 18);
 		sw.Append(&sChTxt);
@@ -4163,10 +4168,7 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount
 			else ErrorPrompt(werr[0] ? werr : "Sign in to save.");
 		}
 		if(action == 8) {
-			char serr[128] = {0};
-			if(!shorts[idx].channelId[0]) ErrorPrompt("Channel ID unavailable.");
-			else if(YouTubeOAuthSubscribe(shorts[idx].channelId, serr, sizeof(serr))) InfoPrompt("Subscribed", "Subscribed to creator!");
-			else ErrorPrompt(serr[0] ? serr : "Sign in to subscribe.");
+			InfoPrompt("Subscribe", "Open the video's channel page to subscribe.");
 		}
 		if(action == 3)
 		{
@@ -4543,7 +4545,6 @@ static bool ShowForceSslAuthDialog()
 }
 
 /* v1.1.1-beta1: Glossy RGBA color emoji icons (Apple-inspired custom art) */
-static GuiImageData *g_emojiData[8] = {NULL};
 static bool g_emojiInit = false;
 static void InitEmojiIcons()
 {
