@@ -649,19 +649,21 @@ static void UpdateAccountButton()
 	if(YouTubeOAuthIsSignedIn())
 	{
 		const YTChannelInfo *ch = YouTubeOAuthGetChannel();
-		if(ch && ch->avatarUrl[0] && strcmp(ch->avatarUrl, loadedAvatarUrl) != 0)
+		if(ch && ch->avatarUrl[0] && (strcmp(ch->avatarUrl, loadedAvatarUrl) != 0 || !accountAvatarImg))
 		{
-			strncpy(loadedAvatarUrl, ch->avatarUrl, sizeof(loadedAvatarUrl) - 1);
-			loadedAvatarUrl[sizeof(loadedAvatarUrl) - 1] = 0;
 			char *avbuf = (char *)mem2_malloc(65536, MEM2_OTHER);
 			if(avbuf)
 			{
 				u32 avn = http_get_fast(ch->avatarUrl, avbuf, 65536);
+				if(avn <= 64)
+					avn = http_request((char *)ch->avatarUrl, NULL, avbuf, 65536, true);
 				if(avn > 64)
 				{
 					GuiImageData *newData = new GuiImageData((u8 *)avbuf, (int)avn, GX_TF_RGBA8);
 					if(newData && newData->GetImage())
 					{
+						strncpy(loadedAvatarUrl, ch->avatarUrl, sizeof(loadedAvatarUrl) - 1);
+						loadedAvatarUrl[sizeof(loadedAvatarUrl) - 1] = 0;
 						GuiImage *newImg = new GuiImage(newData);
 						newImg->SetScale(accountBtnImg->GetWidth(), accountBtnImg->GetHeight());
 						SuspendGui();
@@ -4057,8 +4059,11 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount
 		playBgO.SetScaleY(36.0f / 4.0f);
 		GuiText playTxt("Play Short", 16, (GXColor){15, 15, 15, 255});
 		GuiButton playBtn(180, 36);
-		playBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
-		playBtn.SetPosition(cardX, -14);
+		playBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
+		playBtn.SetPosition(cardX + 12, cardY + 12);
+		playBg.SetScaleX(44.0f / 4.0f); playBg.SetScaleY(30.0f / 4.0f);
+		playBgO.SetScaleX(44.0f / 4.0f); playBgO.SetScaleY(30.0f / 4.0f);
+		playTxt.SetText(">");
 		playBtn.SetImage(&playBg);
 		playBtn.SetImageOver(&playBgO);
 		playBtn.SetLabel(&playTxt);
@@ -4081,37 +4086,19 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount
 		backBtn.SetTrigger(trigB);
 		sw.Append(&backBtn);
 
-		/* Right-side Up/Down arrow buttons */
-		GuiImage upBg(4, 4, (GXColor){48, 48, 48, 255});
-		upBg.SetScaleX(52.0f / 4.0f);
-		upBg.SetScaleY(52.0f / 4.0f);
-		GuiImage upBgO(4, 4, (GXColor){105, 105, 105, 255});
-		upBgO.SetScaleX(52.0f / 4.0f);
-		upBgO.SetScaleY(52.0f / 4.0f);
+		/* Far-right edge Up/Down swipe arrows pinned flush to right edge */
+		GuiImage upBg(4, 4, (GXColor){48, 48, 56, 255}); upBg.SetScaleX(48.0f / 4.0f); upBg.SetScaleY(54.0f / 4.0f);
+		GuiImage upBgO(4, 4, (GXColor){96, 102, 120, 255}); upBgO.SetScaleX(48.0f / 4.0f); upBgO.SetScaleY(54.0f / 4.0f);
 		GuiText upTxt("^", 24, (GXColor){255, 255, 255, 255});
-		GuiButton upBtn(52, 52);
-		upBtn.SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-		upBtn.SetPosition(-18, 108);
-		upBtn.SetImage(&upBg);
-		upBtn.SetImageOver(&upBgO);
-		upBtn.SetLabel(&upTxt);
-		upBtn.SetTrigger(trigA);
+		GuiButton upBtn(48, 54); upBtn.SetAlignment(ALIGN_RIGHT, ALIGN_MIDDLE); upBtn.SetPosition(-6, -34);
+		upBtn.SetImage(&upBg); upBtn.SetImageOver(&upBgO); upBtn.SetLabel(&upTxt); upBtn.SetTrigger(trigA);
 		sw.Append(&upBtn);
 
-		GuiImage dnBg(4, 4, (GXColor){48, 48, 48, 255});
-		dnBg.SetScaleX(52.0f / 4.0f);
-		dnBg.SetScaleY(52.0f / 4.0f);
-		GuiImage dnBgO(4, 4, (GXColor){105, 105, 105, 255});
-		dnBgO.SetScaleX(52.0f / 4.0f);
-		dnBgO.SetScaleY(52.0f / 4.0f);
+		GuiImage dnBg(4, 4, (GXColor){48, 48, 56, 255}); dnBg.SetScaleX(48.0f / 4.0f); dnBg.SetScaleY(54.0f / 4.0f);
+		GuiImage dnBgO(4, 4, (GXColor){96, 102, 120, 255}); dnBgO.SetScaleX(48.0f / 4.0f); dnBgO.SetScaleY(54.0f / 4.0f);
 		GuiText dnTxt("v", 24, (GXColor){255, 255, 255, 255});
-		GuiButton dnBtn(52, 52);
-		dnBtn.SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-		dnBtn.SetPosition(-18, 184);
-		dnBtn.SetImage(&dnBg);
-		dnBtn.SetImageOver(&dnBgO);
-		dnBtn.SetLabel(&dnTxt);
-		dnBtn.SetTrigger(trigA);
+		GuiButton dnBtn(48, 54); dnBtn.SetAlignment(ALIGN_RIGHT, ALIGN_MIDDLE); dnBtn.SetPosition(-6, 34);
+		dnBtn.SetImage(&dnBg); dnBtn.SetImageOver(&dnBgO); dnBtn.SetLabel(&dnTxt); dnBtn.SetTrigger(trigA);
 		sw.Append(&dnBtn);
 
 		SuspendGui();
@@ -5280,7 +5267,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 			else if(dlBtn.GetState() == STATE_CLICKED) act = 9;
 			else if(topBtn.GetState() == STATE_CLICKED) act = 6;
 			else if(refBtn.GetState() == STATE_CLICKED) act = 5;
-			else if(ticks_to_millisecs(gettime()) - lastPollMs > (liveChatMode ? 6000 : 12000))
+			else if(ticks_to_millisecs(gettime()) - lastPollMs > (liveChatMode ? 15000 : 60000))
 			{
 				lastPollMs = ticks_to_millisecs(gettime());
 				act = 5;
@@ -5457,7 +5444,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 					ShowAction("Editing comment...");
 					bool ok = YouTubeOAuthEditComment(cm[targetCm].commentId, etext, perr, sizeof(perr));
 					CancelAction();
-					if(ok) { InfoPrompt("Edited", "Comment updated!"); cnt = YouTubeFetchComments(videoId, cm, MAX_CM, err, sizeof(err)); }
+					if(ok) { InfoPrompt("Edited", "Comment updated!"); { int _nc = YouTubeFetchComments(videoId, cm, MAX_CM, err, sizeof(err)); if(_nc > 0) cnt = _nc; } }
 					else ErrorPrompt(perr[0] ? perr : "Edit failed.");
 				}
 			}
@@ -5467,7 +5454,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 				ShowAction("Deleting comment...");
 				bool ok = YouTubeOAuthDeleteComment(cm[targetCm].commentId, perr, sizeof(perr));
 				CancelAction();
-				if(ok) { InfoPrompt("Deleted", "Comment removed."); cnt = YouTubeFetchComments(videoId, cm, MAX_CM, err, sizeof(err)); scrollIdx = 0; }
+				if(ok) { InfoPrompt("Deleted", "Comment removed."); { int _nc = YouTubeFetchComments(videoId, cm, MAX_CM, err, sizeof(err)); if(_nc > 0) cnt = _nc; } scrollIdx = 0; }
 				else ErrorPrompt(perr[0] ? perr : "Delete failed.");
 			}
 		}
