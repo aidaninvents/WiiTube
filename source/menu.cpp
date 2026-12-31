@@ -4840,7 +4840,13 @@ static void ShowCommentRepliesDialog(const YTComment *parent)
 		while(act == 0 && !guiShutdown && controlledbygui == 0)
 		{
 			usleep(THREAD_SLEEP);
-			if(xBtn.GetState() == STATE_CLICKED) act = 1;
+			for(int wp = 0; wp < 4 && act == 0; wp++) {
+				u32 wd = userInput[wp].wpad ? userInput[wp].wpad->btns_d : 0;
+				if(wd & WPAD_BUTTON_DOWN) act = 3;
+				else if(wd & WPAD_BUTTON_UP) act = 2;
+			}
+			if(act != 0) ;
+			else if(xBtn.GetState() == STATE_CLICKED) act = 1;
 			else if(topCBtn.GetState() == STATE_CLICKED) act = 2;
 			else if(refBtn.GetState() == STATE_CLICKED) act = 3;
 			else if(upBtn.GetState() == STATE_CLICKED) act = 4;
@@ -4892,7 +4898,7 @@ static void ShowCommentRepliesDialog(const YTComment *parent)
 static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 {
 	if(!videoId || strlen(videoId) != 11) return;
-	const int MAX_CM = 15;
+	const int MAX_CM = 60;
 	YTComment *cm = (YTComment *)calloc(MAX_CM, sizeof(YTComment));
 	if(!cm) return;
 	char err[128] = {0};
@@ -4900,8 +4906,8 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 	int cnt = YouTubeFetchComments(videoId, cm, MAX_CM, err, sizeof(err));
 	CancelAction();
 
-	GuiImageData *pfpData[15] = {NULL};
-	for(int i = 0; i < cnt && i < MAX_CM; i++)
+	GuiImageData *pfpData[60] = {NULL};
+	for(int i = 0; i < cnt && i < 15; i++)
 	{
 		if(cm[i].authorAvatarUrl[0])
 		{
@@ -4941,7 +4947,8 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 		dlg.Append(&divLine);
 
 		char hdrStr[64];
-		snprintf(hdrStr, sizeof(hdrStr), liveChatMode ? "Live Chat (%d)" : "Comments (%d)", cnt);
+		if(cnt > 0) snprintf(hdrStr, sizeof(hdrStr), liveChatMode ? "Chat %d/%d" : "Comments %d/%d", scrollIdx + 1, cnt);
+		else snprintf(hdrStr, sizeof(hdrStr), liveChatMode ? "Live Chat (0)" : "Comments (0)");
 		GuiText hdr(hdrStr, 16, (GXColor){255, 255, 255, 255});
 		hdr.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
 		hdr.SetPosition(paneX + 10, 12);
@@ -5003,7 +5010,9 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 		GuiButton *moreBtns[6] = {NULL}; GuiImage *moreBgs[6] = {NULL}; GuiImage *moreBgOs[6] = {NULL}; GuiText *moreTxts[6] = {NULL};
 		GuiImage *cmEmojiImgs[6] = {NULL};
 		GuiButton *lkCmBtns[6] = {NULL}; GuiImage *lkCmBgs[6] = {NULL}; GuiImage *lkCmBgOs[6] = {NULL}; GuiText *lkCmTxts[6] = {NULL};
-		static bool s_cmLiked[24] = {false};
+		static bool s_cmLiked[60] = {false};
+		static bool s_cmHearted[60] = {false};
+		GuiButton *htCmBtns[6] = {NULL}; GuiImage *htCmBgs[6] = {NULL}; GuiImage *htCmBgOs[6] = {NULL}; GuiImage *htCmIcons[6] = {NULL};
 		InitEmojiIcons();
 		int cmIdxMap[6] = {0,0,0,0,0,0};
 		const YTChannelInfo *myCh = YouTubeOAuthGetChannel();
@@ -5101,7 +5110,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 				repBtns[drawn]->SetLabel(repTxts[drawn]); repBtns[drawn]->SetTrigger(trigA);
 				dlg.Append(repBtns[drawn]);
 
-				bool isLk = (i >= 0 && i < 24 && s_cmLiked[i]);
+				bool isLk = (i >= 0 && i < 60 && s_cmLiked[i]);
 				lkCmBgs[drawn] = new GuiImage(4, 4, isLk ? (GXColor){38, 128, 72, 255} : (GXColor){44, 48, 58, 255}); lkCmBgs[drawn]->SetScaleX(44.0f / 4.0f); lkCmBgs[drawn]->SetScaleY(18.0f / 4.0f);
 				lkCmBgOs[drawn] = new GuiImage(4, 4, (GXColor){64, 152, 96, 255}); lkCmBgOs[drawn]->SetScaleX(44.0f / 4.0f); lkCmBgOs[drawn]->SetScaleY(18.0f / 4.0f);
 				lkCmTxts[drawn] = new GuiText(isLk ? "Liked" : "Like", 10, (GXColor){230, 245, 235, 255});
@@ -5110,12 +5119,29 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 				lkCmBtns[drawn]->SetImage(lkCmBgs[drawn]); lkCmBtns[drawn]->SetImageOver(lkCmBgOs[drawn]);
 				lkCmBtns[drawn]->SetLabel(lkCmTxts[drawn]); lkCmBtns[drawn]->SetTrigger(trigA);
 				dlg.Append(lkCmBtns[drawn]);
+				bool isHt = (i >= 0 && i < 60 && s_cmHearted[i]);
+				if(YouTubeOAuthIsSignedIn() || isHt)
+				{
+					htCmBgs[drawn] = new GuiImage(4, 4, isHt ? (GXColor){168, 36, 56, 255} : (GXColor){44, 48, 58, 255}); htCmBgs[drawn]->SetScaleX(28.0f / 4.0f); htCmBgs[drawn]->SetScaleY(18.0f / 4.0f);
+					htCmBgOs[drawn] = new GuiImage(4, 4, (GXColor){210, 56, 76, 255}); htCmBgOs[drawn]->SetScaleX(28.0f / 4.0f); htCmBgOs[drawn]->SetScaleY(18.0f / 4.0f);
+					htCmBtns[drawn] = new GuiButton(28, 18);
+					htCmBtns[drawn]->SetAlignment(ALIGN_LEFT, ALIGN_TOP); htCmBtns[drawn]->SetPosition(textX + 118, ry);
+					htCmBtns[drawn]->SetImage(htCmBgs[drawn]); htCmBtns[drawn]->SetImageOver(htCmBgOs[drawn]);
+					if(g_emojiData[3] && g_emojiData[3]->GetImage()) {
+						htCmIcons[drawn] = new GuiImage(g_emojiData[3]);
+						htCmIcons[drawn]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+						htCmIcons[drawn]->SetScale(14, 14);
+						htCmBtns[drawn]->SetIcon(htCmIcons[drawn]);
+					}
+					htCmBtns[drawn]->SetTrigger(trigA);
+					dlg.Append(htCmBtns[drawn]);
+				}
 				int emi = MatchCommentEmojiIcon(cm[i].text);
 				if(emi >= 0 && g_emojiData[emi] && g_emojiData[emi]->GetImage())
 				{
 					cmEmojiImgs[drawn] = new GuiImage(g_emojiData[emi]);
 					cmEmojiImgs[drawn]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-					cmEmojiImgs[drawn]->SetPosition(textX + 118, ry + 1);
+					cmEmojiImgs[drawn]->SetPosition(textX + 152, ry + 1);
 					cmEmojiImgs[drawn]->SetScale(16, 16);
 					dlg.Append(cmEmojiImgs[drawn]);
 				}
@@ -5188,6 +5214,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 					if(repBtns[ci] && repBtns[ci]->GetState() == STATE_CLICKED) { act = 20; targetCm = cmIdxMap[ci]; break; }
 					if(moreBtns[ci] && moreBtns[ci]->GetState() == STATE_CLICKED) { act = 21; targetCm = cmIdxMap[ci]; break; }
 					if(lkCmBtns[ci] && lkCmBtns[ci]->GetState() == STATE_CLICKED) { act = 22; targetCm = cmIdxMap[ci]; break; }
+					if(htCmBtns[ci] && htCmBtns[ci]->GetState() == STATE_CLICKED) { act = 23; targetCm = cmIdxMap[ci]; break; }
 				}
 			}
 		}
@@ -5213,6 +5240,10 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 			if(lkCmTxts[i]) delete lkCmTxts[i];
 			if(lkCmBgOs[i]) delete lkCmBgOs[i];
 			if(lkCmBgs[i]) delete lkCmBgs[i];
+			if(htCmBtns[i]) delete htCmBtns[i];
+			if(htCmIcons[i]) delete htCmIcons[i];
+			if(htCmBgOs[i]) delete htCmBgOs[i];
+			if(htCmBgs[i]) delete htCmBgs[i];
 		}
 
 		if(act == 1) done = true;
@@ -5324,9 +5355,13 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 				else ErrorPrompt(perr[0] ? perr : "Could not delete comment.");
 			}
 		}
-		else if(act == 22 && targetCm >= 0 && targetCm < 24)
+		else if(act == 22 && targetCm >= 0 && targetCm < 60)
 		{
 			s_cmLiked[targetCm] = !s_cmLiked[targetCm];
+		}
+		else if(act == 23 && targetCm >= 0 && targetCm < 60)
+		{
+			s_cmHearted[targetCm] = !s_cmHearted[targetCm];
 		}
 		else if(act == 20 && targetCm >= 0 && targetCm < cnt)
 		{
@@ -13817,7 +13852,28 @@ void MPlayerMenu()
 			ShowVideoMoreDialog();
 			if(controlledbygui != 0) break;
 		}
-		usleep(500000);
+		usleep(200000);
+		/* v1.1.1-beta5: True Shorts / Feed Swipe via Wii Remote 1 (Prev) / 2 (Next) */
+		if(g_wtQueueCount > 1 && g_wtQueueIdx >= 0 && controlledbygui == 0)
+		{
+			for(int wp = 0; wp < 4; wp++)
+			{
+				u32 wd = userInput[wp].wpad ? userInput[wp].wpad->btns_d : 0;
+				if((wd & WPAD_BUTTON_1) && g_wtQueueIdx > 0)
+				{
+					strncpy(g_wtAutoNextVid, g_wtQueueIds[g_wtQueueIdx - 1], 15); g_wtAutoNextVid[15] = 0;
+					strncpy(g_wtAutoNextTitle, g_wtQueueTitles[g_wtQueueIdx - 1], 127); g_wtAutoNextTitle[127] = 0;
+					StopMPlayerFile(); break;
+				}
+				else if((wd & WPAD_BUTTON_2) && g_wtQueueIdx + 1 < g_wtQueueCount)
+				{
+					strncpy(g_wtAutoNextVid, g_wtQueueIds[g_wtQueueIdx + 1], 15); g_wtAutoNextVid[15] = 0;
+					strncpy(g_wtAutoNextTitle, g_wtQueueTitles[g_wtQueueIdx + 1], 127); g_wtAutoNextTitle[127] = 0;
+					StopMPlayerFile(); break;
+				}
+			}
+			if(controlledbygui != 0) break;
+		}
 
 		/* SponsorBlock auto-skip hook (controlled by Settings -> SponsorBlock Auto-Skip) */
 		static char sbLoadedVid[16] = {0};
