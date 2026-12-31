@@ -1306,6 +1306,7 @@ extern "C" void DoMPlayerDrawCaptionOverlay()
 		return;
 
 	const int fsize = 18;
+	ChangeFontSize(fsize);
 	if(!fontSystem[fsize])
 		fontSystem[fsize] = new FreeTypeGX(fsize);
 
