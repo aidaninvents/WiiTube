@@ -1289,7 +1289,7 @@ static void ResumeScreensaverThread()
 static bool videoPaused;
 
 
-bool DoMPlayerHasActiveCaption()
+extern "C" bool DoMPlayerHasActiveCaption()
 {
 	if(menuMode != 1 || !WiiSettings.ytCaptionsEnabled)
 		return false;
@@ -1297,7 +1297,7 @@ bool DoMPlayerHasActiveCaption()
 	return (cc && cc[0]);
 }
 
-void DoMPlayerDrawCaptionOverlay()
+extern "C" void DoMPlayerDrawCaptionOverlay()
 {
 	if(menuMode != 1 || !WiiSettings.ytCaptionsEnabled)
 		return;
