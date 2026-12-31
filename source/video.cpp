@@ -335,10 +335,24 @@ int DrawMPlayerGui()
 		return 1;
 
 	if(!drawGui)
+	{
+		extern bool DoMPlayerHasActiveCaption();
+		extern void DoMPlayerDrawCaptionOverlay();
+		if(DoMPlayerHasActiveCaption())
+		{
+			ResetVideo_Menu();
+			DoMPlayerDrawCaptionOverlay();
+			return 1;
+		}
 		return 0;
+	}
 
 	ResetVideo_Menu(); // reconfigure GX for GUI
 	DoMPlayerGuiDraw(); // draw GUI
+	{
+		extern void DoMPlayerDrawCaptionOverlay();
+		DoMPlayerDrawCaptionOverlay();
+	}
 	return 1;
 }
 

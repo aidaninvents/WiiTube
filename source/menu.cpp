@@ -1288,6 +1288,50 @@ static void ResumeScreensaverThread()
 
 static bool videoPaused;
 
+
+bool DoMPlayerHasActiveCaption()
+{
+	if(menuMode != 1 || !WiiSettings.ytCaptionsEnabled)
+		return false;
+	const char *cc = YouTubeGetActiveCaptionText(wiiGetTimePos());
+	return (cc && cc[0]);
+}
+
+void DoMPlayerDrawCaptionOverlay()
+{
+	if(menuMode != 1 || !WiiSettings.ytCaptionsEnabled)
+		return;
+	const char *cc = YouTubeGetActiveCaptionText(wiiGetTimePos());
+	if(!cc || !cc[0])
+		return;
+
+	static GuiText *ccText = NULL;
+	static char lastText[160] = {0};
+	if(!ccText)
+	{
+		ccText = new GuiText("", 18, (GXColor){255, 255, 255, 255});
+		ccText->SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
+		ccText->SetMaxWidth(520);
+		ccText->SetWrap(true, 520);
+		ccText->SetPosition(0, -48);
+	}
+	if(strcmp(lastText, cc) != 0)
+	{
+		strncpy(lastText, cc, sizeof(lastText) - 1);
+		lastText[sizeof(lastText) - 1] = 0;
+		ccText->SetText(cc);
+	}
+
+	int boxW = ccText->GetTextWidth() + 28;
+	if(boxW > 548) boxW = 548;
+	if(boxW < 80) boxW = 80;
+	int boxH = (strlen(cc) > 48) ? 56 : 34;
+	int boxX = (screenwidth - boxW) / 2;
+	int boxY = screenheight - 48 - boxH;
+	Menu_DrawRectangle(boxX, boxY, boxW, boxH, (GXColor){0, 0, 0, 200}, 1);
+	ccText->Draw();
+}
+
 extern "C" void DoMPlayerGuiDraw()
 {
 	if(menuMode != 1)
@@ -13834,14 +13878,16 @@ static void ShowVideoMoreDialog()
 	else if(act == 6)
 	{
 		char cerr[128] = {0};
+		int nCues = 0;
 		ShowAction("Loading captions...");
-		bool ok = YouTubeFetchCaptionsVtt(YouTubeGetCurrentVideoId(), "sd1:/apps/wiitube/captions.srt", cerr, sizeof(cerr));
+		bool ok = YouTubeLoadCaptionsInMemory(YouTubeGetCurrentVideoId(), cerr, sizeof(cerr), &nCues);
 		CancelAction();
 		if(ok)
 		{
 			WiiSettings.ytCaptionsEnabled = 1;
-			wiiLoadSubtitles("sd1:/apps/wiitube/captions.srt");
-			InfoPrompt("Captions Loaded", "English captions enabled (Auto-CC ON)!");
+			char okMsg[96];
+			snprintf(okMsg, sizeof(okMsg), "Loaded %d English caption cues! (Auto-CC ON)", nCues);
+			InfoPrompt("Captions Loaded", okMsg);
 		}
 		else
 			ErrorPrompt(cerr[0] ? cerr : "No captions available.");
@@ -14008,8 +14054,8 @@ void MPlayerMenu()
 		{
 			autoCcDone = true;
 			char cerr[96] = {0};
-			if(YouTubeFetchCaptionsVtt(curYtVid, "sd1:/apps/wiitube/captions.srt", cerr, sizeof(cerr)))
-				wiiLoadSubtitles("sd1:/apps/wiitube/captions.srt");
+			int nCues = 0;
+			YouTubeLoadCaptionsInMemory(curYtVid, cerr, sizeof(cerr), &nCues);
 		}
 		if(controlledbygui == 0)
 		{
@@ -14096,6 +14142,7 @@ void MPlayerMenu()
 		strncpy(g_wtAutoNextVid, g_wtQueueIds[g_wtQueueIdx + 1], 15); g_wtAutoNextVid[15] = 0;
 		strncpy(g_wtAutoNextTitle, g_wtQueueTitles[g_wtQueueIdx + 1], 127); g_wtAutoNextTitle[127] = 0;
 	}
+	YouTubeClearCaptionsInMemory();
 	g_ytReloadRecommended = true;
 	DisableRumble();
 	mainWindow = NULL;

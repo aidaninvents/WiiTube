@@ -226,4 +226,9 @@ void YouTubeSaveCardsCache(const char *tag, const YTVideoCard *cards, int count)
 int  YouTubeLoadCardsCache(const char *tag, YTVideoCard *out, int max_out);
 const char *YouTubeGetLiveBaseUrl();
 
+/* v1.1.1-beta17: Direct in-memory SRT captions overlay (bypasses MPlayer subfont/sd1 issues) */
+bool YouTubeLoadCaptionsInMemory(const char *videoId, char *err_out, size_t err_cap, int *cue_count_out);
+void YouTubeClearCaptionsInMemory(void);
+const char *YouTubeGetActiveCaptionText(double posSec);
+
 #endif /* _YOUTUBE_H_ */

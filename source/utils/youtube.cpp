@@ -3680,6 +3680,235 @@ bool YouTubeFetchCaptionsVtt(const char *videoId, const char *outPath, char *err
     return true;
 }
 
+
+struct YTCaptionCue {
+    double start;
+    double end;
+    char text[160];
+};
+
+static YTCaptionCue *g_ytCcCues = NULL;
+static int g_ytCcCount = 0;
+static int g_ytCcCap = 0;
+static char g_ytCcVid[16] = {0};
+
+static bool yt_parse_srt_ts(const char *s, double *out)
+{
+    int hh = 0, mm = 0, ss = 0, ms = 0;
+    if (!s || !out) return false;
+    if (sscanf(s, "%d:%d:%d,%d", &hh, &mm, &ss, &ms) == 4 ||
+        sscanf(s, "%d:%d:%d.%d", &hh, &mm, &ss, &ms) == 4)
+    {
+        *out = hh * 3600.0 + mm * 60.0 + ss + ms / 1000.0;
+        return true;
+    }
+    return false;
+}
+
+static void yt_cc_clean_text(char *dst, size_t cap, const char *src)
+{
+    size_t j = 0;
+    bool inTag = false;
+    bool prevSpace = true;
+    for (size_t i = 0; src[i] && j + 1 < cap; i++)
+    {
+        char c = src[i];
+        if (c == '<') { inTag = true; continue; }
+        if (c == '>') { inTag = false; continue; }
+        if (inTag) continue;
+        if (c == '\r' || c == '\n' || c == '\t') c = ' ';
+        if (c == ' ')
+        {
+            if (prevSpace) continue;
+            prevSpace = true;
+        }
+        else
+        {
+            prevSpace = false;
+        }
+        dst[j++] = c;
+    }
+    while (j > 0 && dst[j - 1] == ' ') j--;
+    dst[j] = 0;
+}
+
+void YouTubeClearCaptionsInMemory(void)
+{
+    g_ytCcCount = 0;
+    g_ytCcVid[0] = 0;
+}
+
+const char *YouTubeGetActiveCaptionText(double posSec)
+{
+    if (!g_ytCcCues || g_ytCcCount <= 0 || posSec < 0.0) return NULL;
+    for (int i = 0; i < g_ytCcCount; i++)
+    {
+        if (posSec >= g_ytCcCues[i].start && posSec <= g_ytCcCues[i].end)
+        {
+            if (g_ytCcCues[i].text[0]) return g_ytCcCues[i].text;
+        }
+        else if (g_ytCcCues[i].start > posSec + 1.0)
+        {
+            break;
+        }
+    }
+    return NULL;
+}
+
+static int yt_parse_srt_buffer(const char *buf, size_t len)
+{
+    if (!g_ytCcCues)
+    {
+        g_ytCcCap = 1024;
+        g_ytCcCues = (YTCaptionCue *)mem2_malloc(sizeof(YTCaptionCue) * g_ytCcCap, MEM2_OTHER);
+        if (!g_ytCcCues) { g_ytCcCap = 0; return 0; }
+    }
+    g_ytCcCount = 0;
+
+    const char *p = buf;
+    const char *end = buf + len;
+    while (p < end && g_ytCcCount < g_ytCcCap)
+    {
+        while (p < end && (*p == '\r' || *p == '\n' || *p == ' ' || *p == '\t')) p++;
+        if (p >= end) break;
+
+        /* Read a line */
+        char line[256];
+        size_t li = 0;
+        while (p < end && *p != '\n' && li + 1 < sizeof(line))
+        {
+            if (*p != '\r') line[li++] = *p;
+            p++;
+        }
+        line[li] = 0;
+        while (p < end && *p != '\n') p++;
+        if (p < end) p++;
+
+        const char *arrow = strstr(line, "-->");
+        if (!arrow) continue;
+
+        double ts0 = 0.0, ts1 = 0.0;
+        if (!yt_parse_srt_ts(line, &ts0)) continue;
+        const char *rhs = arrow + 3;
+        while (*rhs == ' ' || *rhs == '\t') rhs++;
+        if (!yt_parse_srt_ts(rhs, &ts1)) continue;
+        if (ts1 <= ts0) ts1 = ts0 + 2.0;
+
+        /* Gather text lines until blank line */
+        char raw[320];
+        size_t ri = 0;
+        while (p < end && ri + 2 < sizeof(raw))
+        {
+            const char *ls = p;
+            while (p < end && *p != '\n') p++;
+            size_t llen = (size_t)(p - ls);
+            while (llen > 0 && ls[llen - 1] == '\r') llen--;
+            if (p < end) p++;
+            if (llen == 0) break;
+            if (ri > 0) raw[ri++] = ' ';
+            size_t copy = llen;
+            if (ri + copy + 1 >= sizeof(raw)) copy = sizeof(raw) - ri - 1;
+            memcpy(raw + ri, ls, copy);
+            ri += copy;
+        }
+        raw[ri] = 0;
+
+        char cleaned[160];
+        yt_cc_clean_text(cleaned, sizeof(cleaned), raw);
+        if (!cleaned[0]) continue;
+
+        /* Skip consecutive duplicate lines (common in auto-generated VTT->SRT) */
+        if (g_ytCcCount > 0 && strcmp(g_ytCcCues[g_ytCcCount - 1].text, cleaned) == 0)
+        {
+            if (ts1 > g_ytCcCues[g_ytCcCount - 1].end)
+                g_ytCcCues[g_ytCcCount - 1].end = ts1;
+            continue;
+        }
+
+        YTCaptionCue *c = &g_ytCcCues[g_ytCcCount++];
+        c->start = ts0;
+        c->end = ts1;
+        strncpy(c->text, cleaned, sizeof(c->text) - 1);
+        c->text[sizeof(c->text) - 1] = 0;
+    }
+    return g_ytCcCount;
+}
+
+bool YouTubeLoadCaptionsInMemory(const char *videoId, char *err_out, size_t err_cap, int *cue_count_out)
+{
+    if (err_out && err_cap > 0) err_out[0] = 0;
+    if (cue_count_out) *cue_count_out = 0;
+    if (!videoId || strlen(videoId) != 11)
+    {
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "No active video.");
+        return false;
+    }
+
+    char *subBuf = (char *)mem2_malloc(131072, MEM2_OTHER);
+    if (!subBuf)
+    {
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Out of memory.");
+        return false;
+    }
+
+    char base[128], api[256];
+    remote_base_url(base, sizeof(base));
+    const char *bases[3];
+    int nb = 0;
+    const char *liveBase = YouTubeGetLiveBaseUrl();
+    bases[nb++] = "https://commented-queries-payments-arrange.trycloudflare.com";
+    if (liveBase && liveBase[0]) bases[nb++] = liveBase;
+    bases[nb++] = base;
+
+    u32 got = 0, lastSt = 0;
+    bool gotAvailFalse = false;
+    for (int bi = 0; bi < nb; bi++)
+    {
+        if (bi > 0 && strcmp(bases[bi], bases[bi - 1]) == 0) continue;
+        snprintf(api, sizeof(api), "%s/api/captions?id=%s&lang=en&raw=srt", bases[bi], videoId);
+        u32 st = 0;
+        http_set_read_timeout_ms(18000);
+        u32 n = http_get_auth(api, "WiiTube/" APPVERSION, NULL, subBuf, 131072, &st);
+        lastSt = st;
+        if (n >= 16 && st == 200 && strstr(subBuf, "-->"))
+        {
+            got = n;
+            break;
+        }
+        if (n > 0 && st == 200 && strstr(subBuf, "\"available\":false"))
+        {
+            gotAvailFalse = true;
+            break;
+        }
+    }
+    http_set_read_timeout_ms(15000);
+
+    if (got < 16)
+    {
+        mem2_free(subBuf, MEM2_OTHER);
+        if (err_out && err_cap > 0)
+        {
+            if (gotAvailFalse)
+                snprintf(err_out, err_cap, "This video has no English captions.");
+            else
+                snprintf(err_out, err_cap, "No captions available (HTTP %u).", (unsigned)lastSt);
+        }
+        return false;
+    }
+
+    int cues = yt_parse_srt_buffer(subBuf, got);
+    mem2_free(subBuf, MEM2_OTHER);
+    if (cues <= 0)
+    {
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Failed to parse captions.");
+        return false;
+    }
+    strncpy(g_ytCcVid, videoId, sizeof(g_ytCcVid) - 1);
+    g_ytCcVid[sizeof(g_ytCcVid) - 1] = 0;
+    if (cue_count_out) *cue_count_out = cues;
+    return true;
+}
+
 static void yt_json_escape_copy(const char *src, char *dst, size_t cap)
 {
     size_t j = 0;
