@@ -5002,6 +5002,8 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 		GuiButton *repBtns[6] = {NULL}; GuiImage *repBgs[6] = {NULL}; GuiImage *repBgOs[6] = {NULL}; GuiText *repTxts[6] = {NULL};
 		GuiButton *moreBtns[6] = {NULL}; GuiImage *moreBgs[6] = {NULL}; GuiImage *moreBgOs[6] = {NULL}; GuiText *moreTxts[6] = {NULL};
 		GuiImage *cmEmojiImgs[6] = {NULL};
+		GuiButton *lkCmBtns[6] = {NULL}; GuiImage *lkCmBgs[6] = {NULL}; GuiImage *lkCmBgOs[6] = {NULL}; GuiText *lkCmTxts[6] = {NULL};
+		static bool s_cmLiked[24] = {false};
 		InitEmojiIcons();
 		int cmIdxMap[6] = {0,0,0,0,0,0};
 		const YTChannelInfo *myCh = YouTubeOAuthGetChannel();
@@ -5099,12 +5101,21 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 				repBtns[drawn]->SetLabel(repTxts[drawn]); repBtns[drawn]->SetTrigger(trigA);
 				dlg.Append(repBtns[drawn]);
 
+				bool isLk = (i >= 0 && i < 24 && s_cmLiked[i]);
+				lkCmBgs[drawn] = new GuiImage(4, 4, isLk ? (GXColor){38, 128, 72, 255} : (GXColor){44, 48, 58, 255}); lkCmBgs[drawn]->SetScaleX(44.0f / 4.0f); lkCmBgs[drawn]->SetScaleY(18.0f / 4.0f);
+				lkCmBgOs[drawn] = new GuiImage(4, 4, (GXColor){64, 152, 96, 255}); lkCmBgOs[drawn]->SetScaleX(44.0f / 4.0f); lkCmBgOs[drawn]->SetScaleY(18.0f / 4.0f);
+				lkCmTxts[drawn] = new GuiText(isLk ? "Liked" : "Like", 10, (GXColor){230, 245, 235, 255});
+				lkCmBtns[drawn] = new GuiButton(44, 18);
+				lkCmBtns[drawn]->SetAlignment(ALIGN_LEFT, ALIGN_TOP); lkCmBtns[drawn]->SetPosition(textX + 68, ry);
+				lkCmBtns[drawn]->SetImage(lkCmBgs[drawn]); lkCmBtns[drawn]->SetImageOver(lkCmBgOs[drawn]);
+				lkCmBtns[drawn]->SetLabel(lkCmTxts[drawn]); lkCmBtns[drawn]->SetTrigger(trigA);
+				dlg.Append(lkCmBtns[drawn]);
 				int emi = MatchCommentEmojiIcon(cm[i].text);
 				if(emi >= 0 && g_emojiData[emi] && g_emojiData[emi]->GetImage())
 				{
 					cmEmojiImgs[drawn] = new GuiImage(g_emojiData[emi]);
 					cmEmojiImgs[drawn]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-					cmEmojiImgs[drawn]->SetPosition(textX + 68, ry + 1);
+					cmEmojiImgs[drawn]->SetPosition(textX + 118, ry + 1);
 					cmEmojiImgs[drawn]->SetScale(16, 16);
 					dlg.Append(cmEmojiImgs[drawn]);
 				}
@@ -5176,6 +5187,7 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 				{
 					if(repBtns[ci] && repBtns[ci]->GetState() == STATE_CLICKED) { act = 20; targetCm = cmIdxMap[ci]; break; }
 					if(moreBtns[ci] && moreBtns[ci]->GetState() == STATE_CLICKED) { act = 21; targetCm = cmIdxMap[ci]; break; }
+					if(lkCmBtns[ci] && lkCmBtns[ci]->GetState() == STATE_CLICKED) { act = 22; targetCm = cmIdxMap[ci]; break; }
 				}
 			}
 		}
@@ -5197,6 +5209,10 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 			if(moreBgOs[i]) delete moreBgOs[i];
 			if(moreBgs[i]) delete moreBgs[i];
 			if(cmEmojiImgs[i]) delete cmEmojiImgs[i];
+			if(lkCmBtns[i]) delete lkCmBtns[i];
+			if(lkCmTxts[i]) delete lkCmTxts[i];
+			if(lkCmBgOs[i]) delete lkCmBgOs[i];
+			if(lkCmBgs[i]) delete lkCmBgs[i];
 		}
 
 		if(act == 1) done = true;
@@ -5307,6 +5323,10 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 				}
 				else ErrorPrompt(perr[0] ? perr : "Could not delete comment.");
 			}
+		}
+		else if(act == 22 && targetCm >= 0 && targetCm < 24)
+		{
+			s_cmLiked[targetCm] = !s_cmLiked[targetCm];
 		}
 		else if(act == 20 && targetCm >= 0 && targetCm < cnt)
 		{
@@ -6026,6 +6046,14 @@ static bool ShowQuickSearchDialog(char *outQuery, size_t outCap)
 		"&","*","(",")","+","=","/",
 		".",",","!","?",":","_"," "
 	};
+	static const char *const catChips[6] = {
+		"Gaming", "Music", "News", "Sports", "Tech", "Wii Homebrew"
+	};
+	/* Persistent opaque backdrop stops flickering back to WiiTube on every keypress! */
+	GuiImage outerBg(4, 4, (GXColor){14, 14, 16, 255});
+	outerBg.SetScaleX((float)screenwidth / 4.0f); outerBg.SetScaleY((float)screenheight / 4.0f);
+	SuspendGui(); mainWindow->Append(&outerBg); ResumeGui();
+	bool qsResult = false;
 
 	while(!guiShutdown)
 	{
@@ -6062,13 +6090,20 @@ static bool ShowQuickSearchDialog(char *outQuery, size_t outCap)
 		bkBtn.SetImage(&bkBg); bkBtn.SetImageOver(&bkBgO); bkBtn.SetLabel(&bkTxt); bkBtn.SetTrigger(trigA); bkBtn.SetTrigger(trigB);
 		dlg.Append(&bkBtn);
 
-		/* Left column: live suggestions (or recent searches when empty) */
-		int listCnt = (qbuf[0] && sc > 0) ? sc : rc;
+		/* Left column: live suggestions -> recent searches -> category chips fallback */
+		bool useSugs = (qbuf[0] && sc > 0);
+		bool useCats = (!useSugs && rc <= 0);
+		int listCnt = useSugs ? sc : (useCats ? 6 : rc);
 		if(listCnt > 8) listCnt = 8;
+		char listHdrBuf[32];
+		snprintf(listHdrBuf, sizeof(listHdrBuf), useSugs ? "Suggestions (1/1)" : (useCats ? "Categories" : "Recent Searches"));
+		GuiText listHdr(listHdrBuf, 11, (GXColor){150, 158, 175, 255});
+		listHdr.SetAlignment(ALIGN_LEFT, ALIGN_TOP); listHdr.SetPosition(78, 82);
+		dlg.Append(&listHdr);
 		GuiButton *lBtns[8] = {NULL}; GuiImage *lBgs[8] = {NULL}; GuiImage *lBgOs[8] = {NULL}; GuiText *lTxts[8] = {NULL};
 		for(int i = 0; i < listCnt; i++)
 		{
-			const char *item = (qbuf[0] && sc > 0) ? sugs[i] : recents[i];
+			const char *item = useSugs ? sugs[i] : (useCats ? catChips[i] : recents[i]);
 			lBgs[i] = new GuiImage(4, 4, (GXColor){18, 18, 22, 255}); lBgs[i]->SetScaleX(218.0f / 4.0f); lBgs[i]->SetScaleY(32.0f / 4.0f);
 			lBgOs[i] = new GuiImage(4, 4, (GXColor){56, 56, 66, 255}); lBgOs[i]->SetScaleX(218.0f / 4.0f); lBgOs[i]->SetScaleY(32.0f / 4.0f);
 			lTxts[i] = new GuiText(item, 14, (GXColor){236, 236, 240, 255});
@@ -6167,12 +6202,12 @@ static bool ShowQuickSearchDialog(char *outQuery, size_t outCap)
 		for(int i = 0; i < 28; i++) { delete kBtns[i]; delete kTxts[i]; delete kBgOs[i]; delete kBgs[i]; }
 		for(int i = 0; i < listCnt; i++) { delete lBtns[i]; delete lTxts[i]; delete lBgOs[i]; delete lBgs[i]; }
 
-		if(act == -1) return false;
+		if(act == -1) { qsResult = false; break; }
 		else if(act == 1) { size_t len = strlen(qbuf); if(len > 0) { qbuf[len - 1] = 0; needSuggest = true; } }
 		else if(act == 2) symMode = !symMode;
 		else if(act == 3) { size_t len = strlen(qbuf); if(len + 1 < sizeof(qbuf)) { qbuf[len] = ' '; qbuf[len + 1] = 0; needSuggest = true; } }
 		else if(act == 4) { qbuf[0] = 0; sc = 0; }
-		else if(act == 5) { if(qbuf[0]) { snprintf(outQuery, outCap, "%s", qbuf); return true; } }
+		else if(act == 5) { if(qbuf[0]) { snprintf(outQuery, outCap, "%s", qbuf); qsResult = true; break; } }
 		else if(act == 6) ShowWiiTubeHubDialog();
 		else if(act == 10 && pick >= 0 && pick < 28)
 		{
@@ -6189,12 +6224,14 @@ static bool ShowQuickSearchDialog(char *outQuery, size_t outCap)
 		}
 		else if(act == 20 && pick >= 0 && pick < listCnt)
 		{
-			const char *item = (qbuf[0] && sc > 0) ? sugs[pick] : recents[pick];
+			const char *item = useSugs ? sugs[pick] : (useCats ? catChips[pick] : recents[pick]);
 			snprintf(outQuery, outCap, "%s", item);
-			return true;
+			qsResult = true;
+			break;
 		}
 	}
-	return false;
+	SuspendGui(); mainWindow->Remove(&outerBg); ResumeGui();
+	return qsResult;
 }
 
 static void ShowHistoryManagerDialog()
