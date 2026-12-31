@@ -5637,6 +5637,12 @@ static char g_miniVidId[16] = {0};
 static char g_miniTitle[128] = {0};
 static bool g_miniActive = false;
 bool g_ytReloadRecommended = true;
+static char g_wtQueueIds[18][16];
+static char g_wtQueueTitles[18][128];
+static int g_wtQueueCount = 0;
+static int g_wtQueueIdx = -1;
+static char g_wtAutoNextVid[16] = {0};
+static char g_wtAutoNextTitle[128] = {0};
 
 static void ShowBackendHealthDialog()
 {
@@ -5666,6 +5672,7 @@ static void ShowBackendHealthDialog()
 static void ClearWiiTubeTempCaches()
 {
 	remove("sd:/wiitube/cache_subs.dat");
+	remove("sd:/wiitube/cache_home.dat");
 	remove("sd:/wiitube/resume.cfg");
 	remove("sd:/wiitube/captions.vtt");
 	g_miniActive = false;
@@ -5940,20 +5947,28 @@ static void ShowWiiTubeHubDialog()
 			dlg.Append(btns[i]);
 		}
 
-		GuiImage clrBg(4, 4, (GXColor){90, 42, 42, 255}); clrBg.SetScaleX(180.0f / 4.0f); clrBg.SetScaleY(28.0f / 4.0f);
-		GuiImage clrBgO(4, 4, (GXColor){140, 62, 62, 255}); clrBgO.SetScaleX(180.0f / 4.0f); clrBgO.SetScaleY(28.0f / 4.0f);
-		GuiText clrTxt("Clear Cache & Resume", 12, (GXColor){255, 235, 235, 255});
-		GuiButton clrBtn(180, 28);
-		clrBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); clrBtn.SetPosition(-102, 114);
+		GuiImage clrBg(4, 4, (GXColor){90, 42, 42, 255}); clrBg.SetScaleX(132.0f / 4.0f); clrBg.SetScaleY(28.0f / 4.0f);
+		GuiImage clrBgO(4, 4, (GXColor){140, 62, 62, 255}); clrBgO.SetScaleX(132.0f / 4.0f); clrBgO.SetScaleY(28.0f / 4.0f);
+		GuiText clrTxt("Clear Cache", 11, (GXColor){255, 235, 235, 255});
+		GuiButton clrBtn(132, 28);
+		clrBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); clrBtn.SetPosition(-156, 114);
 		clrBtn.SetImage(&clrBg); clrBtn.SetImageOver(&clrBgO); clrBtn.SetLabel(&clrTxt); clrBtn.SetTrigger(trigA);
 		dlg.Append(&clrBtn);
 
-		GuiImage miniBg(4, 4, (GXColor){42, 48, 60, 255}); miniBg.SetScaleX(220.0f / 4.0f); miniBg.SetScaleY(28.0f / 4.0f);
-		GuiImage miniBgO(4, 4, (GXColor){78, 90, 112, 255}); miniBgO.SetScaleX(220.0f / 4.0f); miniBgO.SetScaleY(28.0f / 4.0f);
-		GuiText miniTxt(miniLbl, 11, (GXColor){215, 228, 250, 255});
-		miniTxt.SetMaxWidth(206);
-		GuiButton miniBtn(220, 28);
-		miniBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); miniBtn.SetPosition(114, 114);
+		GuiImage wlHBg(4, 4, wt_accent_color()); wlHBg.SetScaleX(132.0f / 4.0f); wlHBg.SetScaleY(28.0f / 4.0f);
+		GuiImage wlHBgO(4, 4, accOver); wlHBgO.SetScaleX(132.0f / 4.0f); wlHBgO.SetScaleY(28.0f / 4.0f);
+		GuiText wlHTxt("Watch Later", 11, (GXColor){255, 255, 255, 255});
+		GuiButton wlHBtn(132, 28);
+		wlHBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); wlHBtn.SetPosition(-8, 114);
+		wlHBtn.SetImage(&wlHBg); wlHBtn.SetImageOver(&wlHBgO); wlHBtn.SetLabel(&wlHTxt); wlHBtn.SetTrigger(trigA);
+		dlg.Append(&wlHBtn);
+
+		GuiImage miniBg(4, 4, (GXColor){42, 48, 60, 255}); miniBg.SetScaleX(160.0f / 4.0f); miniBg.SetScaleY(28.0f / 4.0f);
+		GuiImage miniBgO(4, 4, (GXColor){78, 90, 112, 255}); miniBgO.SetScaleX(160.0f / 4.0f); miniBgO.SetScaleY(28.0f / 4.0f);
+		GuiText miniTxt(miniLbl, 10, (GXColor){215, 228, 250, 255});
+		miniTxt.SetMaxWidth(148);
+		GuiButton miniBtn(160, 28);
+		miniBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); miniBtn.SetPosition(150, 114);
 		miniBtn.SetImage(&miniBg); miniBtn.SetImageOver(&miniBgO); miniBtn.SetLabel(&miniTxt); miniBtn.SetTrigger(trigA);
 		dlg.Append(&miniBtn);
 
@@ -5970,6 +5985,7 @@ static void ShowWiiTubeHubDialog()
 			usleep(THREAD_SLEEP);
 			if(cBtn.GetState() == STATE_CLICKED) act = 99;
 			else if(clrBtn.GetState() == STATE_CLICKED) act = 98;
+			else if(wlHBtn.GetState() == STATE_CLICKED) act = 96;
 			else if(miniBtn.GetState() == STATE_CLICKED) act = 97;
 			else
 				for(int i = 0; i < 10; i++)
@@ -5981,6 +5997,23 @@ static void ShowWiiTubeHubDialog()
 
 		if(act == 99) done = true;
 		else if(act == 98) ClearWiiTubeTempCaches();
+		else if(act == 96)
+		{
+			if(!YouTubeOAuthIsSignedIn()) ErrorPrompt("Sign in to open Watch Later.");
+			else {
+				char wlId[64] = {0}, wlErr[128] = {0};
+				ShowAction("Opening Watch Later...");
+				bool ok = YouTubeOAuthEnsureWatchLaterPlaylist(wlId, sizeof(wlId), wlErr, sizeof(wlErr));
+				YTVideoCard wcards[18];
+				int wcnt = (ok && wlId[0]) ? YouTubeOAuthGetPlaylistVideos(wlId, wcards, 18) : 0;
+				CancelAction();
+				if(wcnt > 0) {
+					char wvid[32] = {0}, wtitle[128] = {0};
+					ShowYouTubeCardGrid("Watch Later", NULL, wcards, wcnt, wvid, sizeof(wvid), wtitle, sizeof(wtitle), 0, NULL);
+				}
+				else ErrorPrompt(wlErr[0] ? wlErr : "Watch Later playlist is empty.");
+			}
+		}
 		else if(act == 97)
 		{
 			if(g_miniActive && g_miniVidId[0])
@@ -7812,6 +7845,10 @@ static void MenuBrowse(int menu)
 			if(!g_startupSplashWin) ShowAction("Loading...");
 			YTVideoCard cards[18];
 			int cnt = YouTubeSearchCards(fq, cards, 18);
+			if(strcmp(ft, "Recommended") == 0) {
+				if(cnt > 0) YouTubeSaveCardsCache("home", cards, cnt);
+				else cnt = YouTubeLoadCardsCache("home", cards, 18);
+			}
 			if(!g_startupSplashWin) CancelAction();
 			if(cnt == 0) {
 				CloseStartupLogoSplash();
@@ -7824,6 +7861,15 @@ static void MenuBrowse(int menu)
 			char fvid[32] = {0}, ftitle[128] = {0};
 			if(cnt > 0 && ShowYouTubeCardGrid(ft, NULL, cards, cnt, fvid, sizeof(fvid), ftitle, sizeof(ftitle)) && fvid[0])
 			{
+				g_wtQueueCount = 0; g_wtQueueIdx = -1;
+				for(int qi = 0; qi < cnt && qi < 18; qi++) {
+					if(strlen(cards[qi].videoId) == 11) {
+						strncpy(g_wtQueueIds[g_wtQueueCount], cards[qi].videoId, 15); g_wtQueueIds[g_wtQueueCount][15] = 0;
+						strncpy(g_wtQueueTitles[g_wtQueueCount], cards[qi].title, 127); g_wtQueueTitles[g_wtQueueCount][127] = 0;
+						if(strcmp(cards[qi].videoId, fvid) == 0) g_wtQueueIdx = g_wtQueueCount;
+						g_wtQueueCount++;
+					}
+				}
 				/* If user clicked a Channel card (UC...), open their channel videos! */
 				if(strncmp(fvid, "UC", 2) == 0 && strlen(fvid) >= 20)
 				{
@@ -13832,6 +13878,11 @@ void MPlayerMenu()
 	{
 		const char *endState = (lastKnownLen > 0.0 && lastKnownPos + 2.0 >= lastKnownLen) ? "complete" : "stopped";
 		YouTubeRemoteReportState(activeCode, endState, loadedFileDisplay, "");
+	}
+	if(WiiSettings.ytAutoPlay && g_wtQueueIdx >= 0 && g_wtQueueIdx + 1 < g_wtQueueCount && lastKnownLen > 0.0 && lastKnownPos + 20.0 >= lastKnownLen)
+	{
+		strncpy(g_wtAutoNextVid, g_wtQueueIds[g_wtQueueIdx + 1], 15); g_wtAutoNextVid[15] = 0;
+		strncpy(g_wtAutoNextTitle, g_wtQueueTitles[g_wtQueueIdx + 1], 127); g_wtAutoNextTitle[127] = 0;
 	}
 	g_ytReloadRecommended = true;
 	DisableRumble();
