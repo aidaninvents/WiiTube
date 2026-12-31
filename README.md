@@ -4,6 +4,14 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 
 ## Screenshots
 
+| YouTube TV Search (v1.1.0) | Wii Tube 1.1 Hub (v1.1.0) | Video Options (v1.1.0) |
+| :---: | :---: | :---: |
+| ![Wii Tube 1.1.0 TV Search](docs/screenshots/v110_search_tv.png) | ![Wii Tube 1.1.0 Hub](docs/screenshots/v110_hub.png) | ![Wii Tube 1.1.0 Video Options](docs/screenshots/v110_video_options.png) |
+
+| Threaded Comments (v1.1.0) | Threaded Replies (v1.1.0) | Settings - Online Media (v1.1.0) |
+| :---: | :---: | :---: |
+| ![Wii Tube 1.1.0 Threaded Comments](docs/screenshots/v110_comments.png) | ![Wii Tube 1.1.0 Threaded Replies](docs/screenshots/v110_replies.png) | ![Wii Tube 1.1.0 Online Media Settings](docs/screenshots/v110_settings_online.png) |
+
 | Video Options (v1.0.7) | Split-Screen Comments (v1.0.7) | Zero-`oauth.cfg` Sign-In (v1.0.7) |
 | :---: | :---: | :---: |
 | ![Wii Tube 1.0.7 Video Options](docs/screenshots/v107_video_options.png) | ![Wii Tube 1.0.7 Split-Screen Comments](docs/screenshots/v107_comments_split.png) | ![Wii Tube 1.0.7 Sign-In Pairing](docs/screenshots/v107_pairing.png) |
@@ -33,7 +41,7 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 
 ## Getting Started
 
-1. Download **`WiiTube.zip`** from the [v1.0.9 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.0.9).
+1. Download **`WiiTube.zip`** from the [v1.1.0 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.1.0).
 2. Extract it to the root of your SD card or FAT32 USB drive (`apps/wiitube/`).
 3. Launch it from the Homebrew Channel (or Dolphin Emulator). (we’re fixing the ai stuff and rewriting the mds)
 
@@ -50,6 +58,7 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 
 ## Changelog
 
+* **v1.1.0:** Major feature release! Added a **YouTube TV-style Search screen** (top live query pill, left `←` back button + live autocomplete/recent searches, right 7×4 on-screen keyboard with `DEL`, `&123`/`ABC`, `SPACE`, `CLEAR`, `SEARCH`, and `HUB`), **Threaded Comments & Replies** (sticky top **`+Post`** button, **`Reply`** under every comment, top-right **`...`** Edit/Delete menu on your own comments matched via `channelId`/`customUrl`/`title`, and **`Replies`** view with pinned parent comment, sticky **`+ Reply`**, and `@handle` reply-to-reply), **Return to Recommended** automatically when exiting a video, **`Wii Tube 1.1 Hub` 10-button dashboard** accessible directly from **Settings** (`Theme Accent`, `SponsorBlock`, `Auto-Play`, `Auto-CC`, `Quality`, `Subs & Notifications`, `Manage Playlists`, `Server Health & Live URL`, `Watch/Search History`, `Enable Comments`, `Clear Cache & Resume`, and clickable `Last:` mini-player button), **Playback Speed Control** (`0.75x`–`2.0x` via `wiiSetSpeed()`), **Chapter Markers & Jump Menu**, **Resume Watching prompt** (`Resume at mm:ss?` / `Start Over`), **Auto-Load Captions (CC)**, **Playlist CRUD Manager** (Create/Rename/Delete), **In-player Quality switcher**, **Server Health check & Live URL toggle** (`https://live.wiitube.org` ↔ backup Cloudflare tunnel), **Offline Metadata Cache**, and fixed the video-exit teardown crash (`wiiGetTime*()` after `controlledbygui != 0`) plus misplaced Online Media settings indices.
 * **v1.1.0-beta5 (Pre-release):** **Return to Recommended** automatically after exiting any video, brand-new **YouTube TV-style Search screen** (top search pill, left `←` back button + live autocomplete/recent searches, right 7×4 on-screen keyboard with `DEL`, `&123`/`ABC`, `SPACE`, `CLEAR`, `SEARCH`, and `HUB`), and **Threaded Comments upgrade** (sticky top **`+Post`** button even when scrolling, **`Reply`** button under every comment, top-right **`...`** Edit/Delete menu on your own comments, and a **Replies view** with sticky `+ Reply` and per-reply **`Reply`** that auto-prefixes **`@handle `** for comment-reply-reply threads).
 * **v1.1.0-beta4 (Pre-release):** Fixed crash when exiting a video (stopped calling `wiiGetTimePos()` / `wiiGetTimeLength()` after `controlledbygui != 0` teardown; cached playback position/duration inside the loop and safely paused/restored `mainWindow` around the **Resume Watching** prompt).
 * **v1.1.0-beta3 (Pre-release):** Added **`Wii Tube 1.1 Hub`** directly to **Settings** (top-level and **Settings → Online Media**), moved **`Auto-Load Captions (CC)`** & **`Live Tunnel URL`** into **Settings → Online Media** (fixing their misplaced slot in Videos Settings), upgraded **Resume Watching** to prompt **`Resume at mm:ss?`** (`Resume` / `Start Over`), turned the Hub **`Last:`** mini-player indicator into a clickable status/resume-pos button, and labeled **`Subs & Notifications`** in the Hub.
