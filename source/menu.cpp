@@ -7909,6 +7909,36 @@ static void MenuBrowse(int menu)
 			}
 			continue;
 		}
+		if(g_wtAutoNextVid[0] && menu == MENU_BROWSE_ONLINEMEDIA)
+		{
+			char nvid[16], ntitle[128];
+			snprintf(nvid, sizeof(nvid), "%s", g_wtAutoNextVid);
+			snprintf(ntitle, sizeof(ntitle), "%s", g_wtAutoNextTitle);
+			g_wtAutoNextVid[0] = 0; g_wtAutoNextTitle[0] = 0;
+			if(WindowPrompt("Up Next", ntitle[0] ? ntitle : nvid, "Play Now", "Cancel") == 1)
+			{
+				char nwatch[64]; snprintf(nwatch, sizeof(nwatch), "yt://watch/%s", nvid);
+				ShowAction("Loading next video...");
+				http_set_status_cb(ShowAction);
+				YTStreamInfo yt;
+				bool ok = YouTubeResolveStream(nwatch, &yt);
+				http_set_status_cb(NULL);
+				CancelAction();
+				if(ok)
+				{
+					for(int qi = 0; qi < g_wtQueueCount; qi++)
+						if(strcmp(g_wtQueueIds[qi], nvid) == 0) { g_wtQueueIdx = qi; break; }
+					snprintf(loadedFileDisplay, 128, "%s", yt.title[0] ? yt.title : ntitle);
+					wiiSetUserAgent(yt.userAgent);
+					wiiSetAudioStream(yt.audioUrl[0] ? yt.audioUrl : NULL);
+					strncpy(loadedFile, yt.videoUrl, 2047); loadedFile[2047] = 0;
+					strcpy(loadedDevice, "internet");
+					if(LoadNewFile() == 1) goto done;
+				}
+				else ErrorPrompt(yt.error[0] ? yt.error : "Could not load next video.");
+			}
+			continue;
+		}
 		if(ytUploadRequested && menu == MENU_BROWSE_ONLINEMEDIA)
 		{
 			ytUploadRequested = false;
@@ -13618,10 +13648,23 @@ static void ShowVideoMoreDialog()
 	plBtn.SetImage(&plBg); plBtn.SetImageOver(&plBgO); plBtn.SetLabel(&plTxt); plBtn.SetTrigger(trigA);
 	if(signedInYt) { dlg.Append(&plBtn); y += 50; }
 
-	GuiText exTxt("Exit Video", 16, (GXColor){255, 255, 255, 255});
-	GuiButton exBtn(330, 40);
+	bool hasQueueNav = (g_wtQueueCount > 1 && g_wtQueueIdx >= 0);
+	GuiImage pvQBg(4, 4, (GXColor){44, 52, 68, 255}); pvQBg.SetScaleX(76.0f / 4.0f); pvQBg.SetScaleY(40.0f / 4.0f);
+	GuiImage pvQBgO(4, 4, (GXColor){84, 96, 122, 255}); pvQBgO.SetScaleX(76.0f / 4.0f); pvQBgO.SetScaleY(40.0f / 4.0f);
+	GuiText pvQTxt("< Prev", 12, (GXColor){255, 255, 255, 255});
+	GuiButton pvQBtn(76, 40); pvQBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); pvQBtn.SetPosition(-127, y);
+	pvQBtn.SetImage(&pvQBg); pvQBtn.SetImageOver(&pvQBgO); pvQBtn.SetLabel(&pvQTxt); pvQBtn.SetTrigger(trigA);
+	GuiImage nxQBg(4, 4, (GXColor){44, 52, 68, 255}); nxQBg.SetScaleX(76.0f / 4.0f); nxQBg.SetScaleY(40.0f / 4.0f);
+	GuiImage nxQBgO(4, 4, (GXColor){84, 96, 122, 255}); nxQBgO.SetScaleX(76.0f / 4.0f); nxQBgO.SetScaleY(40.0f / 4.0f);
+	GuiText nxQTxt("Next >", 12, (GXColor){255, 255, 255, 255});
+	GuiButton nxQBtn(76, 40); nxQBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); nxQBtn.SetPosition(127, y);
+	nxQBtn.SetImage(&nxQBg); nxQBtn.SetImageOver(&nxQBgO); nxQBtn.SetLabel(&nxQTxt); nxQBtn.SetTrigger(trigA);
+	exitBg.SetScaleX((hasQueueNav ? 166.0f : 330.0f) / 4.0f); exitBgO.SetScaleX((hasQueueNav ? 166.0f : 330.0f) / 4.0f);
+	GuiText exTxt("Exit Video", 15, (GXColor){255, 255, 255, 255});
+	GuiButton exBtn(hasQueueNav ? 166 : 330, 40);
 	exBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); exBtn.SetPosition(0, y);
 	exBtn.SetImage(&exitBg); exBtn.SetImageOver(&exitBgO); exBtn.SetLabel(&exTxt); exBtn.SetTrigger(trigA);
+	if(hasQueueNav) { dlg.Append(&pvQBtn); dlg.Append(&nxQBtn); }
 	dlg.Append(&exBtn);
 	y += 48;
 
@@ -13652,6 +13695,8 @@ static void ShowVideoMoreDialog()
 		else if(hasYtId && pcBtn.GetState() == STATE_CLICKED) act = 10;
 		else if(signedInYt && wlBtn.GetState() == STATE_CLICKED) act = 2;
 		else if(signedInYt && plBtn.GetState() == STATE_CLICKED) act = 5;
+		else if(hasQueueNav && pvQBtn.GetState() == STATE_CLICKED) act = 15;
+		else if(hasQueueNav && nxQBtn.GetState() == STATE_CLICKED) act = 16;
 		else if(exBtn.GetState() == STATE_CLICKED) act = 3;
 		else if(cBtn.GetState() == STATE_CLICKED) act = 4;
 	}
@@ -13676,8 +13721,9 @@ static void ShowVideoMoreDialog()
 		CancelAction();
 		if(ok)
 		{
+			WiiSettings.ytCaptionsEnabled = 1;
 			wiiLoadSubtitles("sd:/wiitube/captions.vtt");
-			InfoPrompt("Captions Loaded", "English captions enabled!");
+			InfoPrompt("Captions Loaded", "English captions enabled (Auto-CC ON)!");
 		}
 		else
 			ErrorPrompt(cerr[0] ? cerr : "No captions available.");
@@ -13692,6 +13738,18 @@ static void ShowVideoMoreDialog()
 		else ErrorPrompt(err[0] ? err : "Could not save to Watch Later.");
 	}
 	else if(act == 5) ShowAddToPlaylistDialog(YouTubeGetCurrentVideoId());
+	else if(act == 15 && g_wtQueueIdx > 0)
+	{
+		strncpy(g_wtAutoNextVid, g_wtQueueIds[g_wtQueueIdx - 1], 15); g_wtAutoNextVid[15] = 0;
+		strncpy(g_wtAutoNextTitle, g_wtQueueTitles[g_wtQueueIdx - 1], 127); g_wtAutoNextTitle[127] = 0;
+		StopMPlayerFile(); return;
+	}
+	else if(act == 16 && g_wtQueueIdx + 1 < g_wtQueueCount)
+	{
+		strncpy(g_wtAutoNextVid, g_wtQueueIds[g_wtQueueIdx + 1], 15); g_wtAutoNextVid[15] = 0;
+		strncpy(g_wtAutoNextTitle, g_wtQueueTitles[g_wtQueueIdx + 1], 127); g_wtAutoNextTitle[127] = 0;
+		StopMPlayerFile(); return;
+	}
 	else if(act == 3)
 	{
 		StopMPlayerFile();
