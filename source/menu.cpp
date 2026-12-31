@@ -3997,13 +3997,51 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount
 		metaTxt.SetMaxWidth(cardW - 20);
 		sw.Append(&metaTxt);
 
-		/* Subtle right-rail Shorts badge indicator */
-		char sPosStr[24];
-		snprintf(sPosStr, sizeof(sPosStr), "%d / %d", idx + 1, count);
-		GuiText sPosTxt(sPosStr, 11, (GXColor){165, 172, 188, 255});
-		sPosTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-		sPosTxt.SetPosition(cardX + cardW + 20, cardY + 12);
-		sw.Append(&sPosTxt);
+		/* Bottom-left creator info & Subscribe pill (matching YouTube Shorts layout) */
+		char sChLbl[48];
+		snprintf(sChLbl, sizeof(sChLbl), "%.26s", shorts[idx].channelName[0] ? shorts[idx].channelName : "Creator");
+		GuiText sChTxt(sChLbl, 11, (GXColor){235, 238, 245, 255});
+		sChTxt.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM); sChTxt.SetPosition(10, -82); sChTxt.SetMaxWidth(cardX - 18);
+		sw.Append(&sChTxt);
+		GuiImage sSubBg(4, 4, (GXColor){245, 245, 245, 255}); sSubBg.SetScaleX(74.0f / 4.0f); sSubBg.SetScaleY(22.0f / 4.0f);
+		GuiImage sSubBgO(4, 4, (GXColor){210, 210, 215, 255}); sSubBgO.SetScaleX(74.0f / 4.0f); sSubBgO.SetScaleY(22.0f / 4.0f);
+		GuiText sSubTxt("Subscribe", 10, (GXColor){15, 15, 18, 255});
+		GuiButton sSubBtn(74, 22); sSubBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM); sSubBtn.SetPosition(10, -54);
+		sSubBtn.SetImage(&sSubBg); sSubBtn.SetImageOver(&sSubBgO); sSubBtn.SetLabel(&sSubTxt); sSubBtn.SetTrigger(trigA);
+		sw.Append(&sSubBtn);
+		GuiText sLeftTitle(shorts[idx].title, 10, (GXColor){200, 204, 214, 255});
+		sLeftTitle.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM); sLeftTitle.SetPosition(10, -14);
+		sLeftTitle.SetWrap(true, cardX - 18);
+		sw.Append(&sLeftTitle);
+
+		/* Right-side YouTube Shorts vertical action rail: Like, Comments, Save */
+		InitEmojiIcons();
+		int rx = cardX + cardW + 10;
+		GuiImage rLkBg(4, 4, (GXColor){40, 40, 46, 255}); rLkBg.SetScaleX(42.0f / 4.0f); rLkBg.SetScaleY(42.0f / 4.0f);
+		GuiImage rLkBgO(4, 4, (GXColor){168, 36, 56, 255}); rLkBgO.SetScaleX(42.0f / 4.0f); rLkBgO.SetScaleY(42.0f / 4.0f);
+		GuiButton rLkBtn(42, 42); rLkBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); rLkBtn.SetPosition(rx, cardY + 128);
+		rLkBtn.SetImage(&rLkBg); rLkBtn.SetImageOver(&rLkBgO);
+		GuiImage *rLkIcon = NULL;
+		if(g_emojiData[3] && g_emojiData[3]->GetImage()) {
+			rLkIcon = new GuiImage(g_emojiData[3]);
+			rLkIcon->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); rLkIcon->SetScale(20, 20);
+			rLkBtn.SetIcon(rLkIcon);
+		}
+		rLkBtn.SetTrigger(trigA); sw.Append(&rLkBtn);
+
+		GuiImage rCmBg(4, 4, (GXColor){40, 40, 46, 255}); rCmBg.SetScaleX(42.0f / 4.0f); rCmBg.SetScaleY(42.0f / 4.0f);
+		GuiImage rCmBgO(4, 4, (GXColor){78, 86, 108, 255}); rCmBgO.SetScaleX(42.0f / 4.0f); rCmBgO.SetScaleY(42.0f / 4.0f);
+		GuiText rCmTxt("Cmt", 10, (GXColor){255, 255, 255, 255});
+		GuiButton rCmBtn(42, 42); rCmBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); rCmBtn.SetPosition(rx, cardY + 180);
+		rCmBtn.SetImage(&rCmBg); rCmBtn.SetImageOver(&rCmBgO); rCmBtn.SetLabel(&rCmTxt); rCmBtn.SetTrigger(trigA);
+		sw.Append(&rCmBtn);
+
+		GuiImage rSvBg(4, 4, (GXColor){40, 40, 46, 255}); rSvBg.SetScaleX(42.0f / 4.0f); rSvBg.SetScaleY(42.0f / 4.0f);
+		GuiImage rSvBgO(4, 4, (GXColor){78, 86, 108, 255}); rSvBgO.SetScaleX(42.0f / 4.0f); rSvBgO.SetScaleY(42.0f / 4.0f);
+		GuiText rSvTxt("Save", 10, (GXColor){255, 255, 255, 255});
+		GuiButton rSvBtn(42, 42); rSvBtn.SetAlignment(ALIGN_LEFT, ALIGN_TOP); rSvBtn.SetPosition(rx, cardY + 232);
+		rSvBtn.SetImage(&rSvBg); rSvBtn.SetImageOver(&rSvBgO); rSvBtn.SetLabel(&rSvTxt); rSvBtn.SetTrigger(trigA);
+		sw.Append(&rSvBtn);
 
 		/* Play Short button */
 		GuiImage playBg(4, 4, (GXColor){245, 245, 245, 255});
@@ -4083,6 +4121,10 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount
 			else if(backBtn.GetState() == STATE_CLICKED) action = 2;
 			else if(upBtn.GetState() == STATE_CLICKED) action = 3;
 			else if(dnBtn.GetState() == STATE_CLICKED) action = 4;
+			else if(rLkBtn.GetState() == STATE_CLICKED) action = 5;
+			else if(rCmBtn.GetState() == STATE_CLICKED) action = 6;
+			else if(rSvBtn.GetState() == STATE_CLICKED) action = 7;
+			else if(sSubBtn.GetState() == STATE_CLICKED) action = 8;
 			else if(ytTvRequested || ytRailFeedQuery[0] || ytAccountRequested || ytSearchRequested) action = 2;
 			else
 			{
@@ -4100,6 +4142,7 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount
 		SuspendGui();
 		mainWindow->Remove(&sw);
 		ResumeGui();
+		if(rLkIcon) delete rLkIcon;
 
 		if(action == 1)
 		{
@@ -4109,6 +4152,22 @@ static bool ShowYouTubeShortsViewer(YTVideoCard *initialShorts, int initialCount
 			break;
 		}
 		if(action == 2) break;
+		if(action == 5) { ShowVideoLikeAction(shorts[idx].videoId); }
+		if(action == 6) { ShowVideoCommentsDialog(shorts[idx].videoId, shorts[idx].title); }
+		if(action == 7) {
+			char werr[128] = {0};
+			ShowAction("Saving to Watch Later...");
+			bool wok = YouTubeOAuthAddToWatchLater(shorts[idx].videoId, werr, sizeof(werr));
+			CancelAction();
+			if(wok) InfoPrompt("Saved", "Added to Watch Later!");
+			else ErrorPrompt(werr[0] ? werr : "Sign in to save.");
+		}
+		if(action == 8) {
+			char serr[128] = {0};
+			if(!shorts[idx].channelId[0]) ErrorPrompt("Channel ID unavailable.");
+			else if(YouTubeOAuthSubscribe(shorts[idx].channelId, serr, sizeof(serr))) InfoPrompt("Subscribed", "Subscribed to creator!");
+			else ErrorPrompt(serr[0] ? serr : "Sign in to subscribe.");
+		}
 		if(action == 3)
 		{
 			if(idx > 0) idx--;
@@ -7815,10 +7874,19 @@ static void MenuBrowse(int menu)
 				ErrorPrompt("Unable to initialize network!");
 				continue;
 			}
-			ShowAction("Loading...");
 			YTVideoCard shorts[18];
-			int scnt = YouTubeSearchShorts(shorts, 18);
-			CancelAction();
+			int scnt = YouTubeLoadCardsCache("shorts", shorts, 18);
+			if(scnt <= 0)
+			{
+				ShowAction("Loading Shorts...");
+				int subN = 0;
+				if(YouTubeOAuthIsSignedIn())
+					subN = YouTubeOAuthGetSubscriptionsFeed(shorts, 6);
+				int genN = YouTubeSearchShorts(shorts + subN, 18 - subN);
+				scnt = subN + genN;
+				CancelAction();
+				if(scnt > 0) YouTubeSaveCardsCache("shorts", shorts, scnt);
+			}
 			char svid[32] = {0}, stitle[128] = {0};
 			if(scnt > 0 && ShowYouTubeShortsViewer(shorts, scnt, svid, sizeof(svid), stitle, sizeof(stitle)) && svid[0])
 			{
