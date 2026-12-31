@@ -1798,6 +1798,7 @@ def api_captions():
                 elif text.startswith("WEBVTT"):
                     out_lines = []
                     cue = 1
+                    expect_text = False
                     for line in text.splitlines():
                         if line.startswith(("WEBVTT", "Kind:", "Language:")):
                             continue
@@ -1805,15 +1806,18 @@ def api_captions():
                             parts = line.replace(".", ",").split("-->")
                             t0 = parts[0].strip().split()[0]
                             t1 = parts[1].strip().split()[0]
+                            if out_lines and out_lines[-1] != "":
+                                out_lines.append("")
                             out_lines.append(str(cue))
                             cue += 1
                             out_lines.append(f"{t0} --> {t1}")
+                            expect_text = True
                         else:
-                            # Strip WebVTT inline word-timing tags like <00:00:01.200><c>
                             cleaned = re.sub(r"<[^>]+>", "", line).strip()
                             if cleaned:
                                 out_lines.append(cleaned)
-                            elif out_lines and out_lines[-1] != "":
+                                expect_text = False
+                            elif not expect_text and out_lines and out_lines[-1] != "":
                                 out_lines.append("")
                     text = "\n".join(out_lines) + "\n"
                 if len(text.strip()) < 8:
