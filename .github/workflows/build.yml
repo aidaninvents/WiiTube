@@ -2,7 +2,17 @@ name: Wii Tube Build
 
 on:
   push:
+    paths-ignore:
+      - 'README.md'
+      - 'index.html'
+      - 'docs/**'
+      - 'data/community.json'
   pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'index.html'
+      - 'docs/**'
+      - 'data/community.json'
   workflow_dispatch:
 
 jobs:
@@ -20,10 +30,21 @@ jobs:
       with:
         fetch-depth: 0
 
+    - name: Cache Wii build objects
+      uses: actions/cache@v4
+      if: ${{ matrix.image == 'Wii' }}
+      with:
+        path: |
+          build
+          executables/wiimc.elf
+        key: wii-build-${{ runner.os }}-${{ hashFiles('Makefile', 'source/**/*.h', 'source/**/*.c', 'source/**/*.cpp', 'libs/**/*') }}
+        restore-keys: |
+          wii-build-${{ runner.os }}-
+
     - name: Build Wii
       if: ${{ matrix.image == 'Wii' }}
       run: |
-        make -f Makefile -j1
+        make -f Makefile -j$(nproc)
 
     - name: Copy Wii artifacts
       if: ${{ matrix.image == 'Wii' }}
