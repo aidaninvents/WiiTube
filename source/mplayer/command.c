@@ -3163,6 +3163,11 @@ int run_command(MPContext *mpctx, mp_cmd_t *cmd)
                 if (n != mpctx->set_of_sub_size) {
                     mpctx->sub_counts[SUB_SOURCE_SUBS]++;
                     ++mpctx->global_sub_size;
+                    mpctx->set_of_sub_pos = mpctx->set_of_sub_size - 1;
+                    subdata = mpctx->set_of_subtitles[mpctx->set_of_sub_pos];
+                    mpctx->global_sub_pos = mpctx->global_sub_size - 1;
+                    sub_visibility = 1;
+                    vo_osd_changed(OSDTYPE_SUBTITLE);
                 }
             }
             break;
