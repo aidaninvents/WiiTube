@@ -13225,6 +13225,8 @@ void MPlayerMenu()
 
 	int remoteTick = 0;
 	double lastRemotePos = -1.0;
+	double lastKnownPos = 0.0;
+	double lastKnownLen = 0.0;
 	int resumeTick = 0;
 	bool resumeChecked = false;
 	bool autoCcDone = false;
@@ -13292,27 +13294,40 @@ void MPlayerMenu()
 			if(YouTubeFetchCaptionsVtt(curYtVid, "sd:/wiitube/captions.vtt", cerr, sizeof(cerr)))
 				wiiLoadSubtitles("sd:/wiitube/captions.vtt");
 		}
-		if(!resumeChecked && curYtVid && strlen(curYtVid) == 11 && wiiGetTimePos() > 1.0)
+		if(controlledbygui == 0)
+		{
+			double tp = wiiGetTimePos();
+			double tl = wiiGetTimeLength();
+			if(tp > 0.0) lastKnownPos = tp;
+			if(tl > 0.0) lastKnownLen = tl;
+		}
+		if(!resumeChecked && controlledbygui == 0 && curYtVid && strlen(curYtVid) == 11 && lastKnownPos > 1.0)
 		{
 			resumeChecked = true;
 			int rpos = YouTubeGetResumePos(curYtVid);
-			if(rpos > 15)
+			if(rpos > 15 && (lastKnownLen <= 0.0 || rpos < (int)lastKnownLen - 15))
 			{
-				double tlen = wiiGetTimeLength();
-				if(tlen <= 0.0 || rpos < (int)tlen - 15)
-				{
-					char rmsg[96];
-					snprintf(rmsg, sizeof(rmsg), "Resume this video at %d:%02d?", rpos / 60, rpos % 60);
-					if(WindowPrompt("Resume Watching", rmsg, "Resume", "Start Over") == 1)
-						wiiSeekPos(rpos);
-					else
-						YouTubeSaveResumePos(curYtVid, 0);
-				}
+				bool wasP = wiiIsPaused();
+				if(!wasP) wiiPause();
+				SuspendGui();
+				mainWindow->SetVisible(true);
+				mainWindow->SetState(STATE_DEFAULT);
+				ResumeGui();
+				char rmsg[96];
+				snprintf(rmsg, sizeof(rmsg), "Resume this video at %d:%02d?", rpos / 60, rpos % 60);
+				int rch = WindowPrompt("Resume Watching", rmsg, "Resume", "Start Over");
+				SuspendGui();
+				mainWindow->SetVisible(false);
+				mainWindow->SetState(STATE_DISABLED);
+				ResumeGui();
+				if(rch == 1 && controlledbygui == 0) wiiSeekPos(rpos);
+				else if(rch == 2) YouTubeSaveResumePos(curYtVid, 0);
+				if(!wasP && controlledbygui == 0 && wiiIsPaused()) wiiPause();
 			}
 		}
-		if(curYtVid && strlen(curYtVid) == 11 && (++resumeTick % 20 == 0) && !wiiIsPaused())
+		if(controlledbygui == 0 && curYtVid && strlen(curYtVid) == 11 && (++resumeTick % 20 == 0) && !wiiIsPaused())
 		{
-			int sp = (int)wiiGetTimePos();
+			int sp = (int)lastKnownPos;
 			if(sp > 15) YouTubeSaveResumePos(curYtVid, sp);
 		}
 
@@ -13346,20 +13361,17 @@ void MPlayerMenu()
 
 	{
 		const char *endYtVid = YouTubeGetCurrentVideoId();
-		if(endYtVid && strlen(endYtVid) == 11)
+		if(endYtVid && strlen(endYtVid) == 11 && lastKnownPos > 0.0)
 		{
-			double tlen = wiiGetTimeLength();
-			double curEnd = lastRemotePos > 0.0 ? lastRemotePos : wiiGetTimePos();
-			if(tlen > 0.0 && curEnd + 15.0 >= tlen)
+			if(lastKnownLen > 0.0 && lastKnownPos + 15.0 >= lastKnownLen)
 				YouTubeSaveResumePos(endYtVid, 0);
-			else if(curEnd > 15.0)
-				YouTubeSaveResumePos(endYtVid, (int)curEnd);
+			else if(lastKnownPos > 15.0)
+				YouTubeSaveResumePos(endYtVid, (int)lastKnownPos);
 		}
 	}
 	if(activeCode)
 	{
-		double tlen = wiiGetTimeLength();
-		const char *endState = (tlen > 0.0 && lastRemotePos + 2.0 >= tlen) ? "complete" : "stopped";
+		const char *endState = (lastKnownLen > 0.0 && lastKnownPos + 2.0 >= lastKnownLen) ? "complete" : "stopped";
 		YouTubeRemoteReportState(activeCode, endState, loadedFileDisplay, "");
 	}
 	DisableRumble();
