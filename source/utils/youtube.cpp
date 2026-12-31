@@ -4677,3 +4677,39 @@ int YouTubeLoadCardsCache(const char *tag, YTVideoCard *out, int max_out)
     fclose(f);
     return got > 0 ? got : 0;
 }
+
+int YouTubeFetchCommentReplies(const char *parentId, YTComment *out, int max_out)
+{
+    if (!parentId || !parentId[0] || !out || max_out <= 0) return 0;
+    const char *tok = comment_active_token();
+    if (!tok || !tok[0]) tok = oauth_active_token();
+    if (!tok || !tok[0]) return 0;
+
+    char url[320];
+    snprintf(url, sizeof(url),
+        "https://www.googleapis.com/youtube/v3/comments?part=snippet&parentId=%s&maxResults=12&textFormat=plainText",
+        parentId);
+    char *buf = (char *)mem2_malloc(32768, MEM2_OTHER);
+    if (!buf) return 0;
+    u32 st = 0;
+    u32 n = http_get_auth(url, "WiiTube/" APPVERSION, tok, buf, 32768, &st);
+    int cnt = 0;
+    if (n > 0 && st == 200)
+    {
+        const char *p = buf;
+        const char *end = buf + n;
+        while (cnt < max_out && (p = strstr(p, "\"youtube#comment\"")) != NULL && p < end)
+        {
+            const char *next = strstr(p + 18, "\"youtube#comment\"");
+            const char *iend = next ? next : end;
+            memset(&out[cnt], 0, sizeof(YTComment));
+            json_find_string(p, iend, "id", out[cnt].commentId, sizeof(out[cnt].commentId));
+            json_find_string(p, iend, "authorDisplayName", out[cnt].author, sizeof(out[cnt].author));
+            json_find_string(p, iend, "textDisplay", out[cnt].text, sizeof(out[cnt].text));
+            if (out[cnt].text[0]) cnt++;
+            p = iend;
+        }
+    }
+    mem2_free(buf, MEM2_OTHER);
+    return cnt;
+}

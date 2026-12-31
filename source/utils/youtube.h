@@ -197,6 +197,7 @@ int  YouTubePollForceSslToken(const char *code, char *err_out, size_t err_cap);
 bool YouTubeCommentAuthReady();
 bool YouTubeOAuthEditComment(const char *commentId, const char *newText, char *outErr, size_t errCap);
 bool YouTubeOAuthReplyComment(const char *parentId, const char *text, char *outErr, size_t errCap);
+int  YouTubeFetchCommentReplies(const char *parentId, YTComment *out, int max_out);
 bool YouTubeOAuthDeleteComment(const char *commentId, char *outErr, size_t errCap);
 bool YouTubeOAuthSubscribe(const char *channelId, char *outErr, size_t errCap);
 int  YouTubeOAuthGetSubscriptionsFeed(YTVideoCard *out, int max_out);
