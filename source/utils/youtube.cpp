@@ -3606,10 +3606,6 @@ bool YouTubeFetchCaptionsVtt(const char *videoId, const char *outPath, char *err
         return false;
     }
 
-    char base[128], api[256];
-    remote_base_url(base, sizeof(base));
-    snprintf(api, sizeof(api), "%s/api/captions?id=%s&lang=en", base, videoId);
-
     char *resp = (char *)mem2_malloc(8192, MEM2_OTHER);
     if (!resp)
     {
@@ -3617,19 +3613,32 @@ bool YouTubeFetchCaptionsVtt(const char *videoId, const char *outPath, char *err
         return false;
     }
 
-    u32 status = 0;
-    http_set_read_timeout_ms(12000);
-    u32 n = http_get_auth(api, "WiiTube/" APPVERSION, NULL, resp, 8192, &status);
-    http_set_read_timeout_ms(15000);
+    char base[128], api[256], track_url[2048] = {0};
+    remote_base_url(base, sizeof(base));
+    const char *bases[3];
+    int nb = 0;
+    const char *liveBase = YouTubeGetLiveBaseUrl();
+    if (liveBase && liveBase[0]) bases[nb++] = liveBase;
+    bases[nb++] = "https://commented-queries-payments-arrange.trycloudflare.com";
+    bases[nb++] = base;
 
-    char track_url[2048] = {0};
-    if (n > 0 && status == 200)
-        json_find_string(resp, resp + n, "url", track_url, sizeof(track_url));
+    for (int bi = 0; bi < nb && !track_url[0]; bi++)
+    {
+        /* Try residential tunnel first (avoids Railway cloud-IP bot blocks), then Railway */
+        if (bi > 0 && strcmp(bases[bi], bases[bi - 1]) == 0) continue;
+        snprintf(api, sizeof(api), "%s/api/captions?id=%s&lang=en", bases[bi], videoId);
+        u32 status = 0;
+        http_set_read_timeout_ms(12000);
+        u32 n = http_get_auth(api, "WiiTube/" APPVERSION, NULL, resp, 8192, &status);
+        if (n > 0 && status == 200)
+            json_find_string(resp, resp + n, "url", track_url, sizeof(track_url));
+    }
+    http_set_read_timeout_ms(15000);
     mem2_free(resp, MEM2_OTHER);
 
     if (!track_url[0])
     {
-        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "No English captions found for this video.");
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Captions unavailable (no track or bot-blocked on cloud IP).");
         return false;
     }
 
