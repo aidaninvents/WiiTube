@@ -1750,25 +1750,71 @@ def api_captions():
             return jsonify({"videoId": vid, "available": False, "track": None})
         if (request.args.get("raw") or "").strip().lower() in ("1", "srt", "vtt"):
             try:
-                t_url = chosen["url"]
-                if "fmt=vtt" in t_url:
-                    t_url = t_url.replace("fmt=vtt", "fmt=srt")
+                cand_urls = []
+                orig_url = chosen["url"]
+                cand_urls.append(orig_url)
+                if "fmt=vtt" in orig_url:
+                    cand_urls.append(orig_url.replace("fmt=vtt", "fmt=srt"))
+                for t in tracks:
+                    tu = t.get("url")
+                    if tu and tu not in cand_urls:
+                        cand_urls.append(tu)
                 raw_bytes = None
+                last_err = None
                 with yt_dlp.YoutubeDL(_with_cookies({"quiet": True, "no_warnings": True, "socket_timeout": 12})) as ydl2:
-                    raw_bytes = ydl2.urlopen(t_url).read()
-                text = raw_bytes.decode("utf-8", errors="replace") if raw_bytes else ""
-                if text.startswith("WEBVTT"):
+                    for tu in cand_urls[:4]:
+                        try:
+                            raw_bytes = ydl2.urlopen(tu).read()
+                            if raw_bytes and len(raw_bytes) > 8:
+                                break
+                        except Exception as e1:
+                            last_err = e1
+                if not raw_bytes:
+                    return (f"Caption download failed: {str(last_err)[:120]}", 502)
+                text = raw_bytes.decode("utf-8", errors="replace")
+                if text.strip().startswith("{"):
+                    # Convert YouTube json3 timedtext to SRT
+                    data = json.loads(text)
+                    out_lines = []
+                    cue = 1
+                    for ev in data.get("events", []):
+                        segs = ev.get("segs")
+                        if not segs:
+                            continue
+                        line = "".join(sg.get("utf8", "") for sg in segs).replace("\n", " ").strip()
+                        if not line:
+                            continue
+                        t0 = int(ev.get("tStartMs", 0))
+                        dur = int(ev.get("dDurationMs", 2000))
+                        t1 = t0 + max(dur, 500)
+                        def _fmt_ms(ms):
+                            s, r = divmod(ms, 1000)
+                            m, s = divmod(s, 60)
+                            h, m = divmod(m, 60)
+                            return f"{h:02d}:{m:02d}:{s:02d},{r:03d}"
+                        out_lines.append(f"{cue}\n{_fmt_ms(t0)} --> {_fmt_ms(t1)}\n{line}\n")
+                        cue += 1
+                    text = "\n".join(out_lines)
+                elif text.startswith("WEBVTT"):
                     out_lines = []
                     cue = 1
                     for line in text.splitlines():
                         if line.startswith(("WEBVTT", "Kind:", "Language:")):
                             continue
                         if "-->" in line:
+                            parts = line.replace(".", ",").split("-->")
+                            t0 = parts[0].strip().split()[0]
+                            t1 = parts[1].strip().split()[0]
                             out_lines.append(str(cue))
                             cue += 1
-                            out_lines.append(line.replace(".", ","))
+                            out_lines.append(f"{t0} --> {t1}")
                         else:
-                            out_lines.append(line)
+                            # Strip WebVTT inline word-timing tags like <00:00:01.200><c>
+                            cleaned = re.sub(r"<[^>]+>", "", line).strip()
+                            if cleaned:
+                                out_lines.append(cleaned)
+                            elif out_lines and out_lines[-1] != "":
+                                out_lines.append("")
                     text = "\n".join(out_lines) + "\n"
                 if len(text.strip()) < 8:
                     return ("", 404)
