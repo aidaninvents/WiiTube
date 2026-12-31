@@ -5009,11 +5009,24 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 				cmIdxMap[drawn] = i;
 				/* Top-right ... button for owned comments (Edit / Delete) */
 				bool isMine = false;
-				if(myCh && myCh->name[0] && cm[i].author[0])
+				if(myCh && (myCh->channelId[0] || myCh->title[0] || myCh->customUrl[0]))
 				{
-					const char *a1 = (cm[i].author[0] == '@') ? cm[i].author + 1 : cm[i].author;
-					const char *a2 = (myCh->name[0] == '@') ? myCh->name + 1 : myCh->name;
-					if(strcasecmp(a1, a2) == 0) isMine = true;
+					if(myCh->channelId[0] && cm[i].authorId[0] && strcmp(cm[i].authorId, myCh->channelId) == 0)
+						isMine = true;
+					else if(cm[i].author[0])
+					{
+						const char *a1 = (cm[i].author[0] == '@') ? cm[i].author + 1 : cm[i].author;
+						if(myCh->customUrl[0])
+						{
+							const char *c2 = (myCh->customUrl[0] == '@') ? myCh->customUrl + 1 : myCh->customUrl;
+							if(strcasecmp(a1, c2) == 0) isMine = true;
+						}
+						if(!isMine && myCh->title[0])
+						{
+							const char *t2 = (myCh->title[0] == '@') ? myCh->title + 1 : myCh->title;
+							if(strcasecmp(a1, t2) == 0) isMine = true;
+						}
+					}
 				}
 				if(isMine)
 				{
@@ -5091,14 +5104,6 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 			else if(upBtn.GetState() == STATE_CLICKED) act = 2;
 			else if(dnBtn.GetState() == STATE_CLICKED) act = 3;
 			else if(cbBtn.GetState() == STATE_CLICKED || stickyCBtn.GetState() == STATE_CLICKED) act = 4;
-			else
-			{
-				for(int ci = 0; ci < drawn; ci++)
-				{
-					if(repBtns[ci] && repBtns[ci]->GetState() == STATE_CLICKED) { act = 20; targetCm = cmIdxMap[ci]; break; }
-					if(moreBtns[ci] && moreBtns[ci]->GetState() == STATE_CLICKED) { act = 21; targetCm = cmIdxMap[ci]; break; }
-				}
-			}
 			else if(rpBtn.GetState() == STATE_CLICKED) act = 7;
 			else if(edBtn.GetState() == STATE_CLICKED) act = 8;
 			else if(dlBtn.GetState() == STATE_CLICKED) act = 9;
@@ -5108,6 +5113,14 @@ static void ShowVideoCommentsDialog(const char *videoId, const char *title)
 			{
 				lastPollMs = ticks_to_millisecs(gettime());
 				act = 5;
+			}
+			else
+			{
+				for(int ci = 0; ci < drawn; ci++)
+				{
+					if(repBtns[ci] && repBtns[ci]->GetState() == STATE_CLICKED) { act = 20; targetCm = cmIdxMap[ci]; break; }
+					if(moreBtns[ci] && moreBtns[ci]->GetState() == STATE_CLICKED) { act = 21; targetCm = cmIdxMap[ci]; break; }
+				}
 			}
 		}
 
