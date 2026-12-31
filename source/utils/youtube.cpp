@@ -3633,23 +3633,77 @@ bool YouTubeFetchCaptionsVtt(const char *videoId, const char *outPath, char *err
         return false;
     }
 
+    /* Prefer SRT format if YouTube timedtext URL specifies fmt=vtt (WiiMC/MPlayer renders SRT natively) */
+    char *fmtp = strstr(track_url, "fmt=vtt");
+    if (fmtp) memcpy(fmtp, "fmt=srt", 7);
+
+    char *subBuf = (char *)mem2_malloc(131072, MEM2_OTHER);
+    if (!subBuf)
+    {
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Out of memory.");
+        return false;
+    }
+    u32 subSt = 0;
+    http_set_read_timeout_ms(15000);
+    u32 got = http_get_auth(track_url, "WiiTube/" APPVERSION, NULL, subBuf, 131072, &subSt);
+    if (got < 16 || subSt != 200)
+    {
+        /* Fallback to original fmt=vtt if SRT was unavailable */
+        if (fmtp) memcpy(fmtp, "fmt=vtt", 7);
+        subSt = 0;
+        got = http_get_auth(track_url, "WiiTube/" APPVERSION, NULL, subBuf, 131072, &subSt);
+    }
+    if (got < 16 || subSt != 200)
+    {
+        mem2_free(subBuf, MEM2_OTHER);
+        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Failed to download captions (HTTP %u).", (unsigned)subSt);
+        return false;
+    }
+    subBuf[got < 131072 ? got : 131071] = 0;
+
     mkdir("sd:/wiitube", 0777);
     FILE *fp = fopen(outPath, "wb");
     if (!fp)
     {
+        mem2_free(subBuf, MEM2_OTHER);
         if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Could not save captions file.");
         return false;
     }
 
-    http_set_read_timeout_ms(15000);
-    u32 got = http_request(track_url, fp, NULL, 2 * 1024 * 1024, true);
-    fclose(fp);
-    if (got < 16)
+    /* If payload is WebVTT, convert timestamps '.' -> ',' and skip WEBVTT header so MPlayer renders it cleanly as SRT */
+    if (strncmp(subBuf, "WEBVTT", 6) == 0)
     {
-        unlink(outPath);
-        if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Failed to download captions.");
-        return false;
+        int cue = 1;
+        char *lp = subBuf;
+        while (*lp)
+        {
+            char *nl = strchr(lp, '\n');
+            if (nl) *nl = 0;
+            size_t len = strlen(lp);
+            if (len > 0 && lp[len - 1] == '\r') lp[--len] = 0;
+            if (strncmp(lp, "WEBVTT", 6) == 0 || strncmp(lp, "Kind:", 5) == 0 || strncmp(lp, "Language:", 9) == 0)
+            {
+                /* skip header line */
+            }
+            else if (strstr(lp, "-->"))
+            {
+                for (char *c = lp; *c; c++) if (*c == '.') *c = ',';
+                fprintf(fp, "%d\n%s\n", cue++, lp);
+            }
+            else
+            {
+                fprintf(fp, "%s\n", lp);
+            }
+            if (!nl) break;
+            lp = nl + 1;
+        }
     }
+    else
+    {
+        fwrite(subBuf, 1, got, fp);
+    }
+    fclose(fp);
+    mem2_free(subBuf, MEM2_OTHER);
     return true;
 }
 
