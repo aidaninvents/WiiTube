@@ -4,6 +4,10 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 
 ## Screenshots
 
+| YouTube Shorts (v1.1.1) | Closed Captions — 2 Lines (v1.1.1) | Closed Captions — 1 Line (v1.1.1) |
+| :---: | :---: | :---: |
+| ![Wii Tube 1.1.1 Shorts](docs/screenshots/v111_shorts.png) | ![Wii Tube 1.1.1 Two-Line Captions](docs/screenshots/v111_captions_2line.png) | ![Wii Tube 1.1.1 One-Line Captions](docs/screenshots/v111_captions_1line.png) |
+
 | YouTube TV Search (v1.1.0) | Wii Tube 1.1 Hub (v1.1.0) | Video Options (v1.1.0) |
 | :---: | :---: | :---: |
 | ![Wii Tube 1.1.0 TV Search](docs/screenshots/v110_search_tv.png) | ![Wii Tube 1.1.0 Hub](docs/screenshots/v110_hub.png) | ![Wii Tube 1.1.0 Video Options](docs/screenshots/v110_video_options.png) |
