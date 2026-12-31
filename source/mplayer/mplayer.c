@@ -6108,6 +6108,14 @@ void wiiLoadSubtitles(const char *path)
 	cmd->args[0].type = MP_CMD_ARG_STRING;
 	cmd->args[0].v.s = strdup(path);
 	mp_input_queue_cmd(cmd);
+	mp_cmd_t *sel = calloc(1, sizeof(*sel));
+	if(sel)
+	{
+		sel->id = MP_CMD_SUB_SELECT;
+		sel->name = strdup("sub_select");
+		sel->nargs = 0;
+		mp_input_queue_cmd(sel);
+	}
 	sub_visibility = 1;
 	vo_osd_changed(OSDTYPE_SUBTITLE);
 }
