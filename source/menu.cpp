@@ -5774,7 +5774,7 @@ static void ClearWiiTubeTempCaches()
 	remove("sd:/wiitube/cache_subs.dat");
 	remove("sd:/wiitube/cache_home.dat");
 	remove("sd:/wiitube/resume.cfg");
-	remove("sd:/wiitube/captions.srt");
+	remove("sd1:/apps/wiitube/captions.srt");
 	g_miniActive = false;
 	g_miniVidId[0] = 0;
 	g_miniTitle[0] = 0;
@@ -13835,12 +13835,12 @@ static void ShowVideoMoreDialog()
 	{
 		char cerr[128] = {0};
 		ShowAction("Loading captions...");
-		bool ok = YouTubeFetchCaptionsVtt(YouTubeGetCurrentVideoId(), "sd:/wiitube/captions.srt", cerr, sizeof(cerr));
+		bool ok = YouTubeFetchCaptionsVtt(YouTubeGetCurrentVideoId(), "sd1:/apps/wiitube/captions.srt", cerr, sizeof(cerr));
 		CancelAction();
 		if(ok)
 		{
 			WiiSettings.ytCaptionsEnabled = 1;
-			wiiLoadSubtitles("sd:/wiitube/captions.srt");
+			wiiLoadSubtitles("sd1:/apps/wiitube/captions.srt");
 			InfoPrompt("Captions Loaded", "English captions enabled (Auto-CC ON)!");
 		}
 		else
@@ -13993,8 +13993,8 @@ void MPlayerMenu()
 		{
 			autoCcDone = true;
 			char cerr[96] = {0};
-			if(YouTubeFetchCaptionsVtt(curYtVid, "sd:/wiitube/captions.srt", cerr, sizeof(cerr)))
-				wiiLoadSubtitles("sd:/wiitube/captions.srt");
+			if(YouTubeFetchCaptionsVtt(curYtVid, "sd1:/apps/wiitube/captions.srt", cerr, sizeof(cerr)))
+				wiiLoadSubtitles("sd1:/apps/wiitube/captions.srt");
 		}
 		if(controlledbygui == 0)
 		{

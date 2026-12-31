@@ -3651,6 +3651,25 @@ bool YouTubeFetchCaptionsVtt(const char *videoId, const char *outPath, char *err
     FILE *fp = fopen(outPath, "wb");
     if (!fp)
     {
+        mkdir("sd:/apps/wiitube", 0777);
+        fp = fopen("sd:/apps/wiitube/captions.srt", "wb");
+    }
+    if (!fp)
+    {
+        mkdir("sd1:/wiitube", 0777);
+        fp = fopen("sd1:/wiitube/captions.srt", "wb");
+    }
+    if (!fp)
+    {
+        mkdir("usb1:/wiitube", 0777);
+        fp = fopen("usb1:/wiitube/captions.srt", "wb");
+    }
+    if (!fp)
+    {
+        fp = fopen("captions.srt", "wb");
+    }
+    if (!fp)
+    {
         mem2_free(subBuf, MEM2_OTHER);
         if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Could not save captions file.");
         return false;
