@@ -3618,8 +3618,8 @@ bool YouTubeFetchCaptionsVtt(const char *videoId, const char *outPath, char *err
     const char *bases[3];
     int nb = 0;
     const char *liveBase = YouTubeGetLiveBaseUrl();
-    if (liveBase && liveBase[0]) bases[nb++] = liveBase;
     bases[nb++] = "https://commented-queries-payments-arrange.trycloudflare.com";
+    if (liveBase && liveBase[0]) bases[nb++] = liveBase;
     bases[nb++] = base;
 
     u32 got = 0, lastSt = 0;
