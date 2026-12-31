@@ -1748,6 +1748,33 @@ def api_captions():
                 break
         if not chosen:
             return jsonify({"videoId": vid, "available": False, "track": None})
+        if (request.args.get("raw") or "").strip().lower() in ("1", "srt", "vtt"):
+            try:
+                t_url = chosen["url"]
+                if "fmt=vtt" in t_url:
+                    t_url = t_url.replace("fmt=vtt", "fmt=srt")
+                raw_bytes = None
+                with yt_dlp.YoutubeDL(_with_cookies({"quiet": True, "no_warnings": True, "socket_timeout": 12})) as ydl2:
+                    raw_bytes = ydl2.urlopen(t_url).read()
+                text = raw_bytes.decode("utf-8", errors="replace") if raw_bytes else ""
+                if text.startswith("WEBVTT"):
+                    out_lines = []
+                    cue = 1
+                    for line in text.splitlines():
+                        if line.startswith(("WEBVTT", "Kind:", "Language:")):
+                            continue
+                        if "-->" in line:
+                            out_lines.append(str(cue))
+                            cue += 1
+                            out_lines.append(line.replace(".", ","))
+                        else:
+                            out_lines.append(line)
+                    text = "\n".join(out_lines) + "\n"
+                if len(text.strip()) < 8:
+                    return ("", 404)
+                return Response(text, mimetype="text/plain; charset=utf-8")
+            except Exception as sub_exc:
+                return (f"Caption download failed: {str(sub_exc)[:120]}", 502)
         return jsonify({"videoId": vid, "available": True, "track": chosen})
     except Exception as exc:
         return jsonify({"videoId": vid, "available": False, "error": str(exc)[:140]}), 502
