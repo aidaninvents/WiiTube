@@ -41,7 +41,7 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 
 ## Getting Started
 
-1. Download **`WiiTube.zip`** from the [v1.1.0 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.1.0).
+1. Download **`WiiTube.zip`** from the [v1.1.1 GitHub release](https://github.com/aidaninvents/WiiTube/releases/tag/v1.1.1).
 2. Extract it to the root of your SD card or FAT32 USB drive (`apps/wiitube/`).
 3. Launch it from the Homebrew Channel (or Dolphin Emulator). (we’re fixing the ai stuff and rewriting the mds)
 
@@ -58,6 +58,7 @@ A YouTube TV-inspired homebrew app that lets you browse and watch YouTube on a N
 
 ## Changelog
 
+* **v1.1.1:** **Working Closed Captions (CC)!** Direct in-memory SRT parser and YouTube-style translucent black pill overlay rendered with uniform `FreeTypeGX` text right over video playback (no `subfont.ttf` or SD write required), plus server-side `&raw=srt` fetch to avoid timedtext `HTTP 429`! Also includes the full **v1.1.1 beta series**: authentic infinite **YouTube Shorts** with subscription-tailored feeds, instant cache, bottom-left `@channel` + `Subscribe` pill, right-side action rail & edge-pinned `^`/`v` arrows, Wii Remote **`1`/`2`** swipe, **zero-flicker YouTube TV Search** with category chips & suggestions header, **8 glossy custom color emoji PNGs** in comments/composer, **Creator Heart** & **Like** toggles on comments (cap raised `15` -> `60`, D-pad scroll fix, no random disappearing), **Up Next auto-play**, **`Loop: ON/OFF`**, **5-swatch Theme Accent preview** in Hub, **Watch Later** Hub shortcut, **`B` button** to hide the player bar (and auto-hide after closing `...`), and **top-right profile avatar loading fix**.
 * **v1.1.1-beta9 (Pre-release):** Fixed **Closed Captions (CC)**! Switches Railway `/api/captions` timedtext URLs from `fmt=vtt` → **`fmt=srt`** (with automatic **WebVTT → SRT** conversion fallback), downloads cleanly over BearSSL TLS 1.2 via `http_get_auth()`, and saves/loads **`sd:/wiitube/captions.srt`** so WiiMC/MPlayer renders captions natively. *(Note: `riitube.rc24.xyz` itself returns 404 for captions; WiiTube uses your Railway proxy's `/api/captions` endpoint.)*
 * **v1.1.1-beta8 (Pre-release):** Fixed **comments randomly disappearing** (slowed auto-poll to 60s normal / 15s live chat and prevented empty refreshes from blanking out loaded comments), fixed **top-right profile avatar loading** (only caches `loadedAvatarUrl` after image decode succeeds + added `http_request` fallback), pinned **Shorts `^` / `v` arrows flush to the right screen edge**, and replaced the large bottom `Play Short` bar with a sleek compact `>` play overlay inside the top-left of the 9:16 Short frame.
 * **v1.1.1-beta7 (Pre-release):** Rebuilt **YouTube Shorts** to match the real YouTube Shorts layout — removed the `X / Y` counter (pure infinite Shorts!), added **instant cold-boot loading** (`sd:/wiitube/cache_shorts.dat`), mixed in **subscription-tailored Shorts** first when signed in, added the **bottom-left `@channel` + white `Subscribe` pill + title**, and added the **right-side action rail** (**Heart Like**, **Comments**, **Save to Watch Later**).
