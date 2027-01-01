@@ -396,6 +396,7 @@ prepareSettingsData ()
 	createXMLSetting("ytSponsorBlock", "SponsorBlock Auto-Skip", toStr(WiiSettings.ytSponsorBlock));
 	createXMLSetting("ytAutoPlay", "Auto-Play Next Video", toStr(WiiSettings.ytAutoPlay));
 	createXMLSetting("ytCaptionsEnabled", "Auto-Load Captions", toStr(WiiSettings.ytCaptionsEnabled));
+	createXMLSetting("ytSubsOnHome", "Show Subscriptions on Recommended", toStr(WiiSettings.ytSubsOnHome));
 	createXMLSetting("ytLiveUrl", "Live Tunnel URL", WiiSettings.ytLiveUrl);
 	createXMLSetting("ytDiskCache", "USB/SD Temp Video Cache", toStr(WiiSettings.ytDiskCache));
 	createXMLSetting("ytUseProxy", "Use Proxy Server", toStr(WiiSettings.ytUseProxy));
@@ -824,6 +825,7 @@ void DefaultSettings ()
 	WiiSettings.ytSponsorBlock = 0;
 	WiiSettings.ytAutoPlay = 1;
 	WiiSettings.ytCaptionsEnabled = 0;
+	WiiSettings.ytSubsOnHome = 1;
 	strcpy(WiiSettings.ytLiveUrl, "https://live.wiitube.org");
 	WiiSettings.ytDiskCache = 1;
 	WiiSettings.ytUseProxy = 1;
@@ -1002,6 +1004,7 @@ static void FixInvalidSettings()
 	if(WiiSettings.ytSponsorBlock < 0 || WiiSettings.ytSponsorBlock > 1) WiiSettings.ytSponsorBlock = 0;
 	if(WiiSettings.ytAutoPlay < 0 || WiiSettings.ytAutoPlay > 1) WiiSettings.ytAutoPlay = 1;
 	if(WiiSettings.ytCaptionsEnabled < 0 || WiiSettings.ytCaptionsEnabled > 1) WiiSettings.ytCaptionsEnabled = 0;
+	if(WiiSettings.ytSubsOnHome < 0 || WiiSettings.ytSubsOnHome > 1) WiiSettings.ytSubsOnHome = 1;
 	if(!WiiSettings.ytLiveUrl[0]) strcpy(WiiSettings.ytLiveUrl, "https://live.wiitube.org");
 	if(WiiSettings.ytQuality < 0 || WiiSettings.ytQuality > 3)
 		WiiSettings.ytQuality = 2;
@@ -1356,6 +1359,7 @@ static bool LoadSettingsFile(char * filepath)
 	loadXMLSetting(&WiiSettings.ytSponsorBlock, "ytSponsorBlock");
 	loadXMLSetting(&WiiSettings.ytAutoPlay, "ytAutoPlay");
 	loadXMLSetting(&WiiSettings.ytCaptionsEnabled, "ytCaptionsEnabled");
+	loadXMLSetting(&WiiSettings.ytSubsOnHome, "ytSubsOnHome");
 	loadXMLSetting(WiiSettings.ytLiveUrl, "ytLiveUrl", sizeof(WiiSettings.ytLiveUrl));
 				loadXMLSetting(&WiiSettings.ytDiskCache, "ytDiskCache");
 				loadXMLSetting(&WiiSettings.ytUseProxy, "ytUseProxy");

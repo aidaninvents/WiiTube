@@ -231,4 +231,17 @@ bool YouTubeLoadCaptionsInMemory(const char *videoId, char *err_out, size_t err_
 void YouTubeClearCaptionsInMemory(void);
 const char *YouTubeGetActiveCaptionText(double posSec);
 
+/* v1.1.3: Subscribed channels list, unread dots, and notification bell count */
+struct YTSubscriptionChannel {
+    char channelId[32];
+    char title[64];
+    char avatarUrl[200];
+    char latestVideoId[16];
+    char latestTitle[96];
+    bool hasNew;
+};
+int  YouTubeOAuthGetSubscribedChannels(YTSubscriptionChannel *out, int max_out);
+void YouTubeMarkChannelSeen(const char *channelId, const char *videoId);
+int  YouTubeGetUnreadNotificationCount(void);
+
 #endif /* _YOUTUBE_H_ */

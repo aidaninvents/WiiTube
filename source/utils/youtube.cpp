@@ -1097,6 +1097,13 @@ bool YouTubeResolveStream(const char *ytUri, YTStreamInfo *out)
             strncpy(base, WiiSettings.ytProxyUrl, sizeof(base) - 1);
         base[sizeof(base) - 1] = 0;
         size_t blen = strlen(base);
+        while (blen > 0 && (base[blen - 1] == '/' || base[blen - 1] == ' '))
+            base[--blen] = 0;
+        if (blen > 11 && strcmp(base + blen - 11, "/api/stream") == 0)
+        {
+            blen -= 11;
+            base[blen] = 0;
+        }
         while (blen > 0 && base[blen - 1] == '/')
             base[--blen] = 0;
 
@@ -4199,8 +4206,9 @@ bool YouTubeOAuthPostComment(const char *videoId, const char *text, char *outErr
 
 static const char *comment_proxy_base()
 {
-    return (WiiSettings.ytProxyUrl[0]) ? WiiSettings.ytProxyUrl
-           : "https://wiitube-proxy-production.up.railway.app";
+    /* v1.1.3: Always pin OAuth / Direct Commenting to Railway (which holds Google OAuth creds)
+     * so switching Proxy Server URL to a video tunnel never breaks pairing. */
+    return "https://wiitube-proxy-production.up.railway.app";
 }
 
 static bool comment_refresh_now()
@@ -4492,6 +4500,164 @@ bool YouTubeOAuthSubscribe(const char *channelId, char *outErr, size_t errCap)
     if (n > 0 && (status == 200 || status == 201)) return true;
     if (outErr && errCap) snprintf(outErr, errCap, "Subscribe failed (HTTP %u).", (unsigned)status);
     return false;
+}
+
+
+static int g_ytUnreadNotifs = 0;
+
+int YouTubeGetUnreadNotificationCount(void)
+{
+    return g_ytUnreadNotifs;
+}
+
+static bool wt_load_seen_video(const char *channelId, char *outVid, size_t outCap)
+{
+    if (!channelId || !channelId[0] || !outVid || outCap < 2) return false;
+    outVid[0] = 0;
+    const char *dir = wt_wiitube_dir();
+    if (!dir) return false;
+    char path[96];
+    snprintf(path, sizeof(path), "%s/seen_subs.cfg", dir);
+    FILE *f = fopen(path, "r");
+    if (!f) return false;
+    char line[128];
+    bool found = false;
+    while (fgets(line, sizeof(line), f))
+    {
+        char *eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = 0;
+        if (strcmp(line, channelId) == 0)
+        {
+            char *v = eq + 1;
+            size_t vl = strlen(v);
+            while (vl > 0 && (v[vl - 1] == '\r' || v[vl - 1] == '\n' || v[vl - 1] == ' ')) v[--vl] = 0;
+            strncpy(outVid, v, outCap - 1);
+            outVid[outCap - 1] = 0;
+            found = true;
+            break;
+        }
+    }
+    fclose(f);
+    return found;
+}
+
+void YouTubeMarkChannelSeen(const char *channelId, const char *videoId)
+{
+    if (!channelId || !channelId[0] || !videoId || !videoId[0]) return;
+    const char *dir = wt_wiitube_dir();
+    if (!dir) return;
+    wt_safe_mkdir(dir);
+    char path[96];
+    snprintf(path, sizeof(path), "%s/seen_subs.cfg", dir);
+
+    char ids[32][32];
+    char vids[32][16];
+    int n = 0;
+    FILE *f = fopen(path, "r");
+    if (f)
+    {
+        char line[128];
+        while (n < 32 && fgets(line, sizeof(line), f))
+        {
+            char *eq = strchr(line, '=');
+            if (!eq) continue;
+            *eq = 0;
+            char *v = eq + 1;
+            size_t vl = strlen(v);
+            while (vl > 0 && (v[vl - 1] == '\r' || v[vl - 1] == '\n' || v[vl - 1] == ' ')) v[--vl] = 0;
+            strncpy(ids[n], line, 31); ids[n][31] = 0;
+            strncpy(vids[n], v, 15); vids[n][15] = 0;
+            n++;
+        }
+        fclose(f);
+    }
+    bool updated = false;
+    for (int i = 0; i < n; i++)
+    {
+        if (strcmp(ids[i], channelId) == 0)
+        {
+            strncpy(vids[i], videoId, 15); vids[i][15] = 0;
+            updated = true;
+            break;
+        }
+    }
+    if (!updated && n < 32)
+    {
+        strncpy(ids[n], channelId, 31); ids[n][31] = 0;
+        strncpy(vids[n], videoId, 15); vids[n][15] = 0;
+        n++;
+    }
+    f = fopen(path, "w");
+    if (!f) return;
+    for (int i = 0; i < n; i++)
+        fprintf(f, "%s=%s\n", ids[i], vids[i]);
+    fclose(f);
+    if (g_ytUnreadNotifs > 0) g_ytUnreadNotifs--;
+}
+
+int YouTubeOAuthGetSubscribedChannels(YTSubscriptionChannel *out, int max_out)
+{
+    if (!out || max_out <= 0) return 0;
+    const char *tok = oauth_active_token();
+    if (!tok || !tok[0]) { g_ytUnreadNotifs = 0; return 0; }
+
+    char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
+    if (!resp) return 0;
+    u32 status = 0;
+    u32 n = http_get_auth(
+        "https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&maxResults=12",
+        "WiiTube/" APPVERSION, tok, resp, 65536, &status);
+    if (n == 0 || status != 200)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return 0;
+    }
+
+    int cnt = 0;
+    const char *p = resp;
+    const char *end = resp + n;
+    while (cnt < max_out && cnt < 12 && (p = strstr(p, "\"snippet\"")) != NULL && p < end)
+    {
+        const char *next = strstr(p + 9, "\"snippet\"");
+        const char *iend = next ? next : end;
+        YTSubscriptionChannel *c = &out[cnt];
+        memset(c, 0, sizeof(*c));
+        json_find_string(p, iend, "title", c->title, sizeof(c->title));
+        const char *rid = strstr(p, "\"resourceId\"");
+        if (rid && rid < iend)
+            json_find_string(rid, iend, "channelId", c->channelId, sizeof(c->channelId));
+        const char *th = strstr(p, "\"thumbnails\"");
+        if (th && th < iend)
+            json_find_string(th, iend, "url", c->avatarUrl, sizeof(c->avatarUrl));
+        if (c->channelId[0]) cnt++;
+        p = iend;
+    }
+    mem2_free(resp, MEM2_OTHER);
+
+    /* Check latest upload for each channel (first 8 to keep load fast) to set unread dot */
+    int unread = 0;
+    YTVideoCard tmp;
+    YTChannelInfo dummy;
+    for (int i = 0; i < cnt && i < 8; i++)
+    {
+        memset(&tmp, 0, sizeof(tmp));
+        memset(&dummy, 0, sizeof(dummy));
+        if (YouTubeGetChannelTabCards(&dummy, out[i].channelId, 1, &tmp, 1) > 0 && tmp.videoId[0])
+        {
+            strncpy(out[i].latestVideoId, tmp.videoId, sizeof(out[i].latestVideoId) - 1);
+            strncpy(out[i].latestTitle, tmp.title, sizeof(out[i].latestTitle) - 1);
+            char seen[16] = {0};
+            wt_load_seen_video(out[i].channelId, seen, sizeof(seen));
+            if (strcmp(seen, out[i].latestVideoId) != 0)
+            {
+                out[i].hasNew = true;
+                unread++;
+            }
+        }
+    }
+    g_ytUnreadNotifs = unread;
+    return cnt;
 }
 
 int YouTubeOAuthGetSubscriptionsFeed(YTVideoCard *out, int max_out)

@@ -389,6 +389,15 @@ static GuiImageData *railPostsData = NULL, *railPostsDarkData = NULL;
 static GuiImage *railPostsImg = NULL, *railPostsDarkImg = NULL, *railPostsOverBg = NULL;
 static GuiTooltip *railPostsTip = NULL;
 static GuiButton *railPostsBtn = NULL;
+static GuiImageData *topBellData = NULL, *topSubsData = NULL, *topVideoData = NULL;
+static GuiImage *topBellImg = NULL, *topBellBg = NULL, *topBellBgO = NULL, *topBellBadgeBg = NULL;
+static GuiText *topBellBadgeTxt = NULL;
+static GuiButton *topBellBtn = NULL;
+static GuiImage *topSubsImg = NULL, *topSubsBg = NULL, *topSubsBgO = NULL;
+static GuiButton *topSubsBtn = NULL;
+static bool ytBellRequested = false;
+static bool ytSubsRequested = false;
+static bool ytCreateMenuRequested = false;
 static GuiImageData *railHomeData = NULL;
 static GuiImageData *railHomeDarkData = NULL;
 static GuiImageData *railFireData = NULL;
@@ -700,6 +709,26 @@ static void UpdateAccountButton()
 			accountNameTxt->SetText((ch && ch->title[0]) ? ch->title : "Account");
 			accountNameTxt->SetVisible(true);
 			if(uploadBtn) uploadBtn->SetVisible(true);
+			if(topBellBtn) topBellBtn->SetVisible(true);
+			if(topSubsBtn) topSubsBtn->SetVisible(true);
+			if(topBellBadgeBg && topBellBadgeTxt)
+			{
+				int uc = YouTubeGetUnreadNotificationCount();
+				if(uc > 0)
+				{
+					char nb[8];
+					if(uc > 9) strcpy(nb, "9+");
+					else snprintf(nb, sizeof(nb), "%d", uc);
+					topBellBadgeTxt->SetText(nb);
+					topBellBadgeBg->SetVisible(true);
+					topBellBadgeTxt->SetVisible(true);
+				}
+				else
+				{
+					topBellBadgeBg->SetVisible(false);
+					topBellBadgeTxt->SetVisible(false);
+				}
+			}
 		}
 	}
 	else
@@ -717,6 +746,10 @@ static void UpdateAccountButton()
 			accountNameTxt->SetText(NULL);
 			accountNameTxt->SetVisible(false);
 			if(uploadBtn) uploadBtn->SetVisible(false);
+			if(topBellBtn) topBellBtn->SetVisible(false);
+			if(topSubsBtn) topSubsBtn->SetVisible(false);
+			if(topBellBadgeBg) topBellBadgeBg->SetVisible(false);
+			if(topBellBadgeTxt) topBellBadgeTxt->SetVisible(false);
 		}
 	}
 }
@@ -739,7 +772,35 @@ static void UploadBtnCallback(void *ptr)
 	if(!uploadBtn || uploadBtn->GetState() != STATE_CLICKED) return;
 	uploadBtn->ResetState();
 	ShutoffRumble();
-	ytUploadRequested = true;
+	ytCreateMenuRequested = true;
+	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
+	{
+		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
+		menuPrevious = menuCurrent;
+		menuCurrent = MENU_BROWSE_ONLINEMEDIA;
+		guiShutdown = true;
+	}
+}
+static void TopBellBtnCallback(void *ptr)
+{
+	if(!topBellBtn || topBellBtn->GetState() != STATE_CLICKED) return;
+	topBellBtn->ResetState();
+	ShutoffRumble();
+	ytBellRequested = true;
+	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
+	{
+		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
+		menuPrevious = menuCurrent;
+		menuCurrent = MENU_BROWSE_ONLINEMEDIA;
+		guiShutdown = true;
+	}
+}
+static void TopSubsBtnCallback(void *ptr)
+{
+	if(!topSubsBtn || topSubsBtn->GetState() != STATE_CLICKED) return;
+	topSubsBtn->ResetState();
+	ShutoffRumble();
+	ytSubsRequested = true;
 	if(menuCurrent != MENU_BROWSE_ONLINEMEDIA)
 	{
 		UpdateMenuImages(menuCurrent, MENU_BROWSE_ONLINEMEDIA);
@@ -6042,6 +6103,408 @@ static bool ShowYouTubeCardGrid(const char *heading, const YTChannelInfo *chHead
                                 char *outTitle, size_t outTitleCap,
                                 int activeTab, int *outTab);
 
+
+static bool ShowYouTubeChannelPage(const char *channelId, const YTChannelInfo *initInfo,
+	char *outVid, size_t outVidCap, char *outTitle, size_t outTitleCap);
+static bool PlayYouTubeVideoById(const char *vid, const char *title)
+{
+	if(!vid || strlen(vid) != 11) return false;
+	char pwatch[64];
+	snprintf(pwatch, sizeof(pwatch), "yt://watch/%s", vid);
+	ShowAction("Loading video...");
+	http_set_status_cb(ShowAction);
+	YTStreamInfo yt;
+	bool ok = YouTubeResolveStream(pwatch, &yt);
+	http_set_status_cb(NULL);
+	CancelAction();
+	if(!ok) { ErrorPrompt(yt.error[0] ? yt.error : "Could not resolve stream."); return false; }
+	snprintf(loadedFileDisplay, 128, "%s", yt.title[0] ? yt.title : (title ? title : "YouTube Video"));
+	wiiSetUserAgent(yt.userAgent);
+	wiiSetAudioStream(yt.audioUrl[0] ? yt.audioUrl : NULL);
+	strncpy(loadedFile, yt.videoUrl, 2047);
+	loadedFile[2047] = 0;
+	strcpy(loadedDevice, "internet");
+	return (LoadNewFile() == 1);
+}
+
+static void UpdateBellBadge()
+{
+	if(!topBellBadgeBg || !topBellBadgeTxt) return;
+	int uc = YouTubeGetUnreadNotificationCount();
+	if(YouTubeOAuthIsSignedIn() && uc > 0)
+	{
+		char nb[8];
+		if(uc > 9) strcpy(nb, "9+");
+		else snprintf(nb, sizeof(nb), "%d", uc);
+		topBellBadgeTxt->SetText(nb);
+		topBellBadgeBg->SetVisible(true);
+		topBellBadgeTxt->SetVisible(true);
+	}
+	else
+	{
+		topBellBadgeBg->SetVisible(false);
+		topBellBadgeTxt->SetVisible(false);
+	}
+}
+
+static void ShowCreateDropdownDialog()
+{
+	GuiWindow dlg(screenwidth, screenheight);
+	GuiImage dim(4, 4, (GXColor){0, 0, 0, 120});
+	dim.SetScaleX((float)screenwidth / 4.0f); dim.SetScaleY((float)screenheight / 4.0f);
+	dlg.Append(&dim);
+	GuiImage panel(4, 4, (GXColor){28, 30, 36, 255});
+	panel.SetScaleX(176.0f / 4.0f); panel.SetScaleY(108.0f / 4.0f);
+	panel.SetAlignment(ALIGN_RIGHT, ALIGN_TOP); panel.SetPosition(-136, 62);
+	dlg.Append(&panel);
+	GuiImage bdr(4, 4, (GXColor){70, 74, 86, 255});
+	bdr.SetScaleX(178.0f / 4.0f); bdr.SetScaleY(110.0f / 4.0f);
+	bdr.SetAlignment(ALIGN_RIGHT, ALIGN_TOP); bdr.SetPosition(-135, 61);
+	dlg.Append(&bdr);
+	dlg.Append(&panel);
+
+	GuiImage postBg(4, 4, (GXColor){38, 40, 48, 255}); postBg.SetScaleX(160.0f / 4.0f); postBg.SetScaleY(38.0f / 4.0f);
+	GuiImage postBgO(4, 4, (GXColor){70, 76, 92, 255}); postBgO.SetScaleX(160.0f / 4.0f); postBgO.SetScaleY(38.0f / 4.0f);
+	GuiImage *pIcon = railPostsData ? new GuiImage(railPostsData) : NULL;
+	if(pIcon) { pIcon->SetScale(20, 20); pIcon->SetPosition(10, 9); }
+	GuiText postLbl("Post", 16, (GXColor){255, 255, 255, 255}); postLbl.SetAlignment(ALIGN_LEFT, ALIGN_MIDDLE); postLbl.SetPosition(40, 0);
+	GuiButton postBtn(160, 38); postBtn.SetAlignment(ALIGN_RIGHT, ALIGN_TOP); postBtn.SetPosition(-144, 70);
+	postBtn.SetImage(&postBg); postBtn.SetImageOver(&postBgO); postBtn.SetLabel(&postLbl);
+	if(pIcon) postBtn.SetIcon(pIcon);
+	postBtn.SetTrigger(trigA);
+	dlg.Append(&postBtn);
+
+	GuiImage vidBg(4, 4, (GXColor){38, 40, 48, 255}); vidBg.SetScaleX(160.0f / 4.0f); vidBg.SetScaleY(38.0f / 4.0f);
+	GuiImage vidBgO(4, 4, (GXColor){70, 76, 92, 255}); vidBgO.SetScaleX(160.0f / 4.0f); vidBgO.SetScaleY(38.0f / 4.0f);
+	GuiImage *vIcon = topVideoData ? new GuiImage(topVideoData) : NULL;
+	if(vIcon) { vIcon->SetScale(20, 20); vIcon->SetPosition(10, 9); }
+	GuiText vidLbl("Video", 16, (GXColor){255, 255, 255, 255}); vidLbl.SetAlignment(ALIGN_LEFT, ALIGN_MIDDLE); vidLbl.SetPosition(40, 0);
+	GuiButton vidBtn(160, 38); vidBtn.SetAlignment(ALIGN_RIGHT, ALIGN_TOP); vidBtn.SetPosition(-144, 114);
+	vidBtn.SetImage(&vidBg); vidBtn.SetImageOver(&vidBgO); vidBtn.SetLabel(&vidLbl);
+	if(vIcon) vidBtn.SetIcon(vIcon);
+	vidBtn.SetTrigger(trigA);
+	dlg.Append(&vidBtn);
+
+	SuspendGui(); mainWindow->Append(&dlg); ResumeGui();
+	int act = 0;
+	while(act == 0 && !ExitRequested)
+	{
+		usleep(THREAD_SLEEP);
+		if(postBtn.GetState() == STATE_CLICKED) act = 1;
+		else if(vidBtn.GetState() == STATE_CLICKED) act = 2;
+		for(int wp = 0; wp < 4; wp++) {
+			u32 wd = userInput[wp].wpad ? userInput[wp].wpad->btns_d : 0;
+			u16 pd = userInput[wp].pad.btns_d;
+			if((wd & (WPAD_BUTTON_B | WPAD_BUTTON_HOME)) || (pd & PAD_BUTTON_B)) act = -1;
+		}
+	}
+	SuspendGui(); mainWindow->Remove(&dlg); ResumeGui();
+	if(pIcon) delete pIcon;
+	if(vIcon) delete vIcon;
+
+	if(act == 1)
+	{
+		InfoPrompt("Create Post", "Community Posts can be browsed in the Posts tab on the left rail. Posting from Wii requires YouTube Studio.");
+	}
+	else if(act == 2)
+	{
+		ytUploadRequested = true;
+	}
+}
+
+static bool ShowSubscribedChannelsDialog(char *outChId, size_t outChCap, char *outTitle, size_t outTitleCap)
+{
+	if(outChId && outChCap) outChId[0] = 0;
+	if(outTitle && outTitleCap) outTitle[0] = 0;
+	if(!YouTubeOAuthIsSignedIn()) { ErrorPrompt("Sign in to view Subscriptions."); return false; }
+	if(!InitializeNetwork(false)) { ErrorPrompt("Unable to initialize network!"); return false; }
+
+	ShowAction("Loading Subscriptions...");
+	YTSubscriptionChannel *chans = (YTSubscriptionChannel *)mem2_malloc(sizeof(YTSubscriptionChannel) * 12, MEM2_OTHER);
+	if(!chans) { CancelAction(); ErrorPrompt("Out of memory."); return false; }
+	memset(chans, 0, sizeof(YTSubscriptionChannel) * 12);
+	int cnt = YouTubeOAuthGetSubscribedChannels(chans, 12);
+	CancelAction();
+	UpdateBellBadge();
+
+	if(cnt <= 0)
+	{
+		mem2_free(chans, MEM2_OTHER);
+		ErrorPrompt("No subscribed channels found.");
+		return false;
+	}
+
+	/* Preload channel avatars (first 8) safely */
+	GuiImageData *avData[12] = {NULL};
+	GuiImage *avImg[12] = {NULL};
+	char *avbuf = (char *)mem2_malloc(65536, MEM2_OTHER);
+	if(avbuf)
+	{
+		for(int i = 0; i < cnt && i < 8; i++)
+		{
+			if(!chans[i].avatarUrl[0]) continue;
+			u32 an = http_get_fast(chans[i].avatarUrl, avbuf, 65536);
+			if(an > 64)
+			{
+				GuiImageData *d = new GuiImageData((u8 *)avbuf, (int)an, GX_TF_RGBA8);
+				if(d && d->GetImage())
+				{
+					avData[i] = d;
+					avImg[i] = new GuiImage(d);
+					avImg[i]->SetScale(32, 32);
+				}
+				else if(d) delete d;
+			}
+		}
+		mem2_free(avbuf, MEM2_OTHER);
+	}
+
+	GuiWindow dlg(screenwidth, screenheight);
+	GuiImage dim(4, 4, (GXColor){0, 0, 0, 210});
+	dim.SetScaleX((float)screenwidth / 4.0f); dim.SetScaleY((float)screenheight / 4.0f);
+	dlg.Append(&dim);
+	GuiImage panel(4, 4, (GXColor){22, 24, 28, 255});
+	panel.SetScaleX(520.0f / 4.0f); panel.SetScaleY(390.0f / 4.0f);
+	panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	dlg.Append(&panel);
+	GuiText hdr("Subscriptions", 22, (GXColor){255, 255, 255, 255});
+	hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hdr.SetPosition(0, -166);
+	dlg.Append(&hdr);
+
+	GuiButton *rowBtn[12] = {NULL};
+	GuiImage *rowBg[12] = {NULL};
+	GuiImage *rowBgO[12] = {NULL};
+	GuiImage *rowDot[12] = {NULL};
+	GuiText *rowTxt[12] = {NULL};
+	GuiText *rowSub[12] = {NULL};
+	int perPage = 6;
+	int page = 0;
+	int maxPage = (cnt - 1) / perPage;
+
+	for(int i = 0; i < cnt && i < 12; i++)
+	{
+		int slot = i % perPage;
+		rowBg[i] = new GuiImage(4, 4, (GXColor){34, 36, 44, 255});
+		rowBg[i]->SetScaleX(480.0f / 4.0f); rowBg[i]->SetScaleY(46.0f / 4.0f);
+		rowBgO[i] = new GuiImage(4, 4, (GXColor){64, 70, 86, 255});
+		rowBgO[i]->SetScaleX(480.0f / 4.0f); rowBgO[i]->SetScaleY(46.0f / 4.0f);
+		rowTxt[i] = new GuiText(chans[i].title[0] ? chans[i].title : chans[i].channelId, 16, (GXColor){255, 255, 255, 255});
+		rowTxt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP); rowTxt[i]->SetPosition(54, 6); rowTxt[i]->SetMaxWidth(380);
+		rowSub[i] = new GuiText(chans[i].latestTitle[0] ? chans[i].latestTitle : "Open channel", 12, (GXColor){170, 175, 190, 255});
+		rowSub[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP); rowSub[i]->SetPosition(54, 26); rowSub[i]->SetMaxWidth(380);
+		rowBtn[i] = new GuiButton(480, 46);
+		rowBtn[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		rowBtn[i]->SetPosition(0, -110 + slot * 52);
+		rowBtn[i]->SetImage(rowBg[i]); rowBtn[i]->SetImageOver(rowBgO[i]);
+		rowBtn[i]->SetLabel(rowTxt[i], 0); rowBtn[i]->SetLabel(rowSub[i], 1);
+		if(avImg[i]) { avImg[i]->SetPosition(12, 7); rowBtn[i]->SetIcon(avImg[i]); }
+		rowBtn[i]->SetTrigger(trigA);
+		dlg.Append(rowBtn[i]);
+		if(chans[i].hasNew)
+		{
+			rowDot[i] = new GuiImage(4, 4, (GXColor){255, 56, 56, 255});
+			rowDot[i]->SetScaleX(10.0f / 4.0f); rowDot[i]->SetScaleY(10.0f / 4.0f);
+			rowDot[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+			rowDot[i]->SetPosition(222, -110 + slot * 52);
+			dlg.Append(rowDot[i]);
+		}
+		bool vis = (i < perPage);
+		rowBtn[i]->SetVisible(vis);
+		if(rowDot[i]) rowDot[i]->SetVisible(vis);
+	}
+
+	GuiImage closeBg(4, 4, (GXColor){60, 64, 76, 255}); closeBg.SetScaleX(110.0f / 4.0f); closeBg.SetScaleY(32.0f / 4.0f);
+	GuiImage closeBgO(4, 4, (GXColor){90, 96, 114, 255}); closeBgO.SetScaleX(110.0f / 4.0f); closeBgO.SetScaleY(32.0f / 4.0f);
+	GuiText closeTxt("Close (B)", 15, (GXColor){255, 255, 255, 255});
+	GuiButton closeBtn(110, 32); closeBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); closeBtn.SetPosition(0, 170);
+	closeBtn.SetImage(&closeBg); closeBtn.SetImageOver(&closeBgO); closeBtn.SetLabel(&closeTxt); closeBtn.SetTrigger(trigA);
+	dlg.Append(&closeBtn);
+
+	GuiImage nextBg(4, 4, (GXColor){48, 52, 64, 255}); nextBg.SetScaleX(88.0f / 4.0f); nextBg.SetScaleY(32.0f / 4.0f);
+	GuiImage nextBgO(4, 4, (GXColor){80, 86, 102, 255}); nextBgO.SetScaleX(88.0f / 4.0f); nextBgO.SetScaleY(32.0f / 4.0f);
+	GuiText nextTxt("Next >", 14, (GXColor){255, 255, 255, 255});
+	GuiButton nextBtn(88, 32); nextBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); nextBtn.SetPosition(170, 170);
+	nextBtn.SetImage(&nextBg); nextBtn.SetImageOver(&nextBgO); nextBtn.SetLabel(&nextTxt); nextBtn.SetTrigger(trigA);
+	if(maxPage > 0) dlg.Append(&nextBtn);
+
+	SuspendGui(); mainWindow->Append(&dlg); ResumeGui();
+	int picked = -1;
+	bool done = false;
+	while(!done && !ExitRequested)
+	{
+		usleep(THREAD_SLEEP);
+		if(closeBtn.GetState() == STATE_CLICKED) { done = true; break; }
+		if(maxPage > 0 && nextBtn.GetState() == STATE_CLICKED)
+		{
+			nextBtn.ResetState();
+			page = (page + 1) % (maxPage + 1);
+			SuspendGui();
+			for(int i = 0; i < cnt && i < 12; i++)
+			{
+				bool vis = (i >= page * perPage && i < (page + 1) * perPage);
+				if(rowBtn[i]) rowBtn[i]->SetVisible(vis);
+				if(rowDot[i]) rowDot[i]->SetVisible(vis);
+			}
+			ResumeGui();
+		}
+		for(int i = 0; i < cnt && i < 12; i++)
+		{
+			if(rowBtn[i] && rowBtn[i]->IsVisible() && rowBtn[i]->GetState() == STATE_CLICKED)
+			{
+				picked = i; done = true; break;
+			}
+		}
+		for(int wp = 0; wp < 4; wp++) {
+			u32 wd = userInput[wp].wpad ? userInput[wp].wpad->btns_d : 0;
+			u16 pd = userInput[wp].pad.btns_d;
+			if((wd & (WPAD_BUTTON_B | WPAD_BUTTON_HOME)) || (pd & PAD_BUTTON_B)) { done = true; break; }
+		}
+	}
+	SuspendGui(); mainWindow->Remove(&dlg); ResumeGui();
+
+	bool ok = false;
+	if(picked >= 0 && picked < cnt)
+	{
+		if(chans[picked].latestVideoId[0])
+			YouTubeMarkChannelSeen(chans[picked].channelId, chans[picked].latestVideoId);
+		UpdateBellBadge();
+		if(outChId && outChCap) { strncpy(outChId, chans[picked].channelId, outChCap - 1); outChId[outChCap - 1] = 0; }
+		if(outTitle && outTitleCap) { strncpy(outTitle, chans[picked].title, outTitleCap - 1); outTitle[outTitleCap - 1] = 0; }
+		ok = true;
+	}
+
+	for(int i = 0; i < 12; i++)
+	{
+		if(rowBtn[i]) delete rowBtn[i];
+		if(rowBg[i]) delete rowBg[i];
+		if(rowBgO[i]) delete rowBgO[i];
+		if(rowDot[i]) delete rowDot[i];
+		if(rowTxt[i]) delete rowTxt[i];
+		if(rowSub[i]) delete rowSub[i];
+		if(avImg[i]) delete avImg[i];
+		if(avData[i]) delete avData[i];
+	}
+	mem2_free(chans, MEM2_OTHER);
+	return ok;
+}
+
+static bool ShowNotificationsDialog(char *outVid, size_t outVidCap, char *outTitle, size_t outTitleCap)
+{
+	if(outVid && outVidCap) outVid[0] = 0;
+	if(outTitle && outTitleCap) outTitle[0] = 0;
+	if(!YouTubeOAuthIsSignedIn()) { ErrorPrompt("Sign in to view Notifications."); return false; }
+	if(!InitializeNetwork(false)) { ErrorPrompt("Unable to initialize network!"); return false; }
+
+	ShowAction("Loading Notifications...");
+	YTSubscriptionChannel *chans = (YTSubscriptionChannel *)mem2_malloc(sizeof(YTSubscriptionChannel) * 10, MEM2_OTHER);
+	if(!chans) { CancelAction(); ErrorPrompt("Out of memory."); return false; }
+	memset(chans, 0, sizeof(YTSubscriptionChannel) * 10);
+	int cnt = YouTubeOAuthGetSubscribedChannels(chans, 10);
+	CancelAction();
+	UpdateBellBadge();
+
+	/* Keep only channels that have a latestVideoId */
+	int n = 0;
+	int idxMap[10] = {0};
+	for(int i = 0; i < cnt && n < 8; i++)
+	{
+		if(chans[i].latestVideoId[0]) idxMap[n++] = i;
+	}
+	if(n <= 0)
+	{
+		mem2_free(chans, MEM2_OTHER);
+		InfoPrompt("Notifications", "No new uploads from your subscriptions.");
+		return false;
+	}
+
+	GuiWindow dlg(screenwidth, screenheight);
+	GuiImage dim(4, 4, (GXColor){0, 0, 0, 210});
+	dim.SetScaleX((float)screenwidth / 4.0f); dim.SetScaleY((float)screenheight / 4.0f);
+	dlg.Append(&dim);
+	GuiImage panel(4, 4, (GXColor){22, 24, 28, 255});
+	panel.SetScaleX(520.0f / 4.0f); panel.SetScaleY(390.0f / 4.0f);
+	panel.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+	dlg.Append(&panel);
+	GuiText hdr("Notifications", 22, (GXColor){255, 255, 255, 255});
+	hdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); hdr.SetPosition(0, -166);
+	dlg.Append(&hdr);
+
+	GuiButton *rowBtn[8] = {NULL};
+	GuiImage *rowBg[8] = {NULL};
+	GuiImage *rowBgO[8] = {NULL};
+	GuiText *rowTxt[8] = {NULL};
+	GuiText *rowSub[8] = {NULL};
+	for(int i = 0; i < n && i < 6; i++)
+	{
+		int ci = idxMap[i];
+		rowBg[i] = new GuiImage(4, 4, (GXColor){34, 36, 44, 255});
+		rowBg[i]->SetScaleX(480.0f / 4.0f); rowBg[i]->SetScaleY(46.0f / 4.0f);
+		rowBgO[i] = new GuiImage(4, 4, (GXColor){64, 70, 86, 255});
+		rowBgO[i]->SetScaleX(480.0f / 4.0f); rowBgO[i]->SetScaleY(46.0f / 4.0f);
+		char line[128];
+		snprintf(line, sizeof(line), "%s%s", chans[ci].hasNew ? "* " : "", chans[ci].title);
+		rowTxt[i] = new GuiText(line, 15, (GXColor){255, 255, 255, 255});
+		rowTxt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP); rowTxt[i]->SetPosition(14, 6); rowTxt[i]->SetMaxWidth(450);
+		rowSub[i] = new GuiText(chans[ci].latestTitle, 12, (GXColor){185, 190, 205, 255});
+		rowSub[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP); rowSub[i]->SetPosition(14, 26); rowSub[i]->SetMaxWidth(450);
+		rowBtn[i] = new GuiButton(480, 46);
+		rowBtn[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+		rowBtn[i]->SetPosition(0, -110 + i * 52);
+		rowBtn[i]->SetImage(rowBg[i]); rowBtn[i]->SetImageOver(rowBgO[i]);
+		rowBtn[i]->SetLabel(rowTxt[i], 0); rowBtn[i]->SetLabel(rowSub[i], 1);
+		rowBtn[i]->SetTrigger(trigA);
+		dlg.Append(rowBtn[i]);
+	}
+
+	GuiImage closeBg(4, 4, (GXColor){60, 64, 76, 255}); closeBg.SetScaleX(110.0f / 4.0f); closeBg.SetScaleY(32.0f / 4.0f);
+	GuiImage closeBgO(4, 4, (GXColor){90, 96, 114, 255}); closeBgO.SetScaleX(110.0f / 4.0f); closeBgO.SetScaleY(32.0f / 4.0f);
+	GuiText closeTxt("Close (B)", 15, (GXColor){255, 255, 255, 255});
+	GuiButton closeBtn(110, 32); closeBtn.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); closeBtn.SetPosition(0, 170);
+	closeBtn.SetImage(&closeBg); closeBtn.SetImageOver(&closeBgO); closeBtn.SetLabel(&closeTxt); closeBtn.SetTrigger(trigA);
+	dlg.Append(&closeBtn);
+
+	SuspendGui(); mainWindow->Append(&dlg); ResumeGui();
+	int picked = -1;
+	bool done = false;
+	while(!done && !ExitRequested)
+	{
+		usleep(THREAD_SLEEP);
+		if(closeBtn.GetState() == STATE_CLICKED) { done = true; break; }
+		for(int i = 0; i < n && i < 6; i++)
+		{
+			if(rowBtn[i] && rowBtn[i]->GetState() == STATE_CLICKED) { picked = i; done = true; break; }
+		}
+		for(int wp = 0; wp < 4; wp++) {
+			u32 wd = userInput[wp].wpad ? userInput[wp].wpad->btns_d : 0;
+			u16 pd = userInput[wp].pad.btns_d;
+			if((wd & (WPAD_BUTTON_B | WPAD_BUTTON_HOME)) || (pd & PAD_BUTTON_B)) { done = true; break; }
+		}
+	}
+	SuspendGui(); mainWindow->Remove(&dlg); ResumeGui();
+
+	bool ok = false;
+	if(picked >= 0 && picked < n)
+	{
+		int ci = idxMap[picked];
+		YouTubeMarkChannelSeen(chans[ci].channelId, chans[ci].latestVideoId);
+		UpdateBellBadge();
+		if(outVid && outVidCap) { strncpy(outVid, chans[ci].latestVideoId, outVidCap - 1); outVid[outVidCap - 1] = 0; }
+		if(outTitle && outTitleCap) { strncpy(outTitle, chans[ci].latestTitle, outTitleCap - 1); outTitle[outTitleCap - 1] = 0; }
+		ok = true;
+	}
+
+	for(int i = 0; i < 8; i++)
+	{
+		if(rowBtn[i]) delete rowBtn[i];
+		if(rowBg[i]) delete rowBg[i];
+		if(rowBgO[i]) delete rowBgO[i];
+		if(rowTxt[i]) delete rowTxt[i];
+		if(rowSub[i]) delete rowSub[i];
+	}
+	mem2_free(chans, MEM2_OTHER);
+	return ok;
+}
+
 static void ShowWiiTubeHubDialog()
 {
 	bool done = false;
@@ -6209,21 +6672,11 @@ static void ShowWiiTubeHubDialog()
 		else if(act == 5) WiiSettings.ytQuality = (WiiSettings.ytQuality + 1) % 4;
 		else if(act == 6)
 		{
-			if(!YouTubeOAuthIsSignedIn()) ErrorPrompt("Sign in to view Subscriptions.");
-			else
+			char schId[32] = {0}, schTitle[64] = {0};
+			if(ShowSubscribedChannelsDialog(schId, sizeof(schId), schTitle, sizeof(schTitle)) && schId[0])
 			{
-				ShowAction("Loading Subscriptions...");
-				YTVideoCard scards[18];
-				int scnt = YouTubeOAuthGetSubscriptionsFeed(scards, 18);
-				CancelAction();
-				if(scnt > 0) YouTubeSaveCardsCache("subs", scards, scnt);
-				else scnt = YouTubeLoadCardsCache("subs", scards, 18);
-				if(scnt > 0)
-				{
-					char svid[32] = {0}, stitle[128] = {0};
-					ShowYouTubeCardGrid("Subscriptions", NULL, scards, scnt, svid, sizeof(svid), stitle, sizeof(stitle), 0, NULL);
-				}
-				else ErrorPrompt("No subscription uploads found (and no offline cache).");
+				char cvid[32] = {0}, ctitle[128] = {0};
+				if(ShowYouTubeChannelPage(schId, NULL, cvid, sizeof(cvid), ctitle, sizeof(ctitle)) && cvid[0]) PlayYouTubeVideoById(cvid, ctitle);
 			}
 		}
 		else if(act == 7) ShowPlaylistManagerDialog();
@@ -8039,10 +8492,20 @@ static void MenuBrowse(int menu)
 			}
 			if(!g_startupSplashWin) ShowAction("Loading...");
 			YTVideoCard cards[18];
-			int cnt = YouTubeSearchCards(fq, cards, 18);
-			if(strcmp(ft, "Recommended") == 0) {
-				if(cnt > 0) YouTubeSaveCardsCache("home", cards, cnt);
-				else cnt = YouTubeLoadCardsCache("home", cards, 18);
+			int cnt = 0;
+			if(strcmp(ft, "Recommended") == 0 && YouTubeOAuthIsSignedIn() && WiiSettings.ytSubsOnHome)
+			{
+				cnt = YouTubeOAuthGetSubscriptionsFeed(cards, 18);
+				if(cnt > 0) YouTubeSaveCardsCache("home_subs", cards, cnt);
+				else cnt = YouTubeLoadCardsCache("home_subs", cards, 18);
+			}
+			if(cnt <= 0)
+			{
+				cnt = YouTubeSearchCards(fq, cards, 18);
+				if(strcmp(ft, "Recommended") == 0) {
+					if(cnt > 0) YouTubeSaveCardsCache("home", cards, cnt);
+					else cnt = YouTubeLoadCardsCache("home", cards, 18);
+				}
 			}
 			if(!g_startupSplashWin) CancelAction();
 			if(cnt == 0) {
@@ -8131,6 +8594,33 @@ static void MenuBrowse(int menu)
 					if(LoadNewFile() == 1) goto done;
 				}
 				else ErrorPrompt(yt.error[0] ? yt.error : "Could not load next video.");
+			}
+			continue;
+		}
+		if(ytCreateMenuRequested && menu == MENU_BROWSE_ONLINEMEDIA)
+		{
+			ytCreateMenuRequested = false;
+			ShowCreateDropdownDialog();
+		}
+		if(ytBellRequested && menu == MENU_BROWSE_ONLINEMEDIA)
+		{
+			ytBellRequested = false;
+			char nvid[32] = {0}, ntitle[128] = {0};
+			if(ShowNotificationsDialog(nvid, sizeof(nvid), ntitle, sizeof(ntitle)) && nvid[0])
+			{
+				PlayYouTubeVideoById(nvid, ntitle);
+			}
+			continue;
+		}
+		if(ytSubsRequested && menu == MENU_BROWSE_ONLINEMEDIA)
+		{
+			ytSubsRequested = false;
+			char schId[32] = {0}, schTitle[64] = {0};
+			if(ShowSubscribedChannelsDialog(schId, sizeof(schId), schTitle, sizeof(schTitle)) && schId[0])
+			{
+				char cvid[32] = {0}, ctitle[128] = {0};
+				if(ShowYouTubeChannelPage(schId, NULL, cvid, sizeof(cvid), ctitle, sizeof(ctitle)) && cvid[0])
+					PlayYouTubeVideoById(cvid, ctitle);
 			}
 			continue;
 		}
@@ -10603,6 +11093,7 @@ static void MenuSettingsOnlineMedia()
 	sprintf(options.name[i++], "Auto-Play Next Video");
 	sprintf(options.name[i++], "Auto-Load Captions (CC)");
 	sprintf(options.name[i++], "Live Tunnel URL");
+	sprintf(options.name[i++], "Subs on Recommended");
 	sprintf(options.name[i++], "Wii Tube 1.1 Hub");
 
 	options.length = i;
@@ -10783,6 +11274,9 @@ static void MenuSettingsOnlineMedia()
 				OnScreenKeyboard(WiiSettings.ytLiveUrl, sizeof(WiiSettings.ytLiveUrl));
 				break;
 			case 17:
+				WiiSettings.ytSubsOnHome = !WiiSettings.ytSubsOnHome;
+				break;
+			case 18:
 				ShowWiiTubeHubDialog();
 				break;
 		}
@@ -10845,7 +11339,8 @@ static void MenuSettingsOnlineMedia()
 			sprintf(options.value[14], "%s", WiiSettings.ytAutoPlay ? "On" : "Off");
 			sprintf(options.value[15], "%s", WiiSettings.ytCaptionsEnabled ? "On" : "Off");
 			snprintf(options.value[16], 59, "%s", WiiSettings.ytLiveUrl);
-			sprintf(options.value[17], "Open");
+			sprintf(options.value[17], "%s", WiiSettings.ytSubsOnHome ? "On" : "Off");
+			sprintf(options.value[18], "Open");
 			optionBrowser.TriggerUpdate();
 		}
 
@@ -13441,6 +13936,54 @@ static void SetupGui()
 	uploadBtn->SetUpdateCallback(UploadBtnCallback);
 	uploadBtn->SetVisible(false);
 	menuWindow->Append(uploadBtn);
+
+	/* v1.1.3: Top bar Bell (Notifications) + Subscriptions icons next to '+' */
+	topBellData = new GuiImageData(icon_bell_png);
+	topSubsData = new GuiImageData(icon_subs_png);
+	topVideoData = new GuiImageData(icon_video_sm_png);
+
+	topBellBg = new GuiImage(4, 4, (GXColor){48, 52, 62, 255});
+	topBellBg->SetScaleX(30.0f / 4.0f); topBellBg->SetScaleY(30.0f / 4.0f);
+	topBellBgO = new GuiImage(4, 4, (GXColor){96, 102, 118, 255});
+	topBellBgO->SetScaleX(30.0f / 4.0f); topBellBgO->SetScaleY(30.0f / 4.0f);
+	topBellImg = new GuiImage(topBellData);
+	topBellImg->SetScale(20, 20); topBellImg->SetPosition(5, 5);
+	topBellBtn = new GuiButton(30, 30);
+	topBellBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+	topBellBtn->SetPosition(-246, 27);
+	topBellBtn->SetImage(topBellBg); topBellBtn->SetImageOver(topBellBgO); topBellBtn->SetIcon(topBellImg);
+	topBellBtn->SetTrigger(trigA); topBellBtn->SetSelectable(false);
+	topBellBtn->SetUpdateCallback(TopBellBtnCallback);
+	topBellBtn->SetVisible(false);
+	menuWindow->Append(topBellBtn);
+
+	topBellBadgeBg = new GuiImage(4, 4, (GXColor){230, 42, 42, 255});
+	topBellBadgeBg->SetScaleX(16.0f / 4.0f); topBellBadgeBg->SetScaleY(16.0f / 4.0f);
+	topBellBadgeBg->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+	topBellBadgeBg->SetPosition(-242, 22);
+	topBellBadgeBg->SetVisible(false);
+	menuWindow->Append(topBellBadgeBg);
+
+	topBellBadgeTxt = new GuiText("", 10, (GXColor){255, 255, 255, 255});
+	topBellBadgeTxt->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+	topBellBadgeTxt->SetPosition(-245, 24);
+	topBellBadgeTxt->SetVisible(false);
+	menuWindow->Append(topBellBadgeTxt);
+
+	topSubsBg = new GuiImage(4, 4, (GXColor){48, 52, 62, 255});
+	topSubsBg->SetScaleX(30.0f / 4.0f); topSubsBg->SetScaleY(30.0f / 4.0f);
+	topSubsBgO = new GuiImage(4, 4, (GXColor){96, 102, 118, 255});
+	topSubsBgO->SetScaleX(30.0f / 4.0f); topSubsBgO->SetScaleY(30.0f / 4.0f);
+	topSubsImg = new GuiImage(topSubsData);
+	topSubsImg->SetScale(20, 20); topSubsImg->SetPosition(5, 5);
+	topSubsBtn = new GuiButton(30, 30);
+	topSubsBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
+	topSubsBtn->SetPosition(-284, 27);
+	topSubsBtn->SetImage(topSubsBg); topSubsBtn->SetImageOver(topSubsBgO); topSubsBtn->SetIcon(topSubsImg);
+	topSubsBtn->SetTrigger(trigA); topSubsBtn->SetSelectable(false);
+	topSubsBtn->SetUpdateCallback(TopSubsBtnCallback);
+	topSubsBtn->SetVisible(false);
+	menuWindow->Append(topSubsBtn);
 
 	nowPlaying = new GuiText(NULL, 18, (GXColor){255, 255, 255, 255});
 	nowPlaying->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
