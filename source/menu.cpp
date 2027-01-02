@@ -4558,10 +4558,8 @@ static bool ShowForceSslAuthDialog()
 		return false;
 	}
 
-	const char *proxy = (WiiSettings.ytProxyUrl[0]) ? WiiSettings.ytProxyUrl
-	                    : "https://wiitube-proxy-production.up.railway.app";
 	char authUrl[256];
-	snprintf(authUrl, sizeof(authUrl), "%s/oauth/start?code=%s", proxy, code);
+	strcpy(authUrl, "https://oauth.wiitube.org");
 
 	/* Build the dialog ONCE. Polling only updates the status line in place,
 	 * so the screen no longer flashes every few seconds. */
@@ -4600,7 +4598,7 @@ static bool ShowForceSslAuthDialog()
 	codeTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); codeTxt.SetPosition(0, -14);
 	dlg.Append(&codeTxt);
 
-	GuiText note("Or open /oauth/start on any device and type the code. (Not google.com/device)", 12, (GXColor){220, 160, 160, 255});
+	GuiText note("Type the code on oauth.wiitube.org (not google.com/device).", 12, (GXColor){220, 160, 160, 255});
 	note.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); note.SetPosition(0, 12);
 	note.SetMaxWidth(520);
 	dlg.Append(&note);
@@ -11236,8 +11234,15 @@ static void MenuSettingsOnlineMedia()
 			case 9:
 			{
 				if(!InitializeNetwork(false)) { ErrorPrompt("Unable to initialize network!"); break; }
+				char pclean[160];
+				strncpy(pclean, WiiSettings.ytProxyUrl, sizeof(pclean) - 1);
+				pclean[sizeof(pclean) - 1] = 0;
+				size_t pl = strlen(pclean);
+				while(pl > 0 && (pclean[pl - 1] == '/' || pclean[pl - 1] == ' ')) pclean[--pl] = 0;
+				if(pl > 11 && strcmp(pclean + pl - 11, "/api/stream") == 0) { pl -= 11; pclean[pl] = 0; }
+				while(pl > 0 && pclean[pl - 1] == '/') pclean[--pl] = 0;
 				char hp[192], hbuf[1024];
-				snprintf(hp, sizeof(hp), "%s/health", WiiSettings.ytProxyUrl);
+				snprintf(hp, sizeof(hp), "%s/health", pclean);
 				ShowAction("Testing proxy server...");
 				u32 hst = 0;
 				u32 hn = http_get_auth(hp, "WiiTube/1.0.4.4", NULL, hbuf, sizeof(hbuf), &hst);
@@ -12411,9 +12416,85 @@ static void MenuSettings()
 				}
 				else
 				{
-					char umsg[160];
-					snprintf(umsg, sizeof(umsg), "You're up to date!\nCurrent: v%s\nLatest: v%s", APPVERSION, latest);
-					InfoPrompt("Up to Date", umsg);
+					char umsg[200];
+					snprintf(umsg, sizeof(umsg), "Current: v%s\nLatest GitHub tag: v%s", APPVERSION, latest);
+					int uact = WindowPrompt("Reinstall / Select Version", umsg, "Reinstall Latest", "Select Version");
+					if(uact == 1 && dlUrl[0])
+					{
+						char uerr[128] = {0};
+						if(YouTubeDownloadUpdate(dlUrl, uerr, sizeof(uerr)))
+							InfoPrompt("Update Installed", "Installed latest release! Restart Wii Tube from Homebrew Channel.");
+						else
+							ErrorPrompt(uerr[0] ? uerr : "Update download failed.");
+					}
+					else if(uact == 2)
+					{
+						ShowAction("Loading GitHub releases...");
+						YTReleaseItem rels[8];
+						int rcnt = YouTubeFetchRecentReleases(rels, 8);
+						CancelAction();
+						if(rcnt <= 0) { ErrorPrompt("Could not load releases from GitHub."); }
+						else
+						{
+							GuiWindow rDlg(screenwidth, screenheight);
+							GuiImage rDim(4, 4, (GXColor){0, 0, 0, 210});
+							rDim.SetScaleX((float)screenwidth / 4.0f); rDim.SetScaleY((float)screenheight / 4.0f);
+							rDlg.Append(&rDim);
+							GuiImage rPan(4, 4, (GXColor){22, 24, 28, 255});
+							rPan.SetScaleX(420.0f / 4.0f); rPan.SetScaleY(380.0f / 4.0f);
+							rPan.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+							rDlg.Append(&rPan);
+							GuiText rHdr("Select Version", 20, (GXColor){255, 255, 255, 255});
+							rHdr.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE); rHdr.SetPosition(0, -162);
+							rDlg.Append(&rHdr);
+							GuiButton *rBtn[8] = {NULL}; GuiImage *rBg[8] = {NULL}; GuiImage *rBgO[8] = {NULL}; GuiText *rTxt[8] = {NULL};
+							for(int ri = 0; ri < rcnt && ri < 8; ri++)
+							{
+								rBg[ri] = new GuiImage(4, 4, (GXColor){38, 42, 52, 255});
+								rBg[ri]->SetScaleX(360.0f / 4.0f); rBg[ri]->SetScaleY(32.0f / 4.0f);
+								rBgO[ri] = new GuiImage(4, 4, (GXColor){70, 78, 96, 255});
+								rBgO[ri]->SetScaleX(360.0f / 4.0f); rBgO[ri]->SetScaleY(32.0f / 4.0f);
+								char rlbl[64];
+								snprintf(rlbl, sizeof(rlbl), "%s%s", rels[ri].tag, rels[ri].isLatest ? "  (Latest)" : "");
+								rTxt[ri] = new GuiText(rlbl, 15, (GXColor){255, 255, 255, 255});
+								rBtn[ri] = new GuiButton(360, 32);
+								rBtn[ri]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+								rBtn[ri]->SetPosition(0, -118 + ri * 38);
+								rBtn[ri]->SetImage(rBg[ri]); rBtn[ri]->SetImageOver(rBgO[ri]); rBtn[ri]->SetLabel(rTxt[ri]);
+								rBtn[ri]->SetTrigger(trigA);
+								rDlg.Append(rBtn[ri]);
+							}
+							SuspendGui(); mainWindow->Append(&rDlg); ResumeGui();
+							int rpick = -1; bool rdone = false;
+							while(!rdone && !ExitRequested)
+							{
+								usleep(THREAD_SLEEP);
+								for(int ri = 0; ri < rcnt && ri < 8; ri++)
+									if(rBtn[ri] && rBtn[ri]->GetState() == STATE_CLICKED) { rpick = ri; rdone = true; break; }
+								for(int wp = 0; wp < 4; wp++) {
+									u32 wd = userInput[wp].wpad ? userInput[wp].wpad->btns_d : 0;
+									u16 pd = userInput[wp].pad.btns_d;
+									if((wd & (WPAD_BUTTON_B | WPAD_BUTTON_HOME)) || (pd & PAD_BUTTON_B)) { rdone = true; break; }
+								}
+							}
+							SuspendGui(); mainWindow->Remove(&rDlg); ResumeGui();
+							for(int ri = 0; ri < 8; ri++) {
+								if(rBtn[ri]) delete rBtn[ri]; if(rBg[ri]) delete rBg[ri];
+								if(rBgO[ri]) delete rBgO[ri]; if(rTxt[ri]) delete rTxt[ri];
+							}
+							if(rpick >= 0 && rpick < rcnt)
+							{
+								char uerr[128] = {0};
+								if(YouTubeDownloadUpdate(rels[rpick].dlUrl, uerr, sizeof(uerr)))
+								{
+									char okm[128];
+									snprintf(okm, sizeof(okm), "Installed %s! Restart Wii Tube from Homebrew Channel.", rels[rpick].tag);
+									InfoPrompt("Update Installed", okm);
+								}
+								else ErrorPrompt(uerr[0] ? uerr : "Update download failed.");
+							}
+						}
+					}
 				}
 				break;
 			}

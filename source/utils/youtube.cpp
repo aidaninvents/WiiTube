@@ -4538,6 +4538,56 @@ bool YouTubeOAuthSubscribe(const char *channelId, char *outErr, size_t errCap)
 
 static int g_ytUnreadNotifs = 0;
 
+
+int YouTubeFetchRecentReleases(YTReleaseItem *out, int max_out)
+{
+    if (!out || max_out <= 0) return 0;
+    char *resp = (char *)mem2_malloc(65536, MEM2_OTHER);
+    if (!resp) return 0;
+    u32 status = 0;
+    u32 n = http_get_auth(
+        "https://api.github.com/repos/aidaninvents/WiiTube/releases?per_page=10",
+        "WiiTube/" APPVERSION, NULL, resp, 65536, &status);
+    if (n == 0 || status != 200)
+    {
+        mem2_free(resp, MEM2_OTHER);
+        return 0;
+    }
+
+    int cnt = 0;
+    const char *p = resp;
+    const char *end = resp + n;
+    while (cnt < max_out && (p = strstr(p, "\"tag_name\"")) != NULL && p < end)
+    {
+        const char *next = strstr(p + 10, "\"tag_name\"");
+        const char *iend = next ? next : end;
+        YTReleaseItem item;
+        memset(&item, 0, sizeof(item));
+        json_find_string(p, iend, "tag_name", item.tag, sizeof(item.tag));
+        /* Find first .zip browser_download_url in this release */
+        const char *ap = p;
+        while ((ap = strstr(ap, "\"browser_download_url\"")) != NULL && ap < iend)
+        {
+            char u[256] = {0};
+            json_find_string(ap, iend, "browser_download_url", u, sizeof(u));
+            if (u[0] && strstr(u, ".zip"))
+            {
+                strncpy(item.dlUrl, u, sizeof(item.dlUrl) - 1);
+                break;
+            }
+            ap += 22;
+        }
+        if (item.tag[0] && item.dlUrl[0] && strcmp(item.tag, "Pre-release") != 0)
+        {
+            item.isLatest = (cnt == 0);
+            out[cnt++] = item;
+        }
+        p = iend;
+    }
+    mem2_free(resp, MEM2_OTHER);
+    return cnt;
+}
+
 int YouTubeGetUnreadNotificationCount(void)
 {
     return g_ytUnreadNotifs;

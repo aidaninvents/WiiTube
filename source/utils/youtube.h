@@ -244,4 +244,12 @@ int  YouTubeOAuthGetSubscribedChannels(YTSubscriptionChannel *out, int max_out);
 void YouTubeMarkChannelSeen(const char *channelId, const char *videoId);
 int  YouTubeGetUnreadNotificationCount(void);
 
+/* v1.1.6: Release picker for Reinstall / Select Version updater */
+struct YTReleaseItem {
+    char tag[32];
+    char dlUrl[256];
+    bool isLatest;
+};
+int YouTubeFetchRecentReleases(YTReleaseItem *out, int max_out);
+
 #endif /* _YOUTUBE_H_ */
