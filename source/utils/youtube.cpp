@@ -4241,7 +4241,7 @@ static const char *comment_proxy_base()
 {
     /* v1.1.3: Always pin OAuth / Direct Commenting to Railway (which holds Google OAuth creds)
      * so switching Proxy Server URL to a video tunnel never breaks pairing. */
-    return "https://wiitube-proxy-production.up.railway.app";
+    return "https://oauth.wiitube.org";
 }
 
 static bool comment_refresh_now()
