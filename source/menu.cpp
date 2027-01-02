@@ -623,6 +623,7 @@ void UndoChangeMenu()
 	menuPrevious = menuUndo;
 }
 
+static void CloseStartupLogoSplash();
 static void ChangeMenu(void *ptr, int menu)
 {
 	GuiButton *b = (GuiButton *)ptr;
