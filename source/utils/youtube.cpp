@@ -115,7 +115,38 @@ static void url_encode(const char *src, char *dst, size_t dst_cap)
 
 static void oauth_save_config()
 {
+    static const char *const savePaths[] = {
+        NULL,
+        "sd1:/apps/wiitube/oauth.cfg",
+        "sd:/apps/wiitube/oauth.cfg",
+        "usb1:/apps/wiitube/oauth.cfg",
+        "usb2:/apps/wiitube/oauth.cfg",
+        "usb:/apps/wiitube/oauth.cfg",
+        "sd1:/wiitube/oauth.cfg",
+        "usb1:/wiitube/oauth.cfg",
+        "oauth.cfg",
+        NULL
+    };
     FILE *fp = fopen(g_oauth_cfg_path, "wb");
+    if (!fp)
+    {
+        for (int i = 1; savePaths[i]; i++)
+        {
+            const char *p = savePaths[i];
+            if (strstr(p, "sd1:/wiitube")) wt_safe_mkdir("sd1:/wiitube");
+            else if (strstr(p, "usb1:/wiitube")) wt_safe_mkdir("usb1:/wiitube");
+            else if (strstr(p, "sd1:/apps/wiitube")) { wt_safe_mkdir("sd1:/apps"); wt_safe_mkdir("sd1:/apps/wiitube"); }
+            else if (strstr(p, "sd:/apps/wiitube")) { wt_safe_mkdir("sd:/apps"); wt_safe_mkdir("sd:/apps/wiitube"); }
+            else if (strstr(p, "usb1:/apps/wiitube")) { wt_safe_mkdir("usb1:/apps"); wt_safe_mkdir("usb1:/apps/wiitube"); }
+            fp = fopen(p, "wb");
+            if (fp)
+            {
+                strncpy(g_oauth_cfg_path, p, sizeof(g_oauth_cfg_path) - 1);
+                g_oauth_cfg_path[sizeof(g_oauth_cfg_path) - 1] = 0;
+                break;
+            }
+        }
+    }
     if (!fp)
         return;
     fprintf(fp, "# Wii Tube YouTube OAuth 2.0 configuration\n");
@@ -138,6 +169,8 @@ bool YouTubeOAuthLoadConfig()
         "usb1:/apps/wiitube/oauth.cfg",
         "usb2:/apps/wiitube/oauth.cfg",
         "usb:/apps/wiitube/oauth.cfg",
+        "sd1:/wiitube/oauth.cfg",
+        "usb1:/wiitube/oauth.cfg",
         "apps/wiitube/oauth.cfg",
         "oauth.cfg",
         NULL

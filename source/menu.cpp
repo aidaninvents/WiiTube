@@ -658,13 +658,23 @@ static void UpdateAccountButton()
 	if(!accountBtn) return;
 	if(YouTubeOAuthIsSignedIn())
 	{
+		YTChannelInfo fetchedCh;
 		const YTChannelInfo *ch = YouTubeOAuthGetChannel();
+		if((!ch || !ch->loaded || !ch->avatarUrl[0]) && IsNetworkInitialized())
+		{
+			memset(&fetchedCh, 0, sizeof(fetchedCh));
+			if(YouTubeOAuthFetchChannel(&fetchedCh))
+				ch = YouTubeOAuthGetChannel();
+		}
 		if(ch && ch->avatarUrl[0] && (strcmp(ch->avatarUrl, loadedAvatarUrl) != 0 || !accountAvatarImg))
 		{
 			char *avbuf = (char *)mem2_malloc(65536, MEM2_OTHER);
 			if(avbuf)
 			{
-				u32 avn = http_get_fast(ch->avatarUrl, avbuf, 65536);
+				u32 ast = 0;
+				u32 avn = http_get_auth(ch->avatarUrl, "WiiTube/" APPVERSION, NULL, avbuf, 65536, &ast);
+				if(avn <= 64)
+					avn = http_get_fast(ch->avatarUrl, avbuf, 65536);
 				if(avn <= 64)
 					avn = http_request((char *)ch->avatarUrl, NULL, avbuf, 65536, true);
 				if(avn > 64)

@@ -1015,7 +1015,8 @@ static void FixInvalidSettings()
 	if(WiiSettings.ytUseProxy < 0 || WiiSettings.ytUseProxy > 2)
 		WiiSettings.ytUseProxy = 1;
 
-	if(!WiiSettings.ytProxyUrl[0])
+	if(!WiiSettings.ytProxyUrl[0] ||
+	   strstr(WiiSettings.ytProxyUrl, "wiitube-proxy-production.up.railway.app") != NULL)
 		strcpy(WiiSettings.ytProxyUrl, "https://commented-queries-payments-arrange.trycloudflare.com");
 
 	// Network
