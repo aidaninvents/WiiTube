@@ -626,10 +626,12 @@ void UndoChangeMenu()
 static void ChangeMenu(void *ptr, int menu)
 {
 	GuiButton *b = (GuiButton *)ptr;
+	if(!b) return;
 	if(b->GetState() == STATE_CLICKED)
 	{
-		ChangeMenu(menu);
 		b->ResetState();
+		CloseStartupLogoSplash();
+		ChangeMenu(menu);
 	}
 }
 
@@ -13816,11 +13818,11 @@ static void SetupGui()
 	railHomeData = new GuiImageData(icon_home_png);
 	railHomeDarkData = new GuiImageData(icon_home_dark_png);
 	railHomeImg = new GuiImage(railHomeData);
-	railHomeImg->SetScale(28, 28);
-	railHomeImg->SetPosition(16, 10);
+	railHomeImg->SetScale(34, 34);
+	railHomeImg->SetPosition(13, 7);
 	railHomeDarkImg = new GuiImage(railHomeDarkData);
-	railHomeDarkImg->SetScale(28, 28);
-	railHomeDarkImg->SetPosition(16, 10);
+	railHomeDarkImg->SetScale(34, 34);
+	railHomeDarkImg->SetPosition(13, 7);
 	railHomeOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
 	railHomeOverBg->SetScaleX(60.0f / 4.0f);
 	railHomeOverBg->SetScaleY(48.0f / 4.0f);
@@ -13841,11 +13843,11 @@ static void SetupGui()
 	railFireData = new GuiImageData(icon_trending_png);
 	railFireDarkData = new GuiImageData(icon_trending_dark_png);
 	railFireImg = new GuiImage(railFireData);
-	railFireImg->SetScale(28, 28);
-	railFireImg->SetPosition(16, 10);
+	railFireImg->SetScale(34, 34);
+	railFireImg->SetPosition(13, 7);
 	railFireDarkImg = new GuiImage(railFireDarkData);
-	railFireDarkImg->SetScale(28, 28);
-	railFireDarkImg->SetPosition(16, 10);
+	railFireDarkImg->SetScale(34, 34);
+	railFireDarkImg->SetPosition(13, 7);
 	railFireOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
 	railFireOverBg->SetScaleX(60.0f / 4.0f);
 	railFireOverBg->SetScaleY(48.0f / 4.0f);
@@ -13866,11 +13868,11 @@ static void SetupGui()
 	railShortsData = new GuiImageData(icon_shorts_png);
 	railShortsDarkData = new GuiImageData(icon_shorts_dark_png);
 	railShortsImg = new GuiImage(railShortsData);
-	railShortsImg->SetScale(28, 28);
-	railShortsImg->SetPosition(16, 10);
+	railShortsImg->SetScale(34, 34);
+	railShortsImg->SetPosition(13, 7);
 	railShortsDarkImg = new GuiImage(railShortsDarkData);
-	railShortsDarkImg->SetScale(28, 28);
-	railShortsDarkImg->SetPosition(16, 10);
+	railShortsDarkImg->SetScale(34, 34);
+	railShortsDarkImg->SetPosition(13, 7);
 	railShortsOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
 	railShortsOverBg->SetScaleX(60.0f / 4.0f);
 	railShortsOverBg->SetScaleY(48.0f / 4.0f);
@@ -13891,11 +13893,11 @@ static void SetupGui()
 	railMusicData = new GuiImageData(icon_music_png);
 	railMusicDarkData = new GuiImageData(icon_music_dark_png);
 	railMusicImg = new GuiImage(railMusicData);
-	railMusicImg->SetScale(28, 28);
-	railMusicImg->SetPosition(16, 10);
+	railMusicImg->SetScale(34, 34);
+	railMusicImg->SetPosition(13, 7);
 	railMusicDarkImg = new GuiImage(railMusicDarkData);
-	railMusicDarkImg->SetScale(28, 28);
-	railMusicDarkImg->SetPosition(16, 10);
+	railMusicDarkImg->SetScale(34, 34);
+	railMusicDarkImg->SetPosition(13, 7);
 	railMusicOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
 	railMusicOverBg->SetScaleX(60.0f / 4.0f);
 	railMusicOverBg->SetScaleY(48.0f / 4.0f);
@@ -13916,11 +13918,11 @@ static void SetupGui()
 	railGamingData = new GuiImageData(icon_gaming_png);
 	railGamingDarkData = new GuiImageData(icon_gaming_dark_png);
 	railGamingImg = new GuiImage(railGamingData);
-	railGamingImg->SetScale(28, 28);
-	railGamingImg->SetPosition(16, 10);
+	railGamingImg->SetScale(34, 34);
+	railGamingImg->SetPosition(13, 7);
 	railGamingDarkImg = new GuiImage(railGamingDarkData);
-	railGamingDarkImg->SetScale(28, 28);
-	railGamingDarkImg->SetPosition(16, 10);
+	railGamingDarkImg->SetScale(34, 34);
+	railGamingDarkImg->SetPosition(13, 7);
 	railGamingOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
 	railGamingOverBg->SetScaleX(60.0f / 4.0f);
 	railGamingOverBg->SetScaleY(48.0f / 4.0f);
@@ -13941,11 +13943,11 @@ static void SetupGui()
 	railLiveData = new GuiImageData(icon_live_png);
 	railLiveDarkData = new GuiImageData(icon_live_dark_png);
 	railLiveImg = new GuiImage(railLiveData);
-	railLiveImg->SetScale(28, 28);
-	railLiveImg->SetPosition(16, 10);
+	railLiveImg->SetScale(34, 34);
+	railLiveImg->SetPosition(13, 7);
 	railLiveDarkImg = new GuiImage(railLiveDarkData);
-	railLiveDarkImg->SetScale(28, 28);
-	railLiveDarkImg->SetPosition(16, 10);
+	railLiveDarkImg->SetScale(34, 34);
+	railLiveDarkImg->SetPosition(13, 7);
 	railLiveOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
 	railLiveOverBg->SetScaleX(60.0f / 4.0f);
 	railLiveOverBg->SetScaleY(48.0f / 4.0f);
@@ -13966,11 +13968,11 @@ static void SetupGui()
 	railPostsData = new GuiImageData(icon_posts_png);
 	railPostsDarkData = new GuiImageData(icon_posts_dark_png);
 	railPostsImg = new GuiImage(railPostsData);
-	railPostsImg->SetScale(28, 28);
-	railPostsImg->SetPosition(16, 10);
+	railPostsImg->SetScale(34, 34);
+	railPostsImg->SetPosition(13, 7);
 	railPostsDarkImg = new GuiImage(railPostsDarkData);
-	railPostsDarkImg->SetScale(28, 28);
-	railPostsDarkImg->SetPosition(16, 10);
+	railPostsDarkImg->SetScale(34, 34);
+	railPostsDarkImg->SetPosition(13, 7);
 	railPostsOverBg = new GuiImage(4, 4, (GXColor){255, 255, 255, 255});
 	railPostsOverBg->SetScaleX(60.0f / 4.0f);
 	railPostsOverBg->SetScaleY(48.0f / 4.0f);
@@ -14038,7 +14040,7 @@ static void SetupGui()
 	topBellBgO = new GuiImage(4, 4, (GXColor){96, 102, 118, 255});
 	topBellBgO->SetScaleX(30.0f / 4.0f); topBellBgO->SetScaleY(30.0f / 4.0f);
 	topBellImg = new GuiImage(topBellData);
-	topBellImg->SetScale(20, 20); topBellImg->SetPosition(5, 5);
+	topBellImg->SetScale(24, 24); topBellImg->SetPosition(3, 3);
 	topBellBtn = new GuiButton(30, 30);
 	topBellBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
 	topBellBtn->SetPosition(-246, 27);
@@ -14066,7 +14068,7 @@ static void SetupGui()
 	topSubsBgO = new GuiImage(4, 4, (GXColor){96, 102, 118, 255});
 	topSubsBgO->SetScaleX(30.0f / 4.0f); topSubsBgO->SetScaleY(30.0f / 4.0f);
 	topSubsImg = new GuiImage(topSubsData);
-	topSubsImg->SetScale(20, 20); topSubsImg->SetPosition(5, 5);
+	topSubsImg->SetScale(24, 24); topSubsImg->SetPosition(3, 3);
 	topSubsBtn = new GuiButton(30, 30);
 	topSubsBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
 	topSubsBtn->SetPosition(-284, 27);
