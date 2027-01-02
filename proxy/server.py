@@ -570,6 +570,8 @@ def health():
 
 @app.route("/")
 def index():
+    if (request.headers.get("Host") or "").lower().startswith("oauth."):
+        return Response(status=302, headers={"Location": "/oauth/start"})
     return jsonify({
         "service": "Wii Tube Proxy Server",
         "endpoints": {
