@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2027-01-02T19:12:52.833129Z",
+  "updatedAt": "2027-01-02T19:13:16.195908Z",
   "hasIssuesEnabled": true,
   "faqs": [
     {
       "number": 4,
       "question": "Future version version fix",
       "details": "Can  you make the icons a little bigger?\r\nAnd also when I click on the settings,video,music and online media,it freezes",
-      "answer": "ahh yes i will try \"**loyal customer**\" (temu ahh promo)",
+      "answer": "fixed in 1.1.8",
       "answeredBy": "aidaninvents",
       "askedBy": "Rares-debug",
-      "answeredAt": "2027-01-02T18:57:19Z",
+      "answeredAt": "2027-01-02T19:13:05Z",
       "url": "https://github.com/aidaninvents/WiiTube/discussions/4"
     },
     {
