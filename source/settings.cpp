@@ -829,7 +829,7 @@ void DefaultSettings ()
 	strcpy(WiiSettings.ytLiveUrl, "https://live.wiitube.org");
 	WiiSettings.ytDiskCache = 1;
 	WiiSettings.ytUseProxy = 1;
-	strcpy(WiiSettings.ytProxyUrl, "https://commented-queries-payments-arrange.trycloudflare.com");
+	strcpy(WiiSettings.ytProxyUrl, "https://live.wiitube.org");
 	// Network
 	for(int i=0; i<MAX_SHARES; i++)
 	{
@@ -1016,8 +1016,9 @@ static void FixInvalidSettings()
 		WiiSettings.ytUseProxy = 1;
 
 	if(!WiiSettings.ytProxyUrl[0] ||
-	   strstr(WiiSettings.ytProxyUrl, "wiitube-proxy-production.up.railway.app") != NULL)
-		strcpy(WiiSettings.ytProxyUrl, "https://commented-queries-payments-arrange.trycloudflare.com");
+	   strstr(WiiSettings.ytProxyUrl, "wiitube-proxy-production.up.railway.app") != NULL ||
+	   strstr(WiiSettings.ytProxyUrl, "trycloudflare.com") != NULL)
+		strcpy(WiiSettings.ytProxyUrl, "https://live.wiitube.org");
 
 	// Network
 	for(int i=0; i<MAX_SHARES; i++)

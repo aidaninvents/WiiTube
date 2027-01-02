@@ -3680,7 +3680,7 @@ bool YouTubeFetchCaptionsVtt(const char *videoId, const char *outPath, char *err
     const char *bases[3];
     int nb = 0;
     const char *liveBase = YouTubeGetLiveBaseUrl();
-    bases[nb++] = "https://commented-queries-payments-arrange.trycloudflare.com";
+    bases[nb++] = "https://live.wiitube.org";
     if (liveBase && liveBase[0]) bases[nb++] = liveBase;
     bases[nb++] = base;
 
@@ -3918,7 +3918,7 @@ bool YouTubeLoadCaptionsInMemory(const char *videoId, char *err_out, size_t err_
     const char *bases[3];
     int nb = 0;
     const char *liveBase = YouTubeGetLiveBaseUrl();
-    bases[nb++] = "https://commented-queries-payments-arrange.trycloudflare.com";
+    bases[nb++] = "https://live.wiitube.org";
     if (liveBase && liveBase[0]) bases[nb++] = liveBase;
     bases[nb++] = base;
 
@@ -5098,7 +5098,7 @@ const char *YouTubeGetLiveBaseUrl()
 {
     if (WiiSettings.ytLiveUrl[0])
         return WiiSettings.ytLiveUrl;
-    return "https://commented-queries-payments-arrange.trycloudflare.com";
+    return "https://live.wiitube.org";
 }
 
 void YouTubeCheckBackendHealth(YTBackendHealth *out)
