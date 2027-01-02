@@ -4753,7 +4753,7 @@ int YouTubeOAuthGetSubscriptionsFeed(YTVideoCard *out, int max_out)
     if (!resp) return 0;
     u32 status = 0;
     u32 n = http_get_auth(
-        "https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&maxResults=8",
+        "https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&maxResults=20",
         "WiiTube/" APPVERSION, tok, resp, 65536, &status);
     if (n == 0 || status != 200)
     {
@@ -4761,31 +4761,58 @@ int YouTubeOAuthGetSubscriptionsFeed(YTVideoCard *out, int max_out)
         return 0;
     }
 
-    char chIds[8][32];
-    char chNames[8][64];
+    char chIds[20][32];
+    char chNames[20][64];
     int chCount = 0;
     const char *p = resp;
     const char *end = resp + n;
-    while (chCount < 8 && (p = strstr(p, "\"resourceId\"")) != NULL && p < end)
+    while (chCount < 20 && (p = strstr(p, "\"snippet\"")) != NULL && p < end)
     {
-        const char *next = strstr(p + 12, "\"resourceId\"");
+        const char *next = strstr(p + 9, "\"snippet\"");
         const char *iend = next ? next : end;
         memset(chIds[chCount], 0, sizeof(chIds[0]));
         memset(chNames[chCount], 0, sizeof(chNames[0]));
-        json_find_string(p, iend, "channelId", chIds[chCount], sizeof(chIds[0]));
+        json_find_string(p, iend, "title", chNames[chCount], sizeof(chNames[0]));
+        const char *rid = strstr(p, "\"resourceId\"");
+        if (rid && rid < iend)
+            json_find_string(rid, iend, "channelId", chIds[chCount], sizeof(chIds[0]));
         if (chIds[chCount][0]) chCount++;
         p = iend;
     }
     mem2_free(resp, MEM2_OTHER);
 
+    /* v1.1.9: No 3-video cap! Pull up to 10 videos per subscribed channel. */
     int total = 0;
     for (int i = 0; i < chCount && total < max_out; i++)
     {
         YTChannelInfo dummy;
         memset(&dummy, 0, sizeof(dummy));
-        int want = (max_out - total > 3) ? 3 : (max_out - total);
+        int want = max_out - total;
+        if (want > 10) want = 10;
         int got = YouTubeGetChannelTabCards(&dummy, chIds[i], 1, out + total, want);
         if (got > 0) total += got;
+    }
+
+    /* Mix in creators/videos you might like based on your subscriptions if room remains */
+    if (total < max_out && chCount > 0 && chNames[0][0])
+    {
+        int rem = max_out - total;
+        YTVideoCard *rec = (YTVideoCard *)mem2_malloc(sizeof(YTVideoCard) * (size_t)rem, MEM2_OTHER);
+        if (rec)
+        {
+            char rq[96];
+            snprintf(rq, sizeof(rq), "%s", chNames[total % chCount]);
+            int rg = YouTubeSearchCards(rq, rec, rem);
+            for (int r = 0; r < rg && total < max_out; r++)
+            {
+                if (!rec[r].videoId[0] || rec[r].isChannel) continue;
+                bool dup = false;
+                for (int j = 0; j < total; j++)
+                    if (strcmp(out[j].videoId, rec[r].videoId) == 0) { dup = true; break; }
+                if (!dup) out[total++] = rec[r];
+            }
+            mem2_free(rec, MEM2_OTHER);
+        }
     }
     return total;
 }

@@ -8502,20 +8502,24 @@ static void MenuBrowse(int menu)
 				continue;
 			}
 			if(!g_startupSplashWin) ShowAction("Loading...");
-			YTVideoCard cards[18];
+			const int kMaxFeed = 48;
+			static YTVideoCard *cards = NULL;
+			if(!cards) cards = (YTVideoCard *)mem2_malloc(sizeof(YTVideoCard) * kMaxFeed, MEM2_OTHER);
+			if(!cards) { if(!g_startupSplashWin) CancelAction(); ErrorPrompt("Out of memory."); continue; }
+			memset(cards, 0, sizeof(YTVideoCard) * kMaxFeed);
 			int cnt = 0;
 			if(strcmp(ft, "Recommended") == 0 && YouTubeOAuthIsSignedIn() && WiiSettings.ytSubsOnHome)
 			{
-				cnt = YouTubeOAuthGetSubscriptionsFeed(cards, 18);
+				cnt = YouTubeOAuthGetSubscriptionsFeed(cards, kMaxFeed);
 				if(cnt > 0) YouTubeSaveCardsCache("home_subs", cards, cnt);
-				else cnt = YouTubeLoadCardsCache("home_subs", cards, 18);
+				else cnt = YouTubeLoadCardsCache("home_subs", cards, kMaxFeed);
 			}
 			if(cnt <= 0)
 			{
-				cnt = YouTubeSearchCards(fq, cards, 18);
+				cnt = YouTubeSearchCards(fq, cards, kMaxFeed);
 				if(strcmp(ft, "Recommended") == 0) {
 					if(cnt > 0) YouTubeSaveCardsCache("home", cards, cnt);
-					else cnt = YouTubeLoadCardsCache("home", cards, 18);
+					else cnt = YouTubeLoadCardsCache("home", cards, kMaxFeed);
 				}
 			}
 			if(!g_startupSplashWin) CancelAction();
